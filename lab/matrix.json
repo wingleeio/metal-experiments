@@ -172,5 +172,20 @@
       "two": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --drawables 2",
       "latency": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --latency 2"
     }
+  },
+  "touch": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "bare": "--input replay --replay-motion lab/fixtures/bare.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "contact": "--input replay --replay-motion lab/fixtures/contact.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "cue16": "--input replay --replay-motion lab/fixtures/cue16.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "cue33": "--input replay --replay-motion lab/fixtures/cue33.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "cue67": "--input replay --replay-motion lab/fixtures/cue67.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "cue150": "--input replay --replay-motion lab/fixtures/cue150.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "continuous": "--input replay --replay-motion lab/fixtures/contact.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest redraw"
+    }
   }
 }

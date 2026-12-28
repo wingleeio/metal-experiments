@@ -6,7 +6,7 @@ import argparse, csv, gzip, hashlib, json, shlex, tarfile
 from tempfile import TemporaryDirectory
 from score import ROOT, score, sha
 from analyze import process, write_table
-import diagnose, motion, pair, throughput, coast, mixed
+import diagnose, motion, pair, throughput, coast, mixed, wake
 
 DATA = ROOT / "lab/data"
 MATRICES = json.loads((ROOT / "lab/matrix.json").read_text())
@@ -94,6 +94,9 @@ def verify_matrix(name):
         bins, diagnosis = diagnose.inspect(d, write=False)
         compare(d / "bins.csv", bins)
         compare(d / "diagnosis.csv", diagnosis)
+    if name in ("mixed", "wake", "touch"):
+        for file, rows in wake.analyze(d, write=False).items():
+            compare(d / file, rows)
     if name == "mixed":
         check_sources({"lab/fixtures/mixed.csv": sha(ROOT / "lab/fixtures/mixed.csv")}, SOURCES[name])
         for file, rows in mixed.evaluate(d, write=False).items():

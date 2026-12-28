@@ -47,14 +47,48 @@ def fixture():
     return "\n".join(out) + "\n"
 
 
+def cues(lead):
+    # Shift all packets by the same amount so the earliest extra touch still
+    # falls inside the measured window. The only difference between profiles
+    # is notification of an unchanged position before the first delta.
+    lines = fixture().splitlines()
+    out = lines[:1]
+    start = False
+    for row in lines[1:]:
+        d, e, y, flags = map(int, row.split(","))
+        d += 180000
+        e += 180000
+        if flags & 8:
+            if lead is None:
+                start = True
+                continue
+            if lead > 0:
+                out.append(f"{d - lead * 1000},{e - lead * 1000},{y},2")
+        if start:
+            flags |= 8
+            start = False
+        out.append(f"{d},{e},{y},{flags}")
+    return "\n".join(out) + "\n"
+
+
+CUES = {"bare": None, "contact": 0, "cue16": 16, "cue33": 33, "cue67": 67, "cue150": 150}
+
+
+def files():
+    out = {"mixed.csv": fixture()}
+    out.update({k + ".csv": cues(v) for k, v in CUES.items()})
+    return out
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    path = Path(__file__).with_name("fixtures") / "mixed.csv"
-    if args.check:
-        if path.read_text() != fixture():
-            raise SystemExit("Fixture differs from generator.")
-    else:
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(fixture())
+    for name, text in files().items():
+        path = Path(__file__).with_name("fixtures") / name
+        if args.check:
+            if path.read_text() != text:
+                raise SystemExit(f"Fixture {name} differs from generator.")
+        else:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)

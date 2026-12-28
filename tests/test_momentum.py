@@ -12,6 +12,7 @@ import fixture
 import gesture
 import view
 import mixed
+import wake
 
 
 class MomentumTests(unittest.TestCase):
@@ -23,6 +24,25 @@ class MomentumTests(unittest.TestCase):
         windows = list(gesture.windows(packets))
         self.assertEqual(len(windows), 4)
         self.assertTrue(all(t0 >= 2000000 and t0 < t1 for t0, t1, _, _ in windows))
+
+    def test_unchanged_leads(self):
+        streams = []
+        for case in fixture.CUES:
+            f = ROOT / f"lab/fixtures/{case}.csv"
+            self.assertEqual(f.read_text(), fixture.files()[f.name])
+            rows = gesture.packets(f)
+            changes = [b[:3] for a, b in zip([(0, 0, 0, 0)] + rows, rows) if a[2] != b[2]]
+            streams.append(changes)
+            self.assertEqual(len(list(wake.starts(rows))), 4)
+        self.assertTrue(all(s == streams[0] for s in streams))
+
+    def test_first_changed_report(self):
+        events = [(2090000, 2090000, 0, 2), (2110000, 2110000, 0, 10), (2120000, 2120000, 6 * 65536, 2)]
+        self.assertEqual(list(wake.starts(events)), [(2090000, 2110000, 2120000, 0)])
+        self.assertEqual(
+            list(wake.starts([(2000000, 2000000, 0, 7), (2120000, 2120000, 6 * 65536, 10)])),
+            [(2120000, 2120000, 2120000, 0)],
+        )
 
     def test_interruptions(self):
         # Retouch before settling and an absent momentum end both disqualify a stop.
