@@ -54,15 +54,27 @@ static inline size_t address(id obj) {
     }
     return self;
 }
+// Only eligible when both the resource and its clear color are
+// immutable for the full lifetime of the three argument tables.
+- (void)pinScene {
+    if (base->sceneCount != 1) abort();
+    for (unsigned i = 0; i < SLOTS; ++i) {
+        [tables[i] setAddress:base->scenes[0].gpuAddress atIndex:1];
+        if (foldBackground(base->mode)) passes[i].colorAttachments[0].clearColor = base->background[0];
+    }
+    pinned = YES;
+}
 - (BOOL)encode:(id<MTLTexture>)target offset:(unsigned)y scene:(unsigned)scene slot:(unsigned)i {
     // The slot is exclusively owned until its previous feedback finished.
     [allocators[i] reset];
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
     ScrollView v = {base->width, base->height, fractional(base->mode) ? y : y % PERIOD, COUNT};
-    if (foldBackground(base->mode)) passes[i].colorAttachments[0].clearColor = base->background[scene];
+    if (pinned && scene != 0) abort();
+    if (!pinned && foldBackground(base->mode))
+        passes[i].colorAttachments[0].clearColor = base->background[scene];
     configureViewport(base, base->mode, scene, &v);
     *(ScrollView *)((uint8_t *)uniforms.contents + 256 * i) = v;
-    [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];
+    if (!pinned) [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];
     MTLRenderPassColorAttachmentDescriptor *color = passes[i].colorAttachments[0];
     color.texture = target;
     id<MTL4RenderCommandEncoder> e = [buffers[i] renderCommandEncoderWithDescriptor:passes[i]];

@@ -17,9 +17,11 @@ API_AVAILABLE(macos(26.0))
     id<MTLResidencySet> resources, surfaces;
     id<MTLBuffer> uniforms;
     Renderer *base;
+    BOOL pinned;
 }
 - (instancetype)initWithRenderer:(Renderer *)source layer:(CAMetalLayer *)layer;
 - (id<MTL4CommandQueue>)newPresentationQueue;
+- (void)pinScene;
 - (BOOL)encode:(id<MTLTexture>)target offset:(unsigned)y scene:(unsigned)scene slot:(unsigned)i;
 - (void)submit:(id<CAMetalDrawable>)drawable trace:(Frame *)t;
 - (BOOL)testInto:(id<MTLTexture>)t offset:(unsigned)y slot:(unsigned)i;

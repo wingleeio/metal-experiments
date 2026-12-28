@@ -30,7 +30,7 @@ typedef struct {
     TailFilter filter;
     enum Timing timing;
     enum Rest rest;
-    BOOL wave, cards, left, submitOnWorker;
+    BOOL wave, cards, left, submitOnWorker, confirmFirst, reuseFirst;
     enum Driver driver;
     enum Input input;
     enum Document document;
@@ -217,6 +217,15 @@ static void deliver(void *context) {
     if (!atomic_load(&fetchStarted) || atomic_load(&stopping) || atomic_exchange(&requested, true)) return;
     dispatch_source_merge_data(fetchSource, 1);
 }
+// A new window can lose the first several drawables while the surface
+// becomes visible. Allow a larger, still finite retry budget only for
+// the untouched initial packet. Never delay incoming input to retry it.
+- (unsigned)retryLimit {
+    return config.confirmFirst && !atomic_load(&inputs) && lastSubmitted && lastSubmitted->generation == 0 &&
+                   lastSubmitted->packet == samplePacket(0, 0)
+               ? 12
+               : 3;
+}
 - (void)fetched {
     if (atomic_load(&stopping)) return;
     if (config.driver == Demand) {
@@ -239,11 +248,11 @@ static void deliver(void *context) {
             return;
         }
         // A negative acknowledgement can be stale. Only retry the last
-        // unchanged packet, with no acquisition in progress, at most 3 times.
+        // unchanged packet when no acquisition is in progress.
         Frame *last = lastSubmitted;
         if (config.retryFinal && last && !atomic_load(&requested) && atomic_load(&packet) == lastDrawn &&
             atomic_load_explicit(&last->shown, memory_order_acquire) && last->actual == 0) {
-            if (retriesForPacket >= 3) {
+            if (retriesForPacket >= [self retryLimit]) {
                 ++failedLast;
                 return;
             }
@@ -517,6 +526,7 @@ static void deliver(void *context) {
                 exit(2);
             }
             renderer->queue = nil;
+            if (config.reuseFirst) [backend pinScene];
             metal4 = backend;
             Lab *__unsafe_unretained coast = config.driver == Demand && fractional(config.mode) ? self : nil;
             for (unsigned i = 0; i < SLOTS; ++i) {
@@ -1015,7 +1025,7 @@ static void deliver(void *context) {
             }
             return;
         }
-        if (lastSubmitted->actual > 0 || retriesForPacket >= 3) {
+        if (lastSubmitted->actual > 0 || retriesForPacket >= [self retryLimit]) {
             if (lastSubmitted->actual <= 0) ++failedLast;
             t->code = 5;
             [self pauseIfClean];
@@ -1194,7 +1204,9 @@ static void deliver(void *context) {
         retriesForPacket = 0;
     lastDrawn = input;
     lastSubmitted = t;
-    nextSlot = (found + 1) % SLOTS;
+    // Keep all resource versions. Reuse a free allocator before
+    // touching a fresh one when submissions are sufficiently spaced.
+    nextSlot = config.reuseFirst ? 0 : (found + 1) % SLOTS;
     if (config.driver == Demand && glideState.pending) [self requestDrawable];
     if (config.earlyPause) [self pauseIfClean];
 }
@@ -1317,6 +1329,15 @@ static void deliver(void *context) {
            config.display, (long)NSProcessInfo.processInfo.thermalState,
            animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
     reportUsage(usageStart, usageEnd);
+    if (metal4) {
+        if (@available(macOS 26.0, *)) {
+            MetalFour *backend = metal4;
+            printf("\"allocator_bytes\":[");
+            for (unsigned i = 0; i < SLOTS; i++)
+                printf("%s%llu", i ? "," : "", [backend->allocators[i] allocatedSize]);
+            printf("],");
+        }
+    }
     if (config.retireMS)
         printf("\"retirements\":%u,\"retire_failed\":%u,", atomic_load(&retirements),
                atomic_load(&retireFailed));
@@ -1363,6 +1384,8 @@ static void usage(int code) {
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
         "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
+        "  --confirm-first (up to 12 retries of the initial unchanged image)\n"
+        "  --reuse-first (Metal 4 static scene, prefer the first free slot)\n"
         "  --submit-on-worker (paced demand only, encode after acquisition on the same queue)\n"
         "  --retire-ms N (replace the queue after confirmed idle, 100 to 60000 ms)\n"
         "  --document none|main|worker --stall MS --doc-hz N\n"
@@ -1398,6 +1421,14 @@ static Settings options(int argc, const char **argv) {
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (!strcmp(a, "--help")) usage(0);
+        if (!strcmp(a, "--confirm-first")) {
+            c.confirmFirst = YES;
+            continue;
+        }
+        if (!strcmp(a, "--reuse-first")) {
+            c.reuseFirst = YES;
+            continue;
+        }
         if (!strcmp(a, "--submit-on-worker")) {
             c.submitOnWorker = YES;
             continue;
@@ -1535,7 +1566,10 @@ static Settings options(int argc, const char **argv) {
         c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
     BOOL layerControl =
         c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced;
-    if ((c.submitOnWorker && !coastDemand) ||
+    if ((c.confirmFirst && (c.lean || c.verify || c.earlyPause || c.rest != Pause || c.input == ClockMotion ||
+                            c.input == Tape || (c.driver != Split && !(c.driver == Demand && c.retryFinal)))) ||
+        (c.reuseFirst && (!c.four || c.document != None || c.verify || !fractional(c.mode))) ||
+        (c.submitOnWorker && !coastDemand) ||
         (c.retireMS &&
          (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
