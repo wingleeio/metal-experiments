@@ -1,0 +1,97 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "08465410e9afbd890ba861ab4d618e876c378ec6ac7e0e9ef397d40fe8bbc90a",
+    "src/Pack.c": "e2d9348329e4767ffc41835b646ddec0ae30ba340caf612b6651325e393c26b0",
+    "src/Pack.h": "f9d13f78c260539d3d2f16a550c2cc85a4b7e11937dd7e64fdd54f94a179f45f",
+    "src/Renderer.h": "3f0b8462542294c82bbba3ce955329f215e3d32d014121625ebfe2fa8a974037",
+    "src/Renderer.m": "af6804ce54300ca14ffc74d8dadba2e598c51170bfdc82f84d9d3b6452cd19a0",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/dream.assume": "0f6180173c2b7cdcfd9ea3be37f59b0878efd1b15f7cc00b285fdda8f04bb25b",
+    "src/main.m": "62ec04f9e4b0e8154ccb2714959a240cfaf926aaceb7878b9feb9d1bf2b225e8",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "08f5368c273e26b92eb3175484943a89303f9cc3b0818100633a751e7070e1f3",
+    "src/scroll.metal": "2485349cb7d6d18402fdb8a6e080eced5175be69dcfc8aa88c610f52c7d63814"
+  },
+  "executable": "df89b125767aa969173ca395d2480e10452f15c1861166beca499329a776b3f5",
+  "shaders": "6c8c10707c9b343a48f89889230e974d049de4b9ec1341aabb64d63f3310503a",
+  "seed": 37159,
+  "schedule": [
+    [
+      "demand1",
+      "demandTwo0",
+      "classic1",
+      "demandTwo1",
+      "demand0",
+      "split1",
+      "classic0",
+      "split0"
+    ],
+    [
+      "split0",
+      "classic0",
+      "split1",
+      "demand0",
+      "demandTwo1",
+      "classic1",
+      "demandTwo0",
+      "demand1"
+    ],
+    [
+      "demandTwo1",
+      "demand0",
+      "classic0",
+      "classic1",
+      "demand1",
+      "demandTwo0",
+      "split0",
+      "split1"
+    ],
+    [
+      "split1",
+      "split0",
+      "demandTwo0",
+      "demand1",
+      "classic1",
+      "classic0",
+      "demand0",
+      "demandTwo1"
+    ]
+  ],
+  "suite": "sustained",
+  "plan": {
+    "rounds": 4,
+    "seconds": 13,
+    "warmup": 2,
+    "energy": true,
+    "seed": 37159,
+    "paths": {
+      "split0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --cards --width 1531 --height 961",
+      "demand0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final --cards --width 1531 --height 961",
+      "demandTwo0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "classic0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "split1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --cards --width 1531 --height 961",
+      "demand1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final --cards --width 1531 --height 961",
+      "demandTwo1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "classic1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961"
+    }
+  },
+  "display": [
+    "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Studio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Metal Apple M5 Max",
+    "Renderer Metal4 1"
+  ],
+  "energy_sha256": "1e0ae57499be678acb019106a659567aea79c9599a6d491ebd48a1dd1ada9ec3",
+  "meter_sha256": "57b3a0f0f5ef6460dc4fa5dfe8379ec88cc1c5886415119cb995f5d1f646c5e3"
+}
