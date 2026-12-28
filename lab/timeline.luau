@@ -29,15 +29,15 @@ return function()
             for i=0,4 do
                 local p=d.dy*i
                 g:line(left,y(p),right,y(p),{color="border",width=1})
-                g:text(left-9,y(p),tostring(p),{color="muted",size=11,align="end",baseline="middle",mono=true})
+                g:text(left-9,y(p),tostring(p),{color="muted",size="xs",align="end",baseline="middle",mono=true})
             end
             for i=-250,100,50 do
                 if w>490 or i%100==0 then
-                    g:text(x(i),bottom+18,tostring(i),{color="muted",size=11,align="center",baseline="top",mono=true})
+                    g:text(x(i),bottom+18,tostring(i),{color="muted",size="xs",align="center",baseline="top",mono=true})
                 end
             end
             g:line(x(0),top,x(0),bottom,{color="faint",width=1})
-            g:text(x(0),top-8,"Final input",{color="muted",size=11,align="center",baseline="bottom"})
+            g:text(x(0),top-8,"Final input",{color="muted",size="xs",align="center",baseline="bottom"})
             local function stairs(path,color)
                 local prev=path[1]
                 for i,p in ipairs(path) do
@@ -65,7 +65,7 @@ return function()
                 g:line(m.x,top,m.x,bottom,{color="muted",width=1})
                 g:circle(m.x,y(a),3.4,{fill="chart2"})
                 g:circle(m.x,y(b),3.4,{fill="chart1"})
-                g:text(2,5,string.format("%.0f ms   %.2f / %.2f px",ms,b,a),{color="text",size=11,mono=true,baseline="top"})
+                g:text(2,5,string.format("%.0f ms   %.2f / %.2f px",ms,b,a),{color="text",size="xs",mono=true,baseline="top"})
             end
         end },
         ui.text { "Milliseconds from the last movement packet. Each step holds until the next positive Metal presentation report.",size="sm",color="muted" },
