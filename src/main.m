@@ -23,7 +23,7 @@ typedef struct {
     double duration, warmup, speed, delayMS, leadMS;
     DrawMode mode;
     enum Timing timing;
-    BOOL wave, cards;
+    BOOL wave, cards, left;
     enum Driver driver;
     enum Input input;
     enum Document document;
@@ -307,9 +307,12 @@ static void deliver(void *context) {
     NSScreen *screen = NSScreen.screens[config.display];
     scale = screen.backingScaleFactor;
     screenHz = (int)screen.maximumFramesPerSecond;
-    NSRect bounds = screen.visibleFrame;
+    // NSWindow's screen: initializer interprets the rect relative to
+    // that screen. visibleFrame is expressed in global desktop coordinates.
+    NSRect bounds = NSOffsetRect(screen.visibleFrame, -NSMinX(screen.frame), -NSMinY(screen.frame));
     NSRect rect = NSMakeRect(NSMaxX(bounds) - config.width / scale - 18, NSMinY(bounds) + 18,
                              config.width / scale, config.height / scale);
+    if (config.left) rect.origin.x = NSMinX(bounds) + 18;
     NSPanel *panel =
         [[NSPanel alloc] initWithContentRect:rect
                                    styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
@@ -371,6 +374,10 @@ static void deliver(void *context) {
     window.contentView = view;
     [window orderFrontRegardless];
     [CATransaction flush];
+    if (window.screen != screen) {
+        fprintf(stderr, "Test window opened on the wrong display.\n");
+        exit(2);
+    }
     epoch = now();
     atomic_store(&packet, samplePacket(0, 0));
     if (config.input == Wheel) {
@@ -1009,7 +1016,7 @@ static void usage(int code) {
             "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
             "  --early-pause (negative control for static or pulse input)\n"
-            "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
+            "  --screen N --left --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
             "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
     exit(code);
 }
@@ -1041,6 +1048,10 @@ static Settings options(int argc, const char **argv) {
         }
         if (!strcmp(a, "--helper")) {
             c.helper = YES;
+            continue;
+        }
+        if (!strcmp(a, "--left")) {
+            c.left = YES;
             continue;
         }
         if (!strcmp(a, "--cards")) {

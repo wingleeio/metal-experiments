@@ -53,5 +53,42 @@
       "trimLead": "--input tape --mode trimmed --metal4 --delay-ms 2.583333 --lead-ms 2.083333",
       "packedLead": "--input tape --mode packed --metal4 --delay-ms 2.583333 --lead-ms 2.083333"
     }
+  },
+  "validation": {
+    "rounds": 4,
+    "seconds": 6,
+    "warmup": 1.25,
+    "paths": {
+      "steady": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333",
+      "economy": "--metal4 --input tape --tape-hz 240 --mode packed --delay-ms 2.583333 --lead-ms 2.083333",
+      "latestOdd": "--metal4 --input tape --tape-hz 113 --cards --width 1191 --height 713 --speed 4217",
+      "odd": "--metal4 --input tape --tape-hz 113 --delay-ms 5.349558 --lead-ms 4.000000 --cards --width 1191 --height 713 --speed 4217",
+      "economyOdd": "--metal4 --input tape --tape-hz 113 --mode packed --delay-ms 5.349558 --lead-ms 4.000000 --cards --width 1191 --height 713 --speed 4217",
+      "reverse": "--metal4 --input tape --tape-hz 113 --delay-ms 5.349558 --lead-ms 4.000000 --cards --width 1191 --height 713 --speed 4217 --wave",
+      "reverseLatest": "--metal4 --input tape --tape-hz 113 --cards --width 1191 --height 713 --speed 4217 --wave",
+      "large": "--metal4 --input tape --tape-hz 181 --delay-ms 3.262431 --lead-ms 2.762431 --cards --width 2608 --height 1731 --speed -3370",
+      "hz60": "--metal4 --input tape --tape-hz 113 --delay-ms 5.349558 --lead-ms 4.000000 --cards --width 1191 --height 713 --speed 4217 --hz 60",
+      "blocked": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --late-us 10500 --late-every 8",
+      "worker5": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --document worker --stall 5",
+      "worker10": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --document worker --stall 10",
+      "worker20": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --document worker --stall 20",
+      "worker50": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --document worker --stall 50"
+    }
+  },
+  "long": {
+    "rounds": 3,
+    "seconds": 30,
+    "warmup": 1.5,
+    "paths": {
+      "steady": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333"
+    }
+  },
+  "second": {
+    "rounds": 3,
+    "seconds": 8,
+    "warmup": 1.25,
+    "paths": {
+      "second": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --screen 1"
+    }
   }
 }
