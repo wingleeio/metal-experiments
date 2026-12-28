@@ -1075,7 +1075,7 @@ static void usage(int code) {
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
             "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
-            "  --filter damped|four|seven|adaptive (glide mode)\n"
+            "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
             "  --input clock|tape|static|pulse|wheel|coast|flick --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
@@ -1184,6 +1184,7 @@ static Settings options(int argc, const char **argv) {
         PICK("filter", filter, "four", FourTap)
         PICK("filter", filter, "seven", SevenTap)
         PICK("filter", filter, "adaptive", Adaptive)
+        PICK("filter", filter, "paced", Paced)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)

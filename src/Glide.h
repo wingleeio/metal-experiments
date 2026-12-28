@@ -75,7 +75,7 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap, Adaptive } TailFilter;
+typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced } TailFilter;
 
 typedef struct {
     double when, distance, duration;
@@ -85,7 +85,7 @@ typedef struct {
     PendingDelta deltas[16];
     unsigned count;
     bool ready;
-    double lastTarget, lastEvent, lastFrame, y, direction;
+    double lastTarget, lastEvent, lastFrame, y, direction, progress;
 } TailState;
 
 static inline double remainingWeight(TailFilter kind, double age) {
@@ -121,15 +121,20 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
         s->count = 0;
         return s->y = target;
     }
-    if (dx != 0) s->deltas[s->count++] = (PendingDelta){frame, dx, duration};
+    // A skipped display target can be followed by an ordinary visible
+    // interval. Advance the response by at most one nominal period per
+    // submission while work is pending. Direct input still bypasses this
+    // path, and the 3.5 px position bound takes priority during overload.
+    s->progress = kind == Paced && s->count ? s->progress + fmin(dt, nominal) : frame;
+    if (dx != 0) s->deltas[s->count++] = (PendingDelta){s->progress, dx, duration};
     double step = fmin(nominal, 1. / 120.);
     double remain = 0;
     unsigned live = 0;
     for (unsigned i = 0; i < s->count; ++i) {
         PendingDelta d = s->deltas[i];
-        double elapsed = frame - d.when + nominal;
+        double elapsed = s->progress - d.when + nominal;
         double w;
-        if (kind == Adaptive) {
+        if (kind == Adaptive || kind == Paced) {
             // Integral of a triangular velocity profile. Spread sparse
             // packets over roughly twice the most recent movement interval,
             // but cap the remaining coast even if there is no end event.

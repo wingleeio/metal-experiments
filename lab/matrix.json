@@ -128,5 +128,18 @@
       "trim": "--input flick --metal4 --mode glide-trim --filter adaptive",
       "linear": "--input flick --metal4 --mode glide-linear --filter adaptive"
     }
+  },
+  "gap": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "paths": {
+      "elapsed": "--input flick --mode glide-trim --metal4 --filter adaptive",
+      "paced": "--input flick --mode glide-trim --metal4 --filter paced",
+      "delayed": "--input flick --mode glide-trim --metal4 --filter adaptive --late-us 15000 --late-every 7",
+      "capped": "--input flick --mode glide-trim --metal4 --filter paced --late-us 15000 --late-every 7",
+      "linear": "--input flick --mode glide-linear --metal4 --filter paced",
+      "seven": "--input flick --mode glide-trim --metal4 --filter seven"
+    }
   }
 }

@@ -100,13 +100,34 @@ static void finiteTest(unsigned hz, TailFilter kind, int dir) {
     }
 }
 
+static void gapTest(void) {
+    double tick = 1. / 120.;
+    const double period = 3072.;
+    TailState timed = {0}, paced = {0};
+    double peakT = 0, peakP = 0;
+    for (unsigned step = 0; step < 14; ++step) {
+        double frame = 1. + tick * (step + (step >= 4 ? 1 : 0));
+        double event = step < 1 ? 1. : step < 3 ? 1. + tick : 1. + tick * 3;
+        double source = step < 1 ? 0. : step < 3 ? 2. : 4.;
+        double a = timed.y, b = paced.y;
+        double u = tailStep(&timed, Adaptive, source, event, frame, tick, period, step > 0);
+        double v = tailStep(&paced, Paced, source, event, frame, tick, period, step > 0);
+        peakT = fmax(peakT, u - a);
+        peakP = fmax(peakP, v - b);
+    }
+    assert(peakT >= 1.7 && peakP < 1.01 && timed.y == 4 && paced.y == 4 && !paced.count);
+    printf("Missing target check, peak %.2f px elapsed and %.2f px paced, both at endpoint.\n", peakT, peakP);
+}
+
 int main(void) {
+    gapTest();
     unsigned rates[] = {60, 80, 90, 100, 120, 144, 165, 240};
     for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); ++i) {
         for (int dir = -1; dir <= 1; dir += 2) {
             finiteTest(rates[i], FourTap, dir);
             finiteTest(rates[i], SevenTap, dir);
             finiteTest(rates[i], Adaptive, dir);
+            finiteTest(rates[i], Paced, dir);
         }
     }
     puts("Finite filter bounds, reversals and stopping checks passed at eight refresh rates.");
