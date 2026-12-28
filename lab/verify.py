@@ -6,7 +6,7 @@ import argparse, csv, gzip, hashlib, json, shlex, tarfile
 from tempfile import TemporaryDirectory
 from score import ROOT, score, sha
 from analyze import process, write_table
-import diagnose, motion, pair, throughput, coast, mixed, wake
+import diagnose, motion, pair, throughput, coast, mixed, wake, continuous
 
 DATA = ROOT / "lab/data"
 MATRICES = json.loads((ROOT / "lab/matrix.json").read_text())
@@ -20,6 +20,7 @@ SOURCES.update(
     {name: "sources/c222ff8.tar.gz" for name in ["validation", "second", "long", "pair", "mirror"]}
 )
 SOURCES["wake"] = SOURCES["touch"] = "sources/99582dd.tar.gz"
+SOURCES["sustained"] = "sources/c4e2b25.tar.gz"
 SOURCES["source"] = "sources/41441d9.tar.gz"
 SOURCES["mixed"] = "sources/88e74bc.tar.gz"
 SOURCES["gap"] = "sources/cb3452d.tar.gz"
@@ -96,7 +97,7 @@ def verify_matrix(name):
         bins, diagnosis = diagnose.inspect(d, write=False)
         compare(d / "bins.csv", bins)
         compare(d / "diagnosis.csv", diagnosis)
-    if name in ("mixed", "wake", "touch", "source"):
+    if name in ("mixed", "wake", "touch", "source", "sustained"):
         paths = {
             shlex.split(cmd)[shlex.split(cmd).index("--replay-motion") + 1]
             for cmd in plan["paths"].values()
@@ -104,7 +105,10 @@ def verify_matrix(name):
         check_sources({path: sha(ROOT / path) for path in paths}, SOURCES[name])
         for file, rows in wake.analyze(d, write=False).items():
             compare(d / file, rows)
-    if name in ("mixed", "source"):
+    if name == "sustained":
+        for file, rows in continuous.analyze(d, write=False).items():
+            compare(d / file, rows)
+    if name in ("mixed", "source", "sustained"):
         for file, rows in mixed.evaluate(d, write=False).items():
             compare(d / file, rows)
     if name in ("coast", "tail", "flick", "gap"):
