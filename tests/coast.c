@@ -59,7 +59,56 @@ static void test(unsigned hz, int dir) {
     target = glideWrap(target + dir * .5, period);
     assert(glideStep(&state, target, t, t, frame, period, false) == target && !state.pending);
 }
+static void finiteTest(unsigned hz, TailFilter kind, int dir) {
+    const double period = 3072, frame = 1. / hz;
+    for (unsigned spacing = 1; spacing <= hz / 6; ++spacing) {
+        TailState s = {0};
+        double prev = dir < 0 ? 8 : period - 8, target = prev;
+        double event = 1, t = 1;
+        assert(tailStep(&s, kind, prev, 1, 1, frame, period, false) == prev);
+        unsigned moves = 0;
+        for (unsigned i = 0; i < 6 * spacing + hz / 5; i++) {
+            t += frame;
+            if (i < 6 * spacing && !(i % spacing)) {
+                target = glideWrap(target + 2 * dir, period);
+                event = t;
+            }
+            double y = tailStep(&s, kind, target, event, t, frame, period, true);
+            double delta = dir * glideDelta(y, prev, period);
+            double behind = dir * glideDelta(target, y, period);
+            assert(y >= 0 && y < period && s.count <= 7);
+            assert(delta > -1e-6 && behind > -1e-6 && behind <= 3.501);
+            if (delta > .001) moves++;
+            if (hz == 120 && spacing >= 2) assert(delta <= 1.00001);
+            if (t - event > .06) assert(!s.count && target == y);
+            prev = y;
+        }
+        assert(prev == target && !s.count && moves >= 6);
+        // A new touch, interruption or direction change must be immediate.
+        t += frame;
+        target = glideWrap(target + dir * 2, period);
+        tailStep(&s, kind, target, t, t, frame, period, true);
+        assert(s.count);
+        t += frame;
+        target = glideWrap(target - dir * 2, period);
+        assert(tailStep(&s, kind, target, t, t, frame, period, true) == target && !s.count);
+        t += frame;
+        target = glideWrap(target - dir, period);
+        tailStep(&s, kind, target, t, t, frame, period, true);
+        t += frame;
+        assert(tailStep(&s, kind, target, t, t, frame, period, false) == target && !s.count);
+    }
+}
+
 int main(void) {
+    unsigned rates[] = {60, 80, 90, 100, 120, 144, 165, 240};
+    for (unsigned i = 0; i < sizeof(rates)/sizeof(*rates); ++i) {
+        for (int dir = -1; dir <= 1; dir += 2) {
+            finiteTest(rates[i], FourTap, dir);
+            finiteTest(rates[i], SevenTap, dir);
+        }
+    }
+    puts("Finite filter bounds, reversals and stopping checks passed at eight refresh rates.");
     test(60, 1);
     test(60, -1);
     test(120, 1);

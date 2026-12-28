@@ -18,7 +18,9 @@ static inline double glideDelta(double a, double b, double period) {
     return d;
 }
 static inline double glideWrap(double y, double period) {
-    return y < 0 ? y + period : y >= period ? y - period : y;
+    // A negative sub-ulp value can round up to exactly period on addition.
+    if (y < 0) y += period;
+    return y >= period ? y - period : y;
 }
 // Geometry sees an integer pixel origin in the low word and an unsigned
 // 16-bit fraction in the high word. The final row can extend past the wrap.
@@ -67,4 +69,74 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
     s->stage = s->pending ? glideWrap(target - stageGap * decay, period) : target;
     s->y = glideWrap(target - remain, period);
     return s->y;
+}
+
+// Causal, compact-support filters for the coast only. The four-tap kernel
+// is a two-sample box convolved with a three-sample box. The seven-tap
+// kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
+// packet intervals, the weights add up to the same value on each phase.
+typedef enum { Damped, FourTap, SevenTap } TailFilter;
+
+typedef struct {
+    double when, distance;
+} PendingDelta;
+
+typedef struct {
+    PendingDelta deltas[16];
+    unsigned count;
+    bool ready;
+    double lastTarget, lastEvent, lastFrame, y, direction;
+} TailState;
+
+static inline double remainingWeight(TailFilter kind, double age) {
+    static const unsigned short four[] = {6, 5, 3, 1, 0};
+    static const unsigned short seven[] = {24, 23, 20, 15, 9, 4, 1, 0};
+    const unsigned short *w = kind == SevenTap ? seven : four;
+    unsigned count = kind == SevenTap ? 7 : 4;
+    // Ignore microsecond-scale deviations from an integer cadence only.
+    if (age >= count - 0.002) return 0;
+    if (age <= 0) return 1;
+    unsigned i = (unsigned)age;
+    return (w[i] + (age - i) * ((double)w[i+1] - w[i])) / w[0];
+}
+
+// Sample in elapsed display time. Do not replay missed ticks or integrate
+// velocity past the last observed input. A reset makes contact immediate.
+static inline double tailStep(TailState *s, TailFilter kind, double target, double event, double frame,
+                              double nominal, double period, bool momentum) {
+    double dt = frame - s->lastFrame;
+    double dx = glideDelta(target, s->lastTarget, period);
+    double speed = fabs(dx) / fmax(event - s->lastEvent, nominal * .5);
+    bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || dt > .18 ||
+                 fabs(dx) > 8 || speed > 540 || dx * s->direction < 0;
+    s->ready = true;
+    s->lastFrame = frame;
+    s->lastTarget = target;
+    // An empty inertial packet is not a new velocity sample.
+    if (dx != 0 || reset) s->lastEvent = event;
+    if (dx != 0) s->direction = dx;
+    if (!momentum) s->direction = 0;
+    if (reset || s->count >= sizeof(s->deltas) / sizeof(s->deltas[0])) {
+        s->count = 0;
+        return s->y = target;
+    }
+    if (dx != 0) s->deltas[s->count++] = (PendingDelta){frame, dx};
+    double step = fmin(nominal, 1. / 120.);
+    double remain = 0;
+    unsigned live = 0;
+    for (unsigned i = 0; i < s->count; ++i) {
+        PendingDelta d = s->deltas[i];
+        double w = remainingWeight(kind, (frame - d.when + nominal) / step);
+        if (w > 0) {
+            s->deltas[live++] = d;
+            remain += w * d.distance;
+        }
+    }
+    s->count = live;
+    if (!live) return s->y = target;
+    // Limit the position error and retain monotonicity even on an irregular
+    // display grid or when many small packets arrive within a refresh.
+    double gap = glideDelta(target, s->y, period);
+    remain = copysign(fmin(fabs(gap), fmin(fabs(remain), 3.5)), gap);
+    return s->y = glideWrap(target - remain, period);
 }

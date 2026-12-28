@@ -23,6 +23,7 @@ typedef struct {
     int stallMS, documentHz, tapeHz, lateUS, lateEvery;
     double duration, warmup, speed, delayMS, leadMS;
     DrawMode mode;
+    TailFilter filter;
     enum Timing timing;
     BOOL wave, cards, left;
     enum Driver driver;
@@ -135,6 +136,7 @@ typedef struct {
     unsigned wakeStart, wakeEnd;
     int screenHz;
     GlideState glideState;
+    TailState tail;
     unsigned wheelFlags;
     double coastLast;
 }
@@ -852,8 +854,14 @@ static void deliver(void *context) {
             }
         }
     }
+    if ((config.input == Coast || config.input == Wheel) && y >= PERIOD) y -= PERIOD;
     t->sourceOffset = y;
-    if (config.mode == Glide) {
+    if (config.mode == Glide && config.filter != Damped) {
+        y = tailStep(&tail, config.filter, y, t->input, t->target, 1. / config.hz, PERIOD,
+                     (t->eventFlags & 1u) != 0);
+        glideState.pending = tail.count > 0;
+        t->settling = glideState.pending;
+    } else if (config.mode == Glide) {
         y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
         t->settling = glideState.pending;
     }
@@ -1046,6 +1054,7 @@ static void usage(int code) {
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
             "  --mode retained|packed|trimmed|glide|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+            "  --filter damped|four|seven (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
             "  --input clock|tape|static|pulse|wheel|coast --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
@@ -1150,6 +1159,9 @@ static Settings options(int argc, const char **argv) {
         PICK("present", timing, "asap", Immediate)
         PICK("present", timing, "target", Target)
         PICK("present", timing, "minimum", Minimum)
+        PICK("filter", filter, "damped", Damped)
+        PICK("filter", filter, "four", FourTap)
+        PICK("filter", filter, "seven", SevenTap)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
@@ -1183,7 +1195,8 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.mode == Glide && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
+    if ((c.filter != Damped && c.mode != Glide) ||
+        (c.mode == Glide && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
         (c.input == Coast && c.driver != Split) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&

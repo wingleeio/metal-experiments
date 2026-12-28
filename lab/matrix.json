@@ -101,5 +101,17 @@
       "raw4": "--input coast --metal4",
       "glide4": "--input coast --mode glide --metal4"
     }
+  },
+  "tail": {
+    "rounds": 4,
+    "seconds": 6,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "raw": "--input coast --metal4",
+      "damped": "--input coast --metal4 --mode glide",
+      "four": "--input coast --metal4 --mode glide --filter four",
+      "seven": "--input coast --metal4 --mode glide --filter seven"
+    }
   }
 }
