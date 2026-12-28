@@ -1,0 +1,3 @@
+The timing sweep used an isolated checkout of commit fd28153. The command compiled `build/clock-source/src` with its original build script and directed the products to the top-level build directory. The renderer never linked the later packed scene code in this sweep.
+
+The generic runner also samples the working directory at launch. It recorded two additional pack sources and a newer shader source in that directory. To preserve both records, `build-inputs.tar.gz` is the actual git archive compiled for the trial and `observed-files.tar.gz` reproduces the original working-directory hashes under `source_sha256`. The binary and compiled shader hashes were checked before every trial. The compiled shader hash is the same as in the initial published experiments.

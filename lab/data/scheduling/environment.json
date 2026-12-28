@@ -1,0 +1,108 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "3fc956f407a76916a0a917f815a266247cf431e9777d89c6018d7cbc512fb02d",
+    "src/Pack.c": "7823080b4db29b2847216f4c3d4a2a21faf91c885e2cef2432965a49f06eadd3",
+    "src/Pack.h": "4a136e19b8f7732e5675d0e716506b28bc8b8439d3a1ac043ae4259d1dda06ee",
+    "src/Renderer.h": "753dcf6595b6e2b9ab4fa815e8c17b99c67ae16f4a1a5fefbd60bbafc7b4b818",
+    "src/Renderer.m": "1120bc4c1913c8f23fc9024f82f209717bb799b41620a2a2577e19c8e576ebfe",
+    "src/Trace.h": "0402cd1d4e268b86dde88a24ebb91f8464b68c617b48f7a98dffb7623d03b050",
+    "src/dream.assume": "9ed1a17b55341d7d598b283bbaf51445fd2cbf294b8be97cf33431243bda9452",
+    "src/main.m": "d9608d5213552ab3db4a9180767a32c778e954bde73bf2071ab14e3b47a7735b",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d71d92e0ee6a9679cd98b9c17e09887b73c9871c75263c6d471b49a80a6230ad",
+    "src/scroll.metal": "9a0f35a7b5d1fa8be68044dffc6663e15691fa467350bd7c38f35b63756e3987"
+  },
+  "executable": "4ca2e5ba5d54455c8da9a3683782bd1276996afe0e06c70c9cdaa321c45f2cd0",
+  "shaders": "79a52130ab157f70c9f2d238bf718331bb72b946f26da13e51f746c977785028",
+  "seed": 453927,
+  "schedule": [
+    [
+      "aheadMin",
+      "ticketAt",
+      "classic",
+      "modern",
+      "ticketMin",
+      "classicCap",
+      "classic2",
+      "ahead",
+      "modern2",
+      "classicPair",
+      "ticket",
+      "aheadAt"
+    ],
+    [
+      "aheadAt",
+      "ticket",
+      "classicPair",
+      "modern2",
+      "ahead",
+      "classic2",
+      "classicCap",
+      "ticketMin",
+      "modern",
+      "classic",
+      "ticketAt",
+      "aheadMin"
+    ],
+    [
+      "aheadMin",
+      "modern",
+      "ticket",
+      "classicCap",
+      "classic",
+      "ahead",
+      "classic2",
+      "modern2",
+      "classicPair",
+      "ticketAt",
+      "aheadAt",
+      "ticketMin"
+    ],
+    [
+      "ticketMin",
+      "aheadAt",
+      "ticketAt",
+      "classicPair",
+      "modern2",
+      "classic2",
+      "ahead",
+      "classic",
+      "classicCap",
+      "ticket",
+      "modern",
+      "aheadMin"
+    ]
+  ],
+  "suite": "scheduling",
+  "plan": {
+    "rounds": 4,
+    "seconds": 5,
+    "paths": {
+      "classic": "",
+      "classic2": "--latency 2",
+      "classicCap": "--cap 1",
+      "classicPair": "--drawables 2",
+      "modern": "--metal4",
+      "modern2": "--metal4 --latency 2",
+      "ahead": "--driver ahead",
+      "aheadAt": "--driver ahead --present target",
+      "aheadMin": "--driver ahead --present minimum",
+      "ticket": "--driver ticket",
+      "ticketAt": "--driver ticket --present target",
+      "ticketMin": "--driver ticket --present minimum"
+    }
+  },
+  "display": [
+    "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Studio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Metal Apple M5 Max"
+  ]
+}
