@@ -1,0 +1,70 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Glide.h": "3935a2721a97d600d8edbecb672856f8ba6b35014aed74b9b9cd51581521bc16",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "cd48a9dd1c79597056328ff5e06b0c0ce54b6af7fc21b9fb1a18cd35425ce279",
+    "src/Pack.c": "b3121ebc18c491a46bb2dfaff4de91a2a9b75e71cc7ca6f033b4067912bb70b3",
+    "src/Pack.h": "ed3ff3b6bcc00306a2ff41f363b98132a66c9f0a2ceb827181b7914d9f7bbc7a",
+    "src/Renderer.h": "4512db084fdedc9b93812bcc1a8c63653f25791cc3883e9ec1e10e9a1e36c416",
+    "src/Renderer.m": "d08ce96b7f2826b0175864ab9aa8d3367379e442a493273c92ffb94d9c163c6e",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/dream.assume": "0f6180173c2b7cdcfd9ea3be37f59b0878efd1b15f7cc00b285fdda8f04bb25b",
+    "src/main.m": "20a8b4d8dc3d42e6f570784affeb2b49da65ccdc0dd92826a7285564c3ee9b48",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "08f5368c273e26b92eb3175484943a89303f9cc3b0818100633a751e7070e1f3",
+    "src/scroll.metal": "4c9c86bcf5419bdd5cd2c8bc61fe0f8b010ba646df7b32f32e6d3523e696eb75"
+  },
+  "executable": "43093e3f99fbc8ea7ca7f60b0c5db8a473dd4f44f7ab1b898324522dfa98422f",
+  "shaders": "5447447b11c3c2ecac6ab7939a70e3451b8f20cce2c52bb4e6adad16aff912f4",
+  "seed": 453927,
+  "schedule": [
+    [
+      "glide",
+      "raw",
+      "raw4",
+      "glide4"
+    ],
+    [
+      "glide4",
+      "raw4",
+      "raw",
+      "glide"
+    ],
+    [
+      "glide4",
+      "raw4",
+      "glide",
+      "raw"
+    ],
+    [
+      "raw",
+      "glide",
+      "raw4",
+      "glide4"
+    ]
+  ],
+  "suite": "coast",
+  "plan": {
+    "rounds": 4,
+    "seconds": 6,
+    "warmup": 2,
+    "paths": {
+      "raw": "--input coast",
+      "glide": "--input coast --mode glide",
+      "raw4": "--input coast --metal4",
+      "glide4": "--input coast --mode glide --metal4"
+    }
+  },
+  "display": [
+    "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Studio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Metal Apple M5 Max"
+  ]
+}
