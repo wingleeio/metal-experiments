@@ -75,10 +75,10 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap } TailFilter;
+typedef enum { Damped, FourTap, SevenTap, Adaptive } TailFilter;
 
 typedef struct {
-    double when, distance;
+    double when, distance, duration;
 } PendingDelta;
 
 typedef struct {
@@ -105,6 +105,7 @@ static inline double remainingWeight(TailFilter kind, double age) {
 static inline double tailStep(TailState *s, TailFilter kind, double target, double event, double frame,
                               double nominal, double period, bool momentum) {
     double dt = frame - s->lastFrame;
+    double duration = fmin(8. / 120., fmax(4. / 120., 2. * (event - s->lastEvent)));
     double dx = glideDelta(target, s->lastTarget, period);
     double speed = fabs(dx) / fmax(event - s->lastEvent, nominal * .5);
     bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || dt > .18 || fabs(dx) > 8 ||
@@ -120,13 +121,23 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
         s->count = 0;
         return s->y = target;
     }
-    if (dx != 0) s->deltas[s->count++] = (PendingDelta){frame, dx};
+    if (dx != 0) s->deltas[s->count++] = (PendingDelta){frame, dx, duration};
     double step = fmin(nominal, 1. / 120.);
     double remain = 0;
     unsigned live = 0;
     for (unsigned i = 0; i < s->count; ++i) {
         PendingDelta d = s->deltas[i];
-        double w = remainingWeight(kind, (frame - d.when + nominal) / step);
+        double elapsed = frame - d.when + nominal;
+        double w;
+        if (kind == Adaptive) {
+            // Integral of a triangular velocity profile. Spread sparse
+            // packets over roughly twice the most recent movement interval,
+            // but cap the remaining coast even if there is no end event.
+            double a = fmin(1., fmax(0., elapsed / d.duration));
+            w = a < .5 ? 1. - 2. * a * a : 2. * (1. - a) * (1. - a);
+            if (w < 1e-5) w = 0;
+        } else
+            w = remainingWeight(kind, elapsed / step);
         if (w > 0) {
             s->deltas[live++] = d;
             remain += w * d.distance;

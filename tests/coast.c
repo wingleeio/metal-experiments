@@ -76,11 +76,11 @@ static void finiteTest(unsigned hz, TailFilter kind, int dir) {
             double y = tailStep(&s, kind, target, event, t, frame, period, true);
             double delta = dir * glideDelta(y, prev, period);
             double behind = dir * glideDelta(target, y, period);
-            assert(y >= 0 && y < period && s.count <= 7);
+            assert(y >= 0 && y < period && s.count <= 16);
             assert(delta > -1e-6 && behind > -1e-6 && behind <= 3.501);
             if (delta > .001) moves++;
             if (hz == 120 && spacing >= 2) assert(delta <= 1.00001);
-            if (t - event > .06) assert(!s.count && target == y);
+            if (t - event > .068) assert(!s.count && target == y);
             prev = y;
         }
         assert(prev == target && !s.count && moves >= 6);
@@ -106,6 +106,7 @@ int main(void) {
         for (int dir = -1; dir <= 1; dir += 2) {
             finiteTest(rates[i], FourTap, dir);
             finiteTest(rates[i], SevenTap, dir);
+            finiteTest(rates[i], Adaptive, dir);
         }
     }
     puts("Finite filter bounds, reversals and stopping checks passed at eight refresh rates.");

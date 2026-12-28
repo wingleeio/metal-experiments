@@ -1,5 +1,6 @@
 #import "Renderer.h"
 #import "Glide.h"
+#import "Flick.h"
 #import "Trace.h"
 #import "Counters.h"
 #import "Metal4.h"
@@ -14,7 +15,7 @@ enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMo
 static BOOL dedicated(enum Driver d) {
     return d == Split || d == Ahead || d == Ticket || d == Demand;
 }
-enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast };
+enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast, Flick };
 enum Document { None, OnMain, Worker };
 enum Timing { Immediate, Target, Minimum };
 
@@ -137,7 +138,7 @@ typedef struct {
     int screenHz;
     GlideState glideState;
     TailState tail;
-    unsigned wheelFlags;
+    unsigned wheelFlags, flickCursor;
     double coastLast;
 }
 - (void)start;
@@ -386,7 +387,7 @@ static void deliver(void *context) {
     }
     epoch = now();
     atomic_store(&packet, samplePacket(0, 0));
-    if (config.input == Wheel) {
+    if (config.input == Wheel || config.input == Flick) {
         __weak Lab *owner = self;
         view.wheel = ^(NSEvent *e) {
             Lab *l = owner;
@@ -551,6 +552,13 @@ static void deliver(void *context) {
         }
     }
 }
+- (void)armFlick {
+    FlickEvent next = flickEvent(flickCursor);
+    double when = epoch + 2. * (flickCursor / FlickCount) + next.us * 1e-6;
+    dispatch_source_set_timer(
+        tapeSource, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(fmax(0., when - now()) * NSEC_PER_SEC)),
+        DISPATCH_TIME_FOREVER, 50000);
+}
 - (void)scheduleRun {
     // AppKit visibility is sampled and updated only on the main thread.
     atomic_init(&latestVisibility, (window.occlusionState & NSWindowOcclusionStateVisible) != 0);
@@ -579,6 +587,18 @@ static void deliver(void *context) {
             [self publish];
         });
         dispatch_activate(documentSource);
+    }
+    if (config.input == Flick) {
+        // One-shot timers feed this view directly. No event tap, CGEventPost,
+        // cursor movement or access to other applications.
+        tapeSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        dispatch_source_set_event_handler(tapeSource, ^{
+            if (atomic_load(&self->stopping)) return;
+            [self->view scrollWheel:nativeFlick(flickEvent(self->flickCursor++))];
+            [self armFlick];
+        });
+        [self armFlick];
+        dispatch_activate(tapeSource);
     }
     if (config.input == Tape || config.input == Pulse || config.input == Coast) {
         // Software input only. Demand tests let input request an asynchronous
@@ -658,7 +678,8 @@ static void deliver(void *context) {
     uint64_t value = samplePacket(t - epoch, p);
     // The 3072 px document fits in 28 bits at Q16 precision. Publish
     // phase and position together, avoiding a race on finger re-contact.
-    if (config.input == Wheel || config.input == Coast) value |= (uint64_t)(wheelFlags & 15u) << 28;
+    if (config.input == Wheel || config.input == Coast || config.input == Flick)
+        value |= (uint64_t)(wheelFlags & 15u) << 28;
     // One writer (the main thread). The latest sample is self-contained.
     // Extra history is read only by the resampling experiment.
     if (config.delayMS || config.leadMS) {
@@ -854,7 +875,7 @@ static void deliver(void *context) {
             }
         }
     }
-    if ((config.input == Coast || config.input == Wheel) && y >= PERIOD) y -= PERIOD;
+    if ((config.input == Coast || config.input == Wheel || config.input == Flick) && y >= PERIOD) y -= PERIOD;
     t->sourceOffset = y;
     if (fractional(config.mode) && config.filter != Damped) {
         y = tailStep(&tail, config.filter, y, t->input, t->target, 1. / config.hz, PERIOD,
@@ -1054,9 +1075,9 @@ static void usage(int code) {
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
             "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
-            "  --filter damped|four|seven (glide mode)\n"
+            "  --filter damped|four|seven|adaptive (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
-            "  --input clock|tape|static|pulse|wheel|coast --tape-hz N --speed PX/S\n"
+            "  --input clock|tape|static|pulse|wheel|coast|flick --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
             "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
@@ -1162,6 +1183,7 @@ static Settings options(int argc, const char **argv) {
         PICK("filter", filter, "damped", Damped)
         PICK("filter", filter, "four", FourTap)
         PICK("filter", filter, "seven", SevenTap)
+        PICK("filter", filter, "adaptive", Adaptive)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
@@ -1188,6 +1210,7 @@ static Settings options(int argc, const char **argv) {
         PICK("input", input, "pulse", Pulse)
         PICK("input", input, "wheel", Wheel)
         PICK("input", input, "coast", Coast)
+        PICK("input", input, "flick", Flick)
 #undef PICK
         // clang-format on
         if (!strcmp(a, "--csv"))
@@ -1198,8 +1221,9 @@ static Settings options(int argc, const char **argv) {
             usage(2);
     }
     if ((c.filter != Damped && !fractional(c.mode)) ||
-        (fractional(c.mode) && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
-        (c.input == Coast && c.driver != Split) ||
+        (fractional(c.mode) &&
+         (c.driver != Split || (c.input != Wheel && c.input != Coast && c.input != Flick) || c.verify)) ||
+        ((c.input == Coast || c.input == Flick) && c.driver != Split) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
          ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||

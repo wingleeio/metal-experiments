@@ -113,5 +113,20 @@
       "four": "--input coast --metal4 --mode glide --filter four",
       "seven": "--input coast --metal4 --mode glide --filter seven"
     }
+  },
+  "flick": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "raw": "--input flick --metal4",
+      "damped": "--input flick --metal4 --mode glide",
+      "four": "--input flick --metal4 --mode glide --filter four",
+      "seven": "--input flick --metal4 --mode glide --filter seven",
+      "adaptive": "--input flick --metal4 --mode glide --filter adaptive",
+      "trim": "--input flick --metal4 --mode glide-trim --filter adaptive",
+      "linear": "--input flick --metal4 --mode glide-linear --filter adaptive"
+    }
   }
 }
