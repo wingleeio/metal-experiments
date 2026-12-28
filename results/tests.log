@@ -1,0 +1,15 @@
+3 passed, 0 failed
+2 passed, 0 failed
+4 passed, 0 failed
+Checked 30720 display positions with two policies, 64 input phases and both directions.
+Cost history, admission, motion and geometry checks passed.
+................
+----------------------------------------------------------------------
+Ran 16 tests in 0.003s
+
+OK
+Compared 186624000 bytes across 12 offsets and 4 paths. 0 mismatches.
+Compared 79733808 bytes across 12 offsets and 4 paths. 0 mismatches.
+Compared 353894400 bytes across 12 offsets and 4 paths. 0 mismatches.
+2026-12-28 10:58:26.096 scroll[53917:105049852] Metal API Validation Enabled
+Compared 855235584 bytes across 12 offsets and 4 paths. 0 mismatches.

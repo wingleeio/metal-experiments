@@ -1,0 +1,10 @@
+Counter allocation failed. Invalid sample buffer length: 79360 B. Expected range: 8 -> 32768
+Stage timestamp sampling unavailable
+Traceback (most recent call last):
+  File "scripts/measure.py", line 199, in <module>
+    if __name__=='__main__': main()
+  File "scripts/measure.py", line 198, in main
+    one(exe, folder, label, PAIRS[opts.suite][label], i, opts.seconds,opts.warmup,opts.suite)
+  File "scripts/measure.py", line 135, in one
+    raise RuntimeError(f"no result for {label}, exit {result.returncode}")
+RuntimeError: no result for stageBaked, exit 2

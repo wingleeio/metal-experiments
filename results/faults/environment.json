@@ -1,0 +1,57 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "source_sha256": {
+    "src/Counters.h": "e6706d9add79d333e4dede4e44822bc6d1808c5a85497a37f526f5ce57cd9979",
+    "src/Counters.m": "7656803d348b6393e1c33fb57c15c58d9b9865434c5982e0ab41c3c3343c4ff0",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "d7dd153a0281ac41280aa955e39e37107f87d4e28c32f7221520835d464bd931",
+    "src/Renderer.h": "753dcf6595b6e2b9ab4fa815e8c17b99c67ae16f4a1a5fefbd60bbafc7b4b818",
+    "src/Renderer.m": "6658bc854a847ceea25e338aec6ffb1b1c323bbca5244563c62fa25105c13a75",
+    "src/Trace.h": "559bafabc152da424df171dd7eb213b00aa27b8c9a834da2b46282c7c25f8d07",
+    "src/dream.assume": "9ed1a17b55341d7d598b283bbaf51445fd2cbf294b8be97cf33431243bda9452",
+    "src/main.m": "4b64ea94f7545ec5fb9d7cf8f823411f362690e3c2a44e0e231e3c958d1bd4de",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d71d92e0ee6a9679cd98b9c17e09887b73c9871c75263c6d471b49a80a6230ad",
+    "src/scroll.metal": "3a5ecad82313a4b7b2b222054f21ffa93d16b6ed6ade1af08eef2425defaf6f3"
+  },
+  "executable": "dd37a94a35b75f8c71b97e1752903715558c1c82220cbf72d7b97f4a837f3828",
+  "shaders": "79a52130ab157f70c9f2d238bf718331bb72b946f26da13e51f746c977785028",
+  "seed": 90241,
+  "schedule": [
+    [
+      "guard8",
+      "observe8",
+      "inputWorker50",
+      "guard5",
+      "inputInline50",
+      "observe4",
+      "inputMain50",
+      "guard4"
+    ],
+    [
+      "guard4",
+      "inputMain50",
+      "observe4",
+      "inputInline50",
+      "guard5",
+      "inputWorker50",
+      "observe8",
+      "guard8"
+    ],
+    [
+      "guard8",
+      "guard4",
+      "observe8",
+      "guard5",
+      "inputWorker50",
+      "inputMain50",
+      "observe4",
+      "inputInline50"
+    ]
+  ],
+  "suite": "faults"
+}

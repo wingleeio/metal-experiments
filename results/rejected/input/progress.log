@@ -1,0 +1,22 @@
+large4-01            busy  46.4% CPU  4.00% 958 calls 958 submits 949 positive 9 zero, 0 unknown, exit 0
+drawables2-01        busy  46.7% CPU  4.19% 959 calls 959 submits 951 positive 8 zero, 0 unknown, exit 0
+legacy-01            busy  58.8% CPU  4.49% 842 calls 842 submits 842 positive 0 zero, 0 unknown, exit 0
+ahead4-01            busy  47.3% CPU  4.25% 960 calls 954 submits 954 positive 0 zero, 0 unknown, exit 0
+ahead3-01            busy  58.0% CPU  4.81% 960 calls 956 submits 956 positive 0 zero, 0 unknown, exit 0
+split1-01            busy  77.3% CPU  5.15% 952 calls 952 submits 930 positive 22 zero, 0 unknown, exit 0
+split4-01            busy  66.3% CPU  4.37% 960 calls 960 submits 949 positive 11 zero, 0 unknown, exit 0
+split60-01           busy  97.2% CPU  3.31% 480 calls 480 submits 480 positive 0 zero, 0 unknown, exit 0
+split2-01            busy 100.0% CPU  5.01% 960 calls 960 submits 957 positive 3 zero, 0 unknown, exit 0
+cap1-01              busy  98.2% CPU  5.19% 960 calls 960 submits 959 positive 1 zero, 0 unknown, exit 0
+cap1-02              busy  94.6% CPU  5.30% 960 calls 960 submits 958 positive 2 zero, 0 unknown, exit 0
+split2-02            busy  86.0% CPU  5.46% 960 calls 960 submits 959 positive 1 zero, 0 unknown, exit 0
+split60-02           busy  96.6% CPU  3.71% 480 calls 480 submits 480 positive 0 zero, 0 unknown, exit 0
+split4-02            busy 100.0% CPU  5.54% 959 calls 959 submits 952 positive 7 zero, 0 unknown, exit 0
+split1-02            busy 100.0% CPU  5.83% 960 calls 960 submits 957 positive 3 zero, 0 unknown, exit 0
+ahead3-02            busy 100.0% CPU  6.18% 960 calls 957 submits 957 positive 0 zero, 0 unknown, exit 0
+ahead4-02            busy 100.0% CPU  5.83% 960 calls 926 submits 926 positive 0 zero, 0 unknown, exit 0
+legacy-02            busy 100.0% CPU  5.43% 937 calls 937 submits 937 positive 0 zero, 0 unknown, exit 0
+drawables2-02        busy 100.0% CPU  5.88% 959 calls 959 submits 950 positive 9 zero, 0 unknown, exit 0
+large4-02            busy  99.7% CPU  6.30% 958 calls 958 submits 945 positive 13 zero, 0 unknown, exit 0
+legacy-03            busy  95.7% CPU  4.98% 807 calls 807 submits 659 positive 148 zero, 0 unknown, exit 3
+legacy-03 failed. Inspect the raw data and display visibility.

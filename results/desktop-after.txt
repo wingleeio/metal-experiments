@@ -1,0 +1,8 @@
+Mon Dec 28 13:35:27 UTC 2026
+CPU usage: 89.12% user, 10.56% sys, 0.31% idle 
+WindowServer 7.70% of one core
+CPU usage: 88.0% user, 11.75% sys, 0.24% idle 
+WindowServer 7.20% of one core
+CPU usage: 83.18% user, 15.97% sys, 0.84% idle 
+WindowServer 6.80% of one core
+Mon Dec 28 13:35:42 UTC 2026

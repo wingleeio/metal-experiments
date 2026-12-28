@@ -1,0 +1,19 @@
+runLink calls scroll_rows before acquisition and display registration.
+scroll_rows includes a thread-local lookup and a first-call path.
+Direct calls to checked C entry points in the complete binary
+ 2  calloc                        -[Lab prepareSamples]
+ 1  usleep                        -[Lab publish]
+ 1  usleep                        -[Lab render:cad:at:]
+ 1  objc_alloc                    -[Lab runLink]
+ 6  objc_alloc                    -[Lab start]
+ 1  dispatch_semaphore_wait       -[MetalFour testInto:offset:slot:]
+ 2  free                          -[Renderer verify:]
+ 2  malloc                        -[Renderer verify:]
+ 2  objc_alloc                    -[Renderer verify:]
+ 1  free                          __initializeAvailabilityCheck
+ 1  malloc                        __initializeAvailabilityCheck
+ 1  objc_alloc                    _main
+ 4  mmap                          std.attached.block_at_rest
+The display sleep is reachable only with a positive --late-us fault injection.
+The blocking nextDrawable control and Objective-C calls require source review.
+Indirect calls, runtime slow paths, framework and driver behavior require separate profiling.

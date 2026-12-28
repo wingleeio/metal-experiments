@@ -1,0 +1,1155 @@
+#import "Renderer.h"
+#import "Trace.h"
+#import "Counters.h"
+#import "Metal4.h"
+#include <sys/resource.h>
+#include <mach/mach.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+
+enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMotion };
+static BOOL dedicated(enum Driver d) {
+    return d == Split || d == Ahead || d == Ticket || d == Demand;
+}
+enum Input { ClockMotion, Tape, Static, Pulse, Wheel };
+enum Document { None, OnMain, Worker };
+
+typedef struct {
+    int width, height, hz, latency, cap, drawableCount, display;
+    int stallMS, documentHz, tapeHz, lateUS, lateEvery;
+    double duration, warmup, speed, delayMS, leadMS;
+    DrawMode mode;
+    enum Driver driver;
+    enum Input input;
+    enum Document document;
+    BOOL admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
+    const char *csv, *png;
+} Settings;
+
+static double now(void) {
+    return CACurrentMediaTime();
+}
+static host_cpu_load_info_data_t cpuLoad(void) {
+    host_cpu_load_info_data_t load = {0};
+    mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+    host_t host = mach_host_self();
+    kern_return_t result = host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t)&load, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (result != KERN_SUCCESS) abort();
+    return load;
+}
+static double usedCPU(host_cpu_load_info_data_t a, host_cpu_load_info_data_t b) {
+    uint64_t total = 0;
+    for (int i = 0; i < CPU_STATE_MAX; ++i)
+        total += (unsigned)(b.cpu_ticks[i] - a.cpu_ticks[i]);
+    unsigned idle = b.cpu_ticks[CPU_STATE_IDLE] - a.cpu_ticks[CPU_STATE_IDLE];
+    return total ? 100.0 * (total - idle) / total : -1;
+}
+static double cpuTime(void) {
+    struct rusage r;
+    getrusage(RUSAGE_SELF, &r);
+    return r.ru_utime.tv_sec + r.ru_stime.tv_sec + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6;
+}
+static uint64_t footprint(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS
+               ? info.phys_footprint
+               : 0;
+}
+static double wrapped(double px) {
+    double r = fmod(px, (double)PERIOD);
+    return r < 0 ? r + PERIOD : r;
+}
+
+@interface InputView : NSView
+@property(copy) void (^wheel)(NSEvent *);
+@end
+@implementation InputView
+- (void)scrollWheel:(NSEvent *)event {
+    if (_wheel) _wheel(event);
+}
+- (BOOL)isOpaque {
+    return YES;
+}
+@end
+
+enum { ScheduledBit = 1, CompleteBit = 2, Available = 3 };
+typedef struct {
+    atomic_uint state;
+    Frame *sample;
+    __strong id<CAMetalDrawable> drawable;
+    MTLCommandBufferHandler __strong scheduled, completed;
+} Slot;
+
+// Process-lifetime instance. Handlers contain only pointers into preallocated
+// storage. No captured block is created from the display link's callback.
+@interface Lab : NSObject <CAMetalDisplayLinkDelegate> {
+  @public
+    Settings config;
+    NSWindow *window;
+    CAMetalLayer *layer;
+    CALayer *animated;
+    double caStart, caEnd;
+    InputView *view;
+    Renderer *renderer;
+    Counters *stages;
+    id metal4;
+    NSThread *thread;
+    CFRunLoopRef loop;
+    CFRunLoopSourceRef keepAlive;
+    dispatch_source_t fetchSource;
+    atomic_uintptr_t offered;
+    atomic_bool requested, fetchReady, fetchStarted;
+    double fetchBegan, fetchEnded;
+    CADisplayLink *legacy;
+    CAMetalDisplayLink *link;
+    dispatch_source_t documentSource, tapeSource;
+    Frame *frames;
+    MTLDrawablePresentedHandler __strong *shownHandlers;
+    Slot slots[SLOTS];
+    CostHistory history;
+    unsigned capacity, count, overflow, nextSlot, activeScene, promotions;
+    atomic_uint sceneRefs[SCENES];
+    unsigned generations[SCENES];
+    atomic_int pending;
+    atomic_uint published, docSkipped, docStarted, inputs;
+    atomic_ullong packet, motion[8];
+    atomic_bool sleeping, stopping;
+    uint64_t lastDrawn;
+    double epoch, startTime, endTime, cpuStart, cpuEnd, wheelOffset, scale;
+    uint64_t startBytes, endBytes, startMetal, endMetal;
+    BOOL wasVisible, isVisible;
+    atomic_bool latestVisibility;
+    atomic_uint occlusions;
+    unsigned pauses, wakes, retries, failedLast, retriesForPacket;
+    Frame *lastSubmitted, *waitingTicket;
+    host_cpu_load_info_data_t loadStart, loadEnd;
+    atomic_uint wakeCount;
+    unsigned wakeStart, wakeEnd;
+    int screenHz;
+}
+- (void)start;
+- (void)fetched;
+- (void)requestDrawable;
+- (void)runLink;
+- (void)publish;
+- (void)inputAt:(double)t offset:(double)p;
+- (void)resume;
+- (void)finish;
+- (void)report;
+@end
+
+static void deliver(void *context) {
+    Lab *l = (__bridge Lab *)context;
+    @autoreleasepool {
+        [l fetched];
+    }
+}
+
+@implementation Lab
+// A conventional layer can block in nextDrawable. A single acquisition worker
+// owns that call. A one-element mailbox transfers a retained drawable to the
+// display-link consumer (Ahead), or wakes an otherwise idle consumer (Demand).
+- (void)requestDrawable {
+    // A manual wheel event can arrive before the acquisition worker.
+    // Its offset is already in the packet. The first paint will pick it up.
+    if (!atomic_load(&fetchStarted) || atomic_load(&stopping) || atomic_exchange(&requested, true)) return;
+    dispatch_source_merge_data(fetchSource, 1);
+}
+- (void)fetched {
+    if (atomic_load(&stopping)) return;
+    if (config.driver == Demand) {
+        if (atomic_exchange(&fetchReady, false)) {
+            [self render:nil cad:nil at:now()];
+            return;
+        }
+        // A negative acknowledgement can be stale. Only retry the last
+        // unchanged packet, with no acquisition in progress, at most 3 times.
+        Frame *last = lastSubmitted;
+        if (config.retryFinal && last && !atomic_load(&requested) && atomic_load(&packet) == lastDrawn &&
+            atomic_load_explicit(&last->shown, memory_order_acquire) && last->actual == 0) {
+            if (retriesForPacket >= 3) {
+                ++failedLast;
+                return;
+            }
+            ++retriesForPacket;
+            ++retries;
+            [self requestDrawable];
+        }
+    }
+    if (config.driver == Ticket && waitingTicket && atomic_load(&offered)) {
+        Frame *t = waitingTicket;
+        waitingTicket = NULL;
+        t->code = 0;
+        [self consume:t update:nil];
+    }
+}
+- (void)beginFetching {
+    atomic_init(&fetchReady, false);
+    atomic_init(&requested, false);
+    atomic_init(&offered, 0);
+    dispatch_queue_t q = dispatch_queue_create(
+        "dream.acquire",
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+    fetchSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q);
+    dispatch_source_set_event_handler(fetchSource, ^{
+        @autoreleasepool {
+            if (atomic_load(&self->stopping)) return;
+            self->fetchBegan = now();
+            id<CAMetalDrawable> d = [self->layer nextDrawable];
+            self->fetchEnded = now();
+            uintptr_t address = (uintptr_t)(__bridge_retained void *)d;
+            if (atomic_load(&self->stopping)) {
+                if (address) CFRelease((CFTypeRef)address);
+                return;
+            }
+            if (atomic_exchange(&self->offered, address)) abort();
+            if (self->config.driver == Demand) atomic_store(&self->fetchReady, true);
+            if (self->config.driver == Demand || (self->config.driver == Ticket && address)) {
+                CFRunLoopSourceSignal(self->keepAlive);
+                CFRunLoopWakeUp(self->loop);
+            } else if (!address) {
+                atomic_store(&self->requested, false);
+            }
+        }
+    });
+    dispatch_activate(fetchSource);
+    atomic_store(&fetchStarted, true);
+    [self requestDrawable];
+}
+
+- (void)prepareSamples {
+    double traceRate = fmax(160, config.hz * 1.25);
+    if (config.driver == Demand && (config.input == Tape || config.input == Wheel))
+        traceRate = fmax(traceRate, config.input == Tape ? config.tapeHz + 8 : 512);
+    capacity = (unsigned)ceil((config.duration + config.warmup + 6.0) * traceRate);
+    frames = calloc(capacity, sizeof(*frames));
+    shownHandlers = (MTLDrawablePresentedHandler __strong *)calloc(capacity, sizeof(*shownHandlers));
+    if (!frames || !shownHandlers) exit(2);
+    // The process-lifetime lab outlives every installed callback.
+    Lab *__unsafe_unretained retry = config.retryFinal ? self : nil;
+    for (unsigned i = 0; i < capacity; ++i) {
+        Frame *t = &frames[i];
+        atomic_init(&t->called, false);
+        atomic_init(&t->completed, false);
+        atomic_init(&t->shown, false);
+        if (!config.lean && config.driver != LayerMotion)
+            shownHandlers[i] = ^(id<MTLDrawable> drawable) {
+                t->actual = drawable.presentedTime;
+                t->feedback = now();
+                atomic_store_explicit(&t->shown, true, memory_order_release);
+                if (retry && t->actual == 0 && !atomic_load(&retry->stopping)) {
+                    CFRunLoopSourceSignal(retry->keepAlive);
+                    CFRunLoopWakeUp(retry->loop);
+                }
+            };
+    }
+    for (int i = 0; i < SLOTS; ++i) {
+        Slot *s = &slots[i];
+        atomic_init(&s->state, Available);
+        atomic_uint *refs = sceneRefs;
+        s->scheduled = ^(id<MTLCommandBuffer> cmd) {
+            (void)cmd;
+            Frame *t = s->sample;
+            id<CAMetalDrawable> d = s->drawable;
+            t->present = now();
+            [d present];
+            t->presentedCallEnd = now();
+            s->drawable = nil;
+            atomic_store_explicit(&t->called, true, memory_order_release);
+            atomic_fetch_or_explicit(&s->state, ScheduledBit, memory_order_release);
+        };
+        s->completed = ^(id<MTLCommandBuffer> cmd) {
+            Frame *t = s->sample;
+            t->gpuStart = cmd.GPUStartTime;
+            t->gpuEnd = cmd.GPUEndTime;
+            t->status = (unsigned)cmd.status;
+            atomic_fetch_sub_explicit(&refs[t->scene], 1, memory_order_release);
+            atomic_store_explicit(&t->completed, true, memory_order_release);
+            atomic_fetch_or_explicit(&s->state, CompleteBit, memory_order_release);
+        };
+    }
+}
+- (void)start {
+    if (config.driver != CoreAnimation) [self prepareSamples];
+    renderer = [[Renderer alloc] initWithWidth:config.width
+                                        height:config.height
+                                          mode:config.mode
+                                        scenes:config.document == None ? 1 : SCENES
+                                        verify:NO];
+    for (unsigned i = 0; i < SCENES; ++i)
+        atomic_init(&sceneRefs[i], i == 0 ? 1 : 0);
+    if (config.counters) {
+        stages = [[Counters alloc] initWithDevice:renderer->device capacity:capacity];
+        if (!stages) {
+            fprintf(stderr, "Stage timestamp sampling unavailable\n");
+            exit(2);
+        }
+    }
+    atomic_init(&pending, -1);
+    atomic_init(&stopping, false);
+    atomic_init(&sleeping, false);
+    atomic_init(&fetchStarted, false);
+    atomic_init(&packet, 0);
+    for (int i = 0; i < 8; ++i)
+        atomic_init(&motion[i], 0);
+    if ((NSUInteger)config.display >= NSScreen.screens.count) {
+        fprintf(stderr, "Display unavailable\n");
+        exit(2);
+    }
+    NSScreen *screen = NSScreen.screens[config.display];
+    scale = screen.backingScaleFactor;
+    screenHz = (int)screen.maximumFramesPerSecond;
+    NSRect bounds = screen.visibleFrame;
+    NSRect rect = NSMakeRect(NSMaxX(bounds) - config.width / scale - 18, NSMinY(bounds) + 18,
+                             config.width / scale, config.height / scale);
+    NSPanel *panel =
+        [[NSPanel alloc] initWithContentRect:rect
+                                   styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                     backing:NSBackingStoreBuffered
+                                       defer:NO
+                                      screen:screen];
+    panel.hidesOnDeactivate = NO;
+    panel.becomesKeyOnlyIfNeeded = YES;
+    panel.opaque = YES;
+    panel.hasShadow = NO;
+    panel.ignoresMouseEvents = config.input != Wheel;
+    panel.releasedWhenClosed = NO;
+    panel.backgroundColor = [NSColor colorWithWhite:0.1 alpha:1];
+    window = panel;
+    view = [[InputView alloc] initWithFrame:NSMakeRect(0, 0, rect.size.width, rect.size.height)];
+    if (config.driver == CoreAnimation || config.driver == LayerMotion) {
+        [self startAnimationInView];
+        return;
+    }
+    layer = [CAMetalLayer layer];
+    layer.device = renderer->device;
+    layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+    layer.framebufferOnly = YES;
+    layer.presentsWithTransaction = NO;
+    layer.displaySyncEnabled = YES;
+    layer.maximumDrawableCount = config.drawableCount;
+    layer.opaque = YES;
+    layer.contentsScale = scale;
+    layer.drawableSize = CGSizeMake(config.width, config.height);
+    if (config.four) {
+        if (@available(macOS 26.0, *)) {
+            MetalFour *backend = [[MetalFour alloc] initWithRenderer:renderer layer:layer];
+            if (!backend) {
+                fprintf(stderr, "Metal 4 unavailable\n");
+                exit(2);
+            }
+            renderer->queue = nil;
+            metal4 = backend;
+            for (unsigned i = 0; i < SLOTS; ++i) {
+                Slot *s = &slots[i];
+                atomic_uint *refs = sceneRefs;
+                backend->feedback[i] = ^(id<MTL4CommitFeedback> result) {
+                    Frame *t = s->sample;
+                    t->gpuStart = result.GPUStartTime;
+                    t->gpuEnd = result.GPUEndTime;
+                    t->status = result.error ? MTLCommandBufferStatusError : MTLCommandBufferStatusCompleted;
+                    atomic_fetch_sub_explicit(&refs[t->scene], 1, memory_order_release);
+                    atomic_store_explicit(&t->completed, true, memory_order_release);
+                    atomic_fetch_or_explicit(&s->state, CompleteBit, memory_order_release);
+                };
+            }
+        } else {
+            fprintf(stderr, "Requires macOS 26+\n");
+            exit(2);
+        }
+    }
+    view.layer = layer;
+    view.wantsLayer = YES;
+    window.contentView = view;
+    [window orderFrontRegardless];
+    [CATransaction flush];
+    epoch = now();
+    atomic_store(&packet, samplePacket(0, 0));
+    if (config.input == Wheel) {
+        __weak Lab *owner = self;
+        view.wheel = ^(NSEvent *e) {
+            Lab *l = owner;
+            if (!l) return;
+            l->wheelOffset =
+                wrapped(l->wheelOffset - e.scrollingDeltaY * l->scale * (e.hasPreciseScrollingDeltas ? 1 : 32));
+            [l inputAt:e.timestamp offset:l->wheelOffset];
+        };
+    }
+    if (config.driver == Legacy || config.driver == Ahead || config.driver == Ticket) {
+        legacy = [view displayLinkWithTarget:self selector:@selector(tick:)];
+    }
+    if (dedicated(config.driver)) {
+        thread = [[NSThread alloc] initWithTarget:self selector:@selector(runLink) object:nil];
+        thread.name = @"Dream presentation";
+        thread.qualityOfService = NSQualityOfServiceUserInteractive;
+        [thread start];
+    } else {
+        [self runLink];
+    }
+}
+- (void)startAnimationInView {
+    @autoreleasepool {
+        CGImageRef image = [renderer copyRows];
+        // The cached image is self-contained. Keep only the device for
+        // memory accounting after the one-time render.
+        renderer->glyphs = nil;
+        renderer->scenes[0] = nil;
+        renderer->atlas = nil;
+        renderer->queue = nil;
+        renderer->resourceBytes = 0;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        CALayer *root = [CALayer layer];
+        root.frame = view.bounds;
+        root.masksToBounds = YES;
+        const double w = config.width / scale, h = config.height / scale, period = PERIOD / scale;
+        animated = [CALayer layer];
+        animated.frame = CGRectMake(0, h - 2 * period, w, 2 * period);
+        for (int i = 0; i < 2; ++i) {
+            CALayer *page = [CALayer layer];
+            page.frame = CGRectMake(0, i * period, w, period);
+            page.contentsScale = scale;
+            page.opaque = YES;
+            page.contents = (__bridge id)image;
+            [animated addSublayer:page];
+        }
+        CGImageRelease(image);
+        [root addSublayer:animated];
+        view.layer = root;
+        view.wantsLayer = YES;
+        window.contentView = view;
+        [window orderFrontRegardless];
+        if (config.driver == CoreAnimation) {
+            CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+            a.fromValue = @0;
+            a.toValue = @(period);
+            a.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+            a.repeatCount = HUGE_VALF;
+            a.duration = PERIOD / config.speed;
+            a.preferredFrameRateRange = CAFrameRateRangeMake(config.hz, config.hz, config.hz);
+            [animated addAnimation:a forKey:@"knownMotion"];
+        }
+        [CATransaction commit];
+        [CATransaction flush];
+    }
+    epoch = now();
+    loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+    if (config.driver == LayerMotion) {
+        atomic_store(&packet, samplePacket(0, 0));
+        legacy = [view displayLinkWithTarget:self selector:@selector(updateLayerPosition:)];
+        legacy.preferredFrameRateRange = CAFrameRateRangeMake(config.hz, config.hz, config.hz);
+        [legacy addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    [self scheduleRun];
+}
+- (void)updateLayerPosition:(CADisplayLink *)cad {
+    // This records a Core Animation model change. It cannot observe a swap.
+    if (atomic_load(&stopping)) return;
+    if (count >= capacity) {
+        ++overflow;
+        return;
+    }
+    Frame *t = &frames[count++];
+    t->callback = now();
+    t->target = cad.targetTimestamp;
+    uint64_t value = atomic_load(&packet);
+    t->sampled = now();
+    if (config.input == Tape) {
+        t->input = epoch + (value >> 32) * 1e-6;
+        t->content = t->input;
+        t->offset = (unsigned)llround((uint32_t)value / 65536.) % PERIOD;
+    } else {
+        t->offset = (unsigned)llround(wrapped((t->target - epoch) * config.speed)) % PERIOD;
+    }
+    t->acquired = t->sampled;
+    lastDrawn = value;
+    if (count > 1 && t->offset == frames[count - 2].offset) {
+        t->code = 5;
+        return;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    animated.transform = CATransform3DMakeTranslation(0, t->offset / scale, 0);
+    [CATransaction commit];
+    t->encoded = now();
+    t->code = 7;
+}
+- (void)runLink {
+    @autoreleasepool {
+        loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+        if (config.input == Static || config.input == Pulse) {
+            CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(
+                NULL, kCFRunLoopAfterWaiting, true, 0,
+                ^(CFRunLoopObserverRef unused, CFRunLoopActivity activity) {
+                    (void)unused;
+                    (void)activity;
+                    atomic_fetch_add_explicit(&self->wakeCount, 1, memory_order_relaxed);
+                });
+            CFRunLoopAddObserver(loop, observer, kCFRunLoopCommonModes);
+            CFRelease(observer);
+        }
+        // A leaf such as scroll_ahead becomes pure arithmetic. Enter an
+        // exported Dream function that actually attaches the current thread.
+        ScrollQuad warm[QUADS];
+        if (!scroll_rows(warm, QUADS, (unsigned)config.width, 0, 0)) abort();
+        CAFrameRateRange rates = CAFrameRateRangeMake(config.hz, config.hz, config.hz);
+        if (dedicated(config.driver)) {
+            CFRunLoopSourceContext ctx = {0};
+            ctx.info = (__bridge void *)self;
+            ctx.perform = deliver;
+            keepAlive = CFRunLoopSourceCreate(NULL, 0, &ctx);
+            CFRunLoopAddSource(loop, keepAlive, kCFRunLoopDefaultMode);
+        }
+        if (config.driver == Demand || config.driver == Ahead || config.driver == Ticket) [self beginFetching];
+        if (config.driver == Demand) {
+            // Only the first paint, input or a bounded retry can request work.
+            // A high-rate stream coalesces while nextDrawable occupies its worker.
+        } else if (legacy) {
+            legacy.preferredFrameRateRange = rates;
+            [legacy addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+        } else {
+            link = [[CAMetalDisplayLink alloc] initWithMetalLayer:layer];
+            link.preferredFrameLatency = config.latency;
+            link.preferredFrameRateRange = rates;
+            link.delegate = self;
+            [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+        }
+        if (dedicated(config.driver)) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self scheduleRun];
+            });
+            CFRunLoopRun();
+        } else {
+            [self scheduleRun];
+        }
+    }
+}
+- (void)scheduleRun {
+    // AppKit visibility is sampled and updated only on the main thread.
+    atomic_init(&latestVisibility, (window.occlusionState & NSWindowOcclusionStateVisible) != 0);
+    atomic_init(&occlusions, 0);
+    [[NSNotificationCenter defaultCenter]
+        addObserverForName:NSWindowDidChangeOcclusionStateNotification
+                    object:window
+                     queue:nil
+                usingBlock:^(NSNotification *notification) {
+                    (void)notification;
+                    BOOL visible = (self->window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+                    atomic_store(&self->latestVisibility, visible);
+                    if (!visible && !atomic_load(&self->stopping)) atomic_fetch_add(&self->occlusions, 1);
+                }];
+    if (config.document != None) {
+        dispatch_queue_t q =
+            config.document == OnMain
+                ? dispatch_get_main_queue()
+                : dispatch_queue_create("dream.document",
+                                        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
+                                                                                QOS_CLASS_USER_INITIATED, 0));
+        documentSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
+        dispatch_source_set_timer(documentSource, dispatch_time(DISPATCH_TIME_NOW, 41300000),
+                                  NSEC_PER_SEC / config.documentHz, 50000);
+        dispatch_source_set_event_handler(documentSource, ^{
+            [self publish];
+        });
+        dispatch_activate(documentSource);
+    }
+    if (config.input == Tape || config.input == Pulse) {
+        // Software input only. Demand tests let input request an asynchronous
+        // drawable. Every other continuous path uses a display link.
+        tapeSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        uint64_t interval = config.input == Pulse ? 250000000 : NSEC_PER_SEC / config.tapeHz;
+        dispatch_source_set_timer(tapeSource, dispatch_time(DISPATCH_TIME_NOW, 31000000), interval, 50000);
+        dispatch_source_set_event_handler(tapeSource, ^{
+            double t = now();
+            if (atomic_load(&self->stopping)) return;
+            // Leave the sparse test's final pulse time to reach the screen.
+            // Otherwise a timer coalesced with shutdown looks like lost input.
+            if (self->config.input == Pulse &&
+                t - self->epoch > self->config.warmup + self->config.duration - 0.12)
+                return;
+            [self inputAt:t offset:wrapped((t - self->epoch) * self->config.speed)];
+        });
+        dispatch_activate(tapeSource);
+    }
+    // Never let a blocked main display callback move measurement boundaries.
+    // The Core Animation control reads its presentation layer on the main thread.
+    dispatch_queue_t clockQueue =
+        animated ? dispatch_get_main_queue() : dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, config.warmup * NSEC_PER_SEC), clockQueue, ^{
+        self->wasVisible = atomic_load(&self->latestVisibility);
+        self->startBytes = footprint();
+        self->startMetal = self->renderer->device.currentAllocatedSize;
+        if (self->animated) self->caStart = self->animated.presentationLayer.transform.m42;
+        self->loadStart = cpuLoad();
+        self->wakeStart = atomic_load(&self->wakeCount);
+        self->cpuStart = cpuTime();
+        self->startTime = now();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, self->config.duration * NSEC_PER_SEC), clockQueue, ^{
+            [self finish];
+        });
+    });
+}
+- (void)publish {
+    unsigned gen = atomic_fetch_add(&docStarted, 1) + 1;
+    if (config.stallMS) usleep((useconds_t)config.stallMS * 1000); // Deliberate fault in producer only.
+    if (atomic_load(&stopping)) return;
+    for (unsigned i = 0; i < SCENES; ++i) {
+        unsigned expected = 0;
+        if (!atomic_compare_exchange_strong(&sceneRefs[i], &expected, 1)) continue;
+        if (![renderer prepareScene:i generation:gen]) abort();
+        generations[i] = gen;
+        int old = atomic_exchange_explicit(&pending, (int)i, memory_order_acq_rel);
+        if (old >= 0) atomic_fetch_sub(&sceneRefs[old], 1);
+        atomic_fetch_add(&published, 1);
+        [self resume];
+        return;
+    }
+    atomic_fetch_add(&docSkipped, 1);
+}
+- (void)inputAt:(double)t offset:(double)p {
+    uint64_t value = samplePacket(t - epoch, p);
+    // One writer (the main thread). The latest sample is self-contained.
+    // Extra history is read only by the resampling experiment.
+    if (config.delayMS || config.leadMS) {
+        unsigned i = atomic_load(&inputs);
+        atomic_store(&motion[i % 8], value);
+    }
+    atomic_store(&packet, value);
+    atomic_fetch_add(&inputs, 1);
+    if (config.driver == Demand)
+        [self requestDrawable];
+    else
+        [self resume];
+}
+- (void)resume {
+    // One edge per pause. Mutations before sleeping becomes true are caught
+    // by the consumer's second read after it announces that it is asleep.
+    if (!atomic_load(&sleeping) || !atomic_exchange(&sleeping, false)) return;
+    CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, ^{
+        if (!atomic_load(&self->stopping)) {
+            self->wakes++;
+            self->link.paused = NO;
+            self->legacy.paused = NO;
+        }
+    });
+    CFRunLoopWakeUp(loop);
+}
+- (void)pauseIfClean {
+    if (config.input == ClockMotion || config.input == Tape || config.driver == Demand) return;
+    link.paused = YES;
+    legacy.paused = YES;
+    ++pauses;
+    atomic_store(&sleeping, true);
+    if (atomic_load(&packet) != lastDrawn || atomic_load(&pending) >= 0) [self resume];
+}
+// Codes 0 submitted, 1 backpressure, 2 refused by budget, 3 drawable,
+// 4 encoding, 5 clean, 6 command buffer. No wait on a slot or the GPU.
+- (void)render:(CAMetalDisplayLinkUpdate *)update cad:(CADisplayLink *)cad at:(double)arrived {
+    if (atomic_load(&stopping)) return;
+    if (count >= capacity) {
+        ++overflow;
+        return;
+    }
+    unsigned index = count++;
+    Frame *t = &frames[index];
+    t->callback = arrived;
+    t->target = update ? update.targetPresentationTimestamp : cad.targetTimestamp;
+    // CADisplayLink doesn't provide a Metal present deadline.
+    t->deadline = update ? update.targetTimestamp : 0;
+    if (config.lateUS && index % config.lateEvery == (unsigned)config.lateEvery - 1) {
+        // Fault injection ONLY. Never used for pacing.
+        usleep(config.lateUS);
+    }
+    if (index >= 6) measureHistory(&history, &frames[index - 6]);
+    if (config.driver == Ticket) {
+        // A new tick supersedes any older unfulfilled request. Never queue
+        // more than one. An asynchronously available drawable can resume it.
+        waitingTicket = NULL;
+        if (!atomic_load(&offered)) {
+            waitingTicket = t;
+            t->code = 3;
+            [self requestDrawable];
+            return;
+        }
+    }
+    [self consume:t update:update];
+}
+- (void)consume:(Frame *)t update:(CAMetalDisplayLinkUpdate *)update {
+    unsigned index = (unsigned)(t - frames);
+    double arrived = t->callback;
+    if (config.driver != Demand && config.input != ClockMotion && config.input != Tape &&
+        atomic_load(&packet) == lastDrawn && atomic_load(&pending) < 0) {
+        // Stay subscribed until the final drawable has feedback. No redundant
+        // Metal work while it is outstanding. Retry only an unshown update.
+        if (!lastSubmitted || !atomic_load_explicit(&lastSubmitted->shown, memory_order_acquire)) {
+            t->code = 5;
+            if (lastSubmitted && arrived - lastSubmitted->callback > 0.15) {
+                ++failedLast;
+                [self pauseIfClean];
+            }
+            return;
+        }
+        if (lastSubmitted->actual > 0 || retriesForPacket >= 3) {
+            if (lastSubmitted->actual <= 0) ++failedLast;
+            t->code = 5;
+            [self pauseIfClean];
+            return;
+        }
+        ++retriesForPacket;
+        ++retries;
+    }
+    int found = -1;
+    for (unsigned j = 0; j < SLOTS; ++j) {
+        unsigned i = (nextSlot + j) % SLOTS;
+        if (atomic_load_explicit(&slots[i].state, memory_order_acquire) != Available)
+            ++t->busy;
+        else if (found == -1)
+            found = (int)i;
+    }
+    if (found < 0 || t->busy >= (unsigned)config.cap) {
+        // Rejecting a demand request must not leave the acquisition worker
+        // permanently armed. The next sparse input can schedule a fresh draw.
+        if (config.driver == Demand) {
+            uintptr_t old = atomic_exchange(&offered, 0);
+            if (old) CFRelease((CFTypeRef)old);
+            atomic_store(&requested, false);
+        }
+        t->code = 1;
+        return;
+    }
+    t->slot = (unsigned)found;
+    Slot *s = &slots[found];
+    id<CAMetalDrawable> drawable;
+    if (config.driver == Demand || config.driver == Ahead || config.driver == Ticket) {
+        uintptr_t addr = atomic_exchange(&offered, 0);
+        drawable = (__bridge_transfer id<CAMetalDrawable>)(void *)addr;
+        if (drawable || config.driver == Demand) {
+            t->fetch = fetchBegan;
+            t->ready = fetchEnded;
+            atomic_store(&requested, false);
+        }
+        if (config.driver == Ahead || config.driver == Ticket) [self requestDrawable];
+    } else {
+        drawable = update ? update.drawable : [layer nextDrawable];
+    }
+    t->acquired = now();
+    if (!drawable || drawable.texture.width != (unsigned)config.width ||
+        drawable.texture.height != (unsigned)config.height) {
+        t->code = 3;
+        return;
+    }
+    BOOL ready = atomic_load_explicit(&pending, memory_order_acquire) >= 0;
+    ScrollCost hot = predict(&history);
+    t->cpuFit = hot.cpu;
+    t->totalFit = hot.total;
+    t->decision = now();
+    ScrollBudget b = {t->deadline - t->decision, t->target - t->decision, 0.000075, 0.000150};
+    // A ready generation swaps one immutable buffer binding. No upload here.
+    unsigned plan = scroll_admit(b, hot, hot, true, ready);
+    if (!config.admission || !update) plan = ready ? 2 : 1;
+    if (plan == 0) {
+        t->code = 2;
+        return;
+    }
+    if (plan == 2) {
+        int next = atomic_exchange_explicit(&pending, -1, memory_order_acq_rel);
+        if (next >= 0) {
+            atomic_fetch_sub(&sceneRefs[activeScene], 1);
+            activeScene = (unsigned)next;
+            ++promotions;
+        }
+    }
+    t->scene = activeScene;
+    t->generation = generations[activeScene];
+    id<MTLCommandBuffer> cmd = [renderer->queue commandBuffer];
+    t->begin = now();
+    if (!cmd && !metal4) {
+        t->code = 6;
+        return;
+    }
+    uint64_t input = atomic_load_explicit(&packet, memory_order_acquire);
+    t->packet = input;
+    t->sampled = now();
+    double y;
+    if (config.input == ClockMotion) {
+        y = wrapped((t->target - epoch) * config.speed);
+    } else {
+        t->input = epoch + (input >> 32) * 1e-6;
+        t->content = t->input;
+        y = (uint32_t)input / 65536.;
+        if (config.delayMS || config.leadMS) {
+            // Anchor interpolation on the display grid, not callback jitter.
+            // Only a fixed cadence CAMetalDisplayLink tape is eligible.
+            unsigned n = atomic_load(&inputs);
+            if (n >= 4) {
+                MotionPoint samples[4];
+                uint64_t item = 0;
+                for (int j = 0; j < 4; ++j) {
+                    item = atomic_load(&motion[(n - 4 + j) % 8]);
+                    samples[j] = (MotionPoint){(item >> 32) * 1e-6, (uint32_t)item / 65536.};
+                }
+                // Fall back to the sampled packet on overlap. Never spin.
+                if (atomic_load(&inputs) == n && input == item) {
+                    double grid = fmin(t->sampled, t->deadline - 1.0 / config.hz);
+                    MotionPoint result =
+                        scroll_sample(samples[0], samples[1], samples[2], samples[3],
+                                      grid - epoch - config.delayMS * 0.001, config.leadMS * 0.001, PERIOD);
+                    y = wrapped(result.y);
+                    t->content = epoch + result.at;
+                }
+            }
+        }
+    }
+    t->offset = (unsigned)llround(y) % PERIOD;
+    if (metal4) {
+        if (@available(macOS 26.0, *)) {
+            MetalFour *backend = metal4;
+            if (![backend encode:drawable.texture offset:t->offset scene:t->scene slot:t->slot]) {
+                t->code = 4;
+                return;
+            }
+            t->encoded = now();
+            s->sample = t;
+            atomic_fetch_add_explicit(&sceneRefs[t->scene], 1, memory_order_relaxed);
+            atomic_store_explicit(&s->state, 0, memory_order_release);
+            if (!config.lean) [drawable addPresentedHandler:shownHandlers[index]];
+            [backend submit:drawable trace:t];
+            atomic_fetch_or_explicit(&s->state, ScheduledBit, memory_order_release);
+        }
+    } else {
+        if (stages) [stages record:renderer->passes[t->slot] index:index];
+        if (![renderer encode:cmd
+                         into:drawable.texture
+                       offset:t->offset
+                        scene:t->scene
+                   generation:t->generation
+                         slot:t->slot
+                         mode:config.mode]) {
+            t->code = 4;
+            return;
+        }
+        t->encoded = now();
+        s->sample = t;
+        atomic_fetch_add_explicit(&sceneRefs[t->scene], 1, memory_order_relaxed);
+        atomic_store_explicit(&s->state, (config.lean || config.helper) ? ScheduledBit : 0,
+                              memory_order_release);
+        [cmd addCompletedHandler:s->completed];
+        if (!config.lean) [drawable addPresentedHandler:shownHandlers[index]];
+        if (config.lean || config.helper) {
+            [cmd presentDrawable:drawable];
+        } else {
+            s->drawable = drawable;
+            // commit enqueues the work. Present only after Metal schedules its
+            // writes, without blocking for scheduling on the display-link thread.
+            [cmd addScheduledHandler:s->scheduled];
+        }
+        t->commit = now();
+        [cmd commit];
+        t->returned = now();
+    }
+    if (input != lastDrawn || (lastSubmitted && lastSubmitted->generation != t->generation))
+        retriesForPacket = 0;
+    lastDrawn = input;
+    lastSubmitted = t;
+    nextSlot = (found + 1) % SLOTS;
+    if (config.earlyPause) [self pauseIfClean];
+}
+- (void)metalDisplayLink:(CAMetalDisplayLink *)sender needsUpdate:(CAMetalDisplayLinkUpdate *)update {
+    double arrived = now();
+    @autoreleasepool {
+        [self render:update cad:nil at:arrived];
+    }
+}
+- (void)tick:(CADisplayLink *)cad {
+    double arrived = now();
+    @autoreleasepool {
+        [self render:nil cad:cad at:arrived];
+    }
+}
+- (void)finish {
+    endTime = now();
+    cpuEnd = cpuTime();
+    if (animated) caEnd = animated.presentationLayer.transform.m42;
+    wakeEnd = atomic_load(&wakeCount);
+    loadEnd = cpuLoad();
+    endBytes = footprint();
+    endMetal = renderer->device.currentAllocatedSize;
+    isVisible = atomic_load(&latestVisibility);
+    atomic_store(&stopping, true);
+    if (documentSource) dispatch_source_cancel(documentSource);
+    if (tapeSource) dispatch_source_cancel(tapeSource);
+    CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, ^{
+        // Keep the link subscribed while the last presentation drains.
+        // The stopping flag prevents any new submissions during this time.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150000000), dispatch_get_main_queue(), ^{
+            CFRunLoopPerformBlock(self->loop, kCFRunLoopCommonModes, ^{
+                [self->link invalidate];
+                [self->legacy invalidate];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200000000), dispatch_get_main_queue(), ^{
+                    [self report];
+                });
+                if (dedicated(self->config.driver)) CFRunLoopStop(self->loop);
+            });
+            CFRunLoopWakeUp(self->loop);
+        });
+    });
+    CFRunLoopWakeUp(loop);
+}
+- (void)report {
+    if (stages) [stages resolve:count];
+    isVisible = isVisible && (window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+    [window orderOut:nil];
+    FILE *file = config.csv ? fopen(config.csv, "w") : NULL;
+    if (config.csv && !file) {
+        perror(config.csv);
+        exit(2);
+    }
+    if (file)
+        fprintf(file,
+                "i,measured,callback,deadline,target,acquired,decision,sampled,input,begin,encoded,commit,"
+                "returned,present,present_end,gpu_start,gpu_end,actual,feedback,cpu_fit,total_fit,offset,"
+                "generation,scene,slot,busy,code,status,called,completed,shown,fetch,ready,content%s\n",
+                stages ? ",vertex_begin,vertex_end,fragment_begin,fragment_end" : "");
+    unsigned measured = 0, submitted = 0, shown = 0, zero = 0, unknown = 0, errors = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        Frame *t = &frames[i];
+        BOOL timed = t->callback >= startTime && t->callback < endTime;
+        BOOL called = atomic_load_explicit(&t->called, memory_order_acquire);
+        BOOL done = atomic_load_explicit(&t->completed, memory_order_acquire);
+        BOOL seen = atomic_load_explicit(&t->shown, memory_order_acquire);
+        if (timed) {
+            ++measured;
+            if (t->commit) {
+                ++submitted;
+                if (!done || t->status != MTLCommandBufferStatusCompleted) ++errors;
+                if (!seen)
+                    ++unknown;
+                else if (t->actual > 0)
+                    ++shown;
+                else
+                    ++zero;
+            }
+        }
+        if (file)
+            fprintf(file,
+                    "%u,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%."
+                    "9f,%.9f,%.9f,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%.9f,%.9f,%.9f",
+                    i, timed, t->callback, t->deadline, t->target, t->acquired, t->decision, t->sampled,
+                    t->input, t->begin, t->encoded, t->commit, t->returned, called ? t->present : 0,
+                    called ? t->presentedCallEnd : 0, done ? t->gpuStart : 0, done ? t->gpuEnd : 0,
+                    seen ? t->actual : 0, seen ? t->feedback : 0, t->cpuFit, t->totalFit, t->offset,
+                    t->generation, t->scene, t->slot, t->busy, t->code, done ? t->status : 0, called, done,
+                    seen, t->fetch, t->ready, t->content);
+        if (file) {
+            if (stages) [stages write:file index:i];
+            fputc('\n', file);
+        }
+    }
+    if (file && fclose(file)) exit(2);
+    printf("{\"screen\":%d,\"thermal_state\":%ld,\"ca_image_bytes\":%llu,\"ca_start\":%.4f,\"ca_end\":%.4f,",
+           config.display, (long)NSProcessInfo.processInfo.thermalState,
+           animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
+    if (stages)
+        printf("\"gpu_tick_us\":%.14g,\"cpu_ticks_per_second\":%.14g,", stages.microsecondsPerTick,
+               stages.cpuNanosecondsPerSecond);
+    printf("\"occlusions\":%u,", atomic_load(&occlusions));
+    printf("\"machine_busy_pct\":%.2f,\"loop_wakes\":%u,\"retries\":%u,\"last_failed\":%u,",
+           usedCPU(loadStart, loadEnd), wakeEnd - wakeStart, retries, failedLast);
+    printf("\"width\":%d,\"height\":%d,\"max_hz\":%d,\"hz\":%d,\"scale\":%.1f,\"epoch\":%.9f,\"start\":%.9f,"
+           "\"end\":%.9f,"
+           "\"cpu_pct\":%.5f,\"phys_start\":%llu,\"phys_end\":%llu,\"metal_start\":%llu,\"metal_end\":%llu,"
+           "\"content_resources\":%lu,"
+           "\"visible_start\":%d,\"visible_end\":%d,\"callbacks_total\":%u,\"overflow\":%u,\"callbacks\":%u,"
+           "\"submitted\":%u,"
+           "\"positive\":%u,\"zero\":%u,\"unknown\":%u,\"errors\":%u,\"published\":%u,\"promotions\":%u,"
+           "\"producer_skips\":%u,"
+           "\"inputs\":%u,\"pauses\":%u,\"wakes\":%u,\"caught_up\":%d,\"last_gpu_us\":%.1f,\"last_queue_us\":%."
+           "1f}\n",
+           config.width, config.height, screenHz, config.hz, scale, epoch, startTime, endTime,
+           100 * (cpuEnd - cpuStart) / (endTime - startTime), startBytes, endBytes, startMetal, endMetal,
+           (unsigned long)renderer->resourceBytes, wasVisible, isVisible, count, overflow, measured, submitted,
+           shown, zero, unknown, errors, atomic_load(&published), promotions, atomic_load(&docSkipped),
+           atomic_load(&inputs), pauses, wakes, atomic_load(&packet) == lastDrawn, 1e6 * history.tail[3],
+           1e6 * history.tail[2]);
+    fflush(stdout);
+    exit(((!count && config.driver != CoreAnimation) || overflow || errors || !wasVisible || !isVisible ||
+          atomic_load(&occlusions) ||
+          (!animated && (config.input == ClockMotion || config.input == Tape) && !submitted))
+             ? 3
+             : 0);
+}
+@end
+static void usage(int code) {
+    fprintf(stderr,
+            "Dream scroll lab, fixed window on the primary display\n"
+            "  --verify [--png FILE]  |  --csv FILE [options]\n"
+            "  --mode retained|rebuild|baked|clear  --driver split|main|legacy|ahead|ticket|demand|ca|layer\n"
+            "  --document none|main|worker --stall MS --doc-hz N\n"
+            "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
+            "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
+            "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
+            "  --early-pause (negative control for static or pulse input)\n"
+            "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
+            "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
+    exit(code);
+}
+static double number(const char *s) {
+    char *end = NULL;
+    double n = strtod(s, &end);
+    if (!end || end == s || *end || !isfinite(n) || fabs(n) > 1e7) usage(2);
+    return n;
+}
+static Settings options(int argc, const char **argv) {
+    Settings c = {.width = 1440,
+                  .height = 900,
+                  .hz = 120,
+                  .latency = 1,
+                  .cap = 2,
+                  .drawableCount = 3,
+                  .duration = 5,
+                  .warmup = 1,
+                  .speed = 6000,
+                  .documentHz = 8,
+                  .tapeHz = 240,
+                  .lateEvery = 30};
+    for (int i = 1; i < argc; ++i) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--help")) usage(0);
+        if (!strcmp(a, "--retry-final")) {
+            c.retryFinal = YES;
+            continue;
+        }
+        if (!strcmp(a, "--helper")) {
+            c.helper = YES;
+            continue;
+        }
+        if (!strcmp(a, "--counters")) {
+            c.counters = YES;
+            continue;
+        }
+        if (!strcmp(a, "--metal4")) {
+            c.four = YES;
+            continue;
+        }
+        if (!strcmp(a, "--verify")) {
+            c.verify = YES;
+            continue;
+        }
+        if (!strcmp(a, "--guard")) {
+            c.admission = YES;
+            continue;
+        }
+        if (!strcmp(a, "--early-pause")) {
+            c.earlyPause = YES;
+            continue;
+        }
+        if (!strcmp(a, "--lean")) {
+            c.lean = YES;
+            continue;
+        }
+        if (++i >= argc) usage(2);
+        const char *s = argv[i];
+        // clang-format off
+#define OPT(name, member) if (!strcmp(a, "--" name)) { c.member = number(s); continue; }
+#define INT(name, member) if (!strcmp(a, "--" name)) { double v=number(s); if (trunc(v)!=v) usage(2); c.member=(int)v; continue; }
+        INT("screen", display)
+        INT("width", width)
+        INT("height", height)
+        INT("hz", hz)
+        INT("latency", latency)
+        OPT("seconds", duration)
+        OPT("warmup", warmup)
+        INT("cap", cap)
+        INT("drawables", drawableCount)
+        INT("stall", stallMS)
+        INT("doc-hz", documentHz)
+        INT("tape-hz", tapeHz)
+        OPT("speed", speed)
+        OPT("delay-ms", delayMS)
+        OPT("lead-ms", leadMS)
+        INT("late-us", lateUS)
+        INT("late-every", lateEvery)
+#undef OPT
+#undef INT
+#define PICK(name, member, value, id) if (!strcmp(a, "--" name) && !strcmp(s, value)) { c.member=id; continue; }
+        PICK("mode", mode, "retained", Retained)
+        PICK("mode", mode, "rebuild", Rebuild)
+        PICK("mode", mode, "baked", Baked)
+        PICK("mode", mode, "clear", Clear)
+        PICK("driver", driver, "ca", CoreAnimation)
+        PICK("driver", driver, "layer", LayerMotion)
+        PICK("driver", driver, "ticket", Ticket)
+        PICK("driver", driver, "ahead", Ahead)
+        PICK("driver", driver, "demand", Demand)
+        PICK("driver", driver, "split", Split)
+        PICK("driver", driver, "main", Main)
+        PICK("driver", driver, "legacy", Legacy)
+        PICK("document", document, "none", None)
+        PICK("document", document, "main", OnMain)
+        PICK("document", document, "worker", Worker)
+        PICK("input", input, "clock", ClockMotion)
+        PICK("input", input, "tape", Tape)
+        PICK("input", input, "static", Static)
+        PICK("input", input, "pulse", Pulse)
+        PICK("input", input, "wheel", Wheel)
+#undef PICK
+        // clang-format on
+        if (!strcmp(a, "--csv"))
+            c.csv = s;
+        else if (!strcmp(a, "--png"))
+            c.png = s;
+        else
+            usage(2);
+    }
+    if ((c.retryFinal && c.driver != Demand) ||
+        (c.driver == LayerMotion &&
+         (c.document != None || (c.input != Tape && c.input != ClockMotion) || c.mode != Retained ||
+          c.speed <= 0 || c.four || c.counters || c.helper || c.lean || c.lateUS)) ||
+        (c.helper && (c.four || c.lean || c.admission || c.driver == CoreAnimation || c.verify)) ||
+        (c.counters && (c.four || !c.csv || c.verify || c.driver == CoreAnimation)) ||
+        (c.driver == CoreAnimation &&
+         (c.document != None || c.input != ClockMotion || c.mode != Retained || c.speed <= 0 || c.four)) ||
+        (c.driver == Demand &&
+         (c.document != None || c.input == ClockMotion || c.lean || (c.input == Tape && c.retryFinal))) ||
+        (c.delayMS < 0 || c.delayMS > 40 || c.leadMS < 0 || c.leadMS > 4) ||
+        ((c.delayMS || c.leadMS) && (c.driver >= Legacy || c.input != Tape)) ||
+        (c.earlyPause && (c.driver == Demand || (c.input != Pulse && c.input != Static))) ||
+        ((c.driver == Ahead || c.driver == Ticket) && c.input != Tape && c.input != ClockMotion) ||
+        (c.four && c.mode != Retained) || c.width < 800 || c.width > 8192 || c.height < 1 ||
+        c.height > PERIOD || c.hz < 30 || c.hz > 240 || c.latency < 1 || c.latency > 2 || c.cap < 1 ||
+        c.cap > 2 || c.duration < 0.25 || c.duration > 600 || c.warmup < 0 || c.warmup > 30 ||
+        c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 || c.stallMS > 100 || c.tapeHz < 10 ||
+        c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 || c.lateUS < 0 || c.lateUS > 50000 ||
+        c.lateEvery < 1 || (c.document != None && c.mode != Retained) ||
+        (c.lean && c.input != ClockMotion && c.input != Tape) || (c.png && !c.verify) ||
+        (c.admission && (c.lean || c.driver >= Legacy)))
+        usage(2);
+    return c;
+}
+static Lab *app;
+int main(int argc, const char **argv) {
+    @autoreleasepool {
+        Settings cfg = options(argc, argv);
+        if (cfg.verify) {
+            Renderer *r = [[Renderer alloc] initWithWidth:cfg.width
+                                                   height:cfg.height
+                                                     mode:Retained
+                                                   scenes:1
+                                                   verify:YES];
+            return [r verify:cfg.png ? [NSString stringWithUTF8String:cfg.png] : nil];
+        }
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        app = [Lab new];
+        app->config = cfg;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [app start];
+        });
+        [NSApp run];
+    }
+    return 0;
+}

@@ -1,0 +1,7 @@
+Ordinary launch
+OBJC_PRINT_OPTIONS is set
+MallocStackLoggingNoCompact=1
+OBJC_PRINT_OPTIONS is set
+OBJC_DEBUG_POOL_ALLOCATION is set
+MallocStackLoggingNoCompact=1 OBJC_DEBUG_POOL_ALLOCATION=NO
+OBJC_PRINT_OPTIONS is set

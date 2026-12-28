@@ -1,0 +1,77 @@
+// Conservative capacity for a vertically scrolling BGRA8 tile cache.
+// Width starts at a tile boundary. The viewport can start on any pixel row.
+// The caller supplies a measured end-to-end interval, including scheduling.
+// The output excludes simultaneous old generations, surfaces and mipmaps.
+
+pub struct Coverage {
+    required_ahead: u64
+    reserved_ahead: u64
+    visible_bytes: u64
+    reserved_bytes: u64
+    // The cache cannot guarantee the desired distance under this budget.
+    limited: bool
+}
+
+const SIDE: u64 = 256
+const TILE_BYTES: u64 = SIDE * SIDE * 4
+
+fn bands(pixels: u64) -> u64 {
+    (pixels + SIDE - 1) / SIDE
+}
+
+pub fn plan(
+    width: u32,
+    height: u32,
+    speed_px_s: f64,
+    ready_s: f64,
+    margin_px: u32,
+    budget_bytes: u64
+) -> Coverage? {
+    if width == 0 || height == 0 || width > 65536 || height > 65536 { return None }
+    let distance = speed_px_s.abs() * ready_s
+    if !(ready_s >= 0.0 && distance >= 0.0 && distance <= 1e9) { return None }
+    let required_ahead = distance.ceil() as u64 + margin_px as u64
+    let per_band = bands(width as u64) * TILE_BYTES
+    let worst_viewport = height as u64 + SIDE - 1
+    let visible_bytes = bands(worst_viewport) * per_band
+    if budget_bytes < visible_bytes { return None }
+    let max_bands = budget_bytes / per_band
+    let reserved_ahead = min(required_ahead, max_bands * SIDE - worst_viewport)
+    Some(Coverage {
+        required_ahead,
+        reserved_ahead,
+        visible_bytes,
+        reserved_bytes: bands(worst_viewport + reserved_ahead) * per_band,
+        limited: reserved_ahead < required_ahead
+    })
+}
+
+test "device pixels, boundary phase and guarded leading edge" {
+    let m = 1024u64 * 1024
+    let Some(p) = plan(3024, 1964, -6000.0, 0.020, 50, 32 * m) else {
+        panic("visible region must fit")
+    }
+    expect p.required_ahead == 170
+    expect p.visible_bytes == 27 * m
+    expect p.reserved_bytes == 30 * m
+    expect !p.limited
+    let Some(small) = plan(1440, 900, 6000.0, 0.050, 50, 9 * m) else {
+        panic("small window must fit")
+    }
+    expect small.required_ahead == 350
+    expect small.reserved_bytes == 9 * m
+    expect !small.limited
+}
+
+test "memory pressure reduces speculation first" {
+    let m = 1024u64 * 1024
+    let Some(p) = plan(3024, 1964, 6000.0, 0.050, 50, 30 * m) else {
+        panic("visible region must fit")
+    }
+    expect p.required_ahead == 350
+    expect p.reserved_ahead == 341
+    expect p.reserved_bytes == 30 * m
+    expect p.limited
+    expect plan(3024, 1964, 6000.0, 0.050, 50, 26 * m) is None
+    expect plan(3024, 1964, 0.0, -0.01, 0, 33 * m) is None
+}

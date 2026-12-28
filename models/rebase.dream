@@ -1,0 +1,169 @@
+// A vertical scroll group with prevalidated resource lifetimes. Use one
+// coordinate system (physical pixels) throughout. This is a pure decision
+// model. The caller owns publication, input ordering, and GPU lifetimes.
+
+pub struct AcceptedInput {
+    // Bump the epoch whenever scale, target or scroll semantics change.
+    epoch: u64
+    node: u64
+    sequence: u64
+    // Cumulative accepted displacement in this epoch, after input routing.
+    total: f64
+    asynchronous: bool
+}
+
+pub struct SceneBase {
+    epoch: u64
+    node: u64
+    generation: u64
+    // Layout has already incorporated all input through this sequence.
+    through: u64
+    incorporated: f64
+    layout_y: f64
+    max_y: f64
+    // Inclusive range of viewport origins with complete valid coverage.
+    first_y: f64
+    last_y: f64
+}
+
+pub struct VisualOffset {
+    generation: u64
+    y: f64
+}
+
+fn coordinate(x: f64) -> bool {
+    // Finite and within this model's precision envelope.
+    x >= -1e12 && x <= 1e12
+}
+
+pub fn rebase(scene: SceneBase, input: AcceptedInput) -> VisualOffset? {
+    if !input.asynchronous ||
+        input.epoch != scene.epoch ||
+        input.node != scene.node ||
+        input.sequence < scene.through
+    {
+        return None
+    }
+    if !coordinate(input.total) ||
+        !coordinate(scene.incorporated) ||
+        !coordinate(scene.max_y) ||
+        !(scene.layout_y >= 0.0 && scene.layout_y <= scene.max_y) ||
+        !(scene.first_y >= 0.0 && scene.first_y <= scene.last_y && scene.last_y <= scene.max_y)
+    {
+        return None
+    }
+    if input.sequence == scene.through && input.total != scene.incorporated { return None }
+    let y = (scene.layout_y + (input.total - scene.incorporated)).clamp(0.0, scene.max_y)
+    if y < scene.first_y || y > scene.last_y { return None }
+    Some(VisualOffset { generation: scene.generation, y })
+}
+
+// Both arguments are immutable, ready scenes. When activation is mandatory,
+// invalidate the old epoch rather than allowing it to be used as fallback.
+pub fn choose(
+    active: SceneBase,
+    pending: SceneBase?,
+    input: AcceptedInput,
+    fits_active: bool,
+    fits_pending: bool
+) -> VisualOffset? {
+    if fits_pending {
+        if pending is Some(p) {
+            let changed = p.epoch != active.epoch || p.node != active.node
+            if changed || (p.generation > active.generation && p.through >= active.through) {
+                if rebase(p, input) is Some(result) { return Some(result) }
+            }
+        }
+    }
+    if fits_active { return rebase(active, input) }
+    None
+}
+
+fn base() -> SceneBase {
+    SceneBase {
+        epoch: 1,
+        node: 7,
+        generation: 4,
+        through: 12,
+        incorporated: 120.0,
+        layout_y: 320.0,
+        max_y: 1500.0,
+        first_y: 200.0,
+        last_y: 480.0
+    }
+}
+
+fn latest() -> AcceptedInput {
+    AcceptedInput { epoch: 1, node: 7, sequence: 16, total: 155.25, asynchronous: true }
+}
+
+test "promotion applies only the residual movement and preserves subpixel input" {
+    let old = base()
+    var fresh = base()
+    fresh.generation = 5
+    fresh.through = 15
+    fresh.incorporated = 150.0
+    fresh.layout_y = 350.0
+    let a = choose(old, Some(fresh), latest(), true, false) else { panic("old") }
+    let b = choose(old, Some(fresh), latest(), true, true) else { panic("new") }
+    expect a.generation == 4 && b.generation == 5
+    expect a.y == 355.25 && a.y == b.y
+    fresh.layout_y += 10.0
+    let anchored = rebase(fresh, latest()) else { panic("anchor") }
+    expect anchored.y == 365.25
+}
+
+test "no stale target, blocked input, future acknowledgement or uncovered strip" {
+    var input = latest()
+    var scene = base()
+    input.epoch = 2
+    expect rebase(scene, input) is None
+    input = latest()
+    input.node = 9
+    expect rebase(scene, input) is None
+    input = latest()
+    input.asynchronous = false
+    expect rebase(scene, input) is None
+    input = latest()
+    scene.through = 17
+    expect rebase(scene, input) is None
+    scene.through = 16
+    expect rebase(scene, input) is None
+    scene = base()
+    scene.last_y = 355.0
+    expect rebase(scene, input) is None
+    scene.first_y = 0.0
+    input.total = -900.0
+    let top = rebase(scene, input) else { panic("top boundary") }
+    expect top.y == 0.0
+}
+
+test "a late or incomplete pending scene cannot erase a valid update" {
+    let active = base()
+    var pending = base()
+    pending.generation = 7
+    pending.first_y = 400.0
+    let held = choose(active, Some(pending), latest(), true, true) else { panic("fallback") }
+    expect held.generation == active.generation
+    expect choose(active, Some(pending), latest(), false, true) is None
+    pending = base()
+    pending.generation = 3
+    let current = choose(active, Some(pending), latest(), true, true) else { panic("stale") }
+    expect current.generation == 4
+    expect choose(active, None, latest(), false, false) is None
+}
+
+test "new epochs may reset generation numbers and old input cannot displace a newer base" {
+    let active = base()
+    var pending = base()
+    pending.generation = 5
+    pending.through = 10
+    expect choose(active, Some(pending), latest(), false, true) is None
+    pending.epoch = 2
+    pending.generation = 1
+    var input = latest()
+    input.epoch = 2
+    let new_origin = choose(active, Some(pending), input, true, true) else { panic("new epoch") }
+    expect new_origin.generation == 1
+    expect choose(active, Some(pending), input, true, false) is None
+}

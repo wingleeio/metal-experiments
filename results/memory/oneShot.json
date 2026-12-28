@@ -1,0 +1,84 @@
+{
+  "args": [
+    "--driver",
+    "demand",
+    "--input",
+    "static",
+    "--retry-final",
+    "--warmup",
+    "1",
+    "--seconds",
+    "24.5"
+  ],
+  "binary_sha256": "3a3576620ee1e4f616d65d8c5d9cd41a2f917a81e73050a5584496f71299b5e8",
+  "ca_end": 0.0,
+  "ca_image_bytes": 0,
+  "ca_start": 0.0,
+  "callbacks": 0,
+  "callbacks_total": 1,
+  "caught_up": 1,
+  "content_resources": 131072,
+  "cpu_pct": 0.00312,
+  "end": 164157.247157333,
+  "epoch": 164130.065238208,
+  "errors": 0,
+  "height": 900,
+  "hz": 120,
+  "inputs": 0,
+  "last_failed": 0,
+  "last_gpu_us": 0.0,
+  "last_queue_us": 0.0,
+  "loop_wakes": 0,
+  "machine_busy_pct": 98.33,
+  "max_hz": 120,
+  "metal_end": 5914624,
+  "metal_start": 6373376,
+  "occlusions": 0,
+  "overflow": 0,
+  "pauses": 0,
+  "phys_end": 24199888,
+  "phys_start": 211993296,
+  "positive": 0,
+  "producer_skips": 0,
+  "promotions": 0,
+  "published": 0,
+  "retries": 0,
+  "scale": 2.0,
+  "screen": 0,
+  "snapshots": [
+    {
+      "elapsed": 2.003217416,
+      "file": "oneShot-2.txt",
+      "sha256": "5a7094cce1ed3ada1a8056739ca57b776a425bfee95675e733482e77b1a91984"
+    },
+    {
+      "elapsed": 6.007745166,
+      "file": "oneShot-6.txt",
+      "sha256": "5a7094cce1ed3ada1a8056739ca57b776a425bfee95675e733482e77b1a91984"
+    },
+    {
+      "elapsed": 10.003624041,
+      "file": "oneShot-10.txt",
+      "sha256": "08c1d3131ed844d14f2337b837e6a1fef5e303ddff73fe557c244f63e8464cc9"
+    },
+    {
+      "elapsed": 15.003399958,
+      "file": "oneShot-15.txt",
+      "sha256": "6654e0b23897baa355d831448b738e891941401a84ea1f764318263ef1c6343d"
+    },
+    {
+      "elapsed": 22.002585625000002,
+      "file": "oneShot-22.txt",
+      "sha256": "6654e0b23897baa355d831448b738e891941401a84ea1f764318263ef1c6343d"
+    }
+  ],
+  "start": 164131.114225792,
+  "submitted": 0,
+  "thermal_state": 1,
+  "unknown": 0,
+  "visible_end": 1,
+  "visible_start": 1,
+  "wakes": 0,
+  "width": 1440,
+  "zero": 0
+}

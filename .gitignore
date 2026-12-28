@@ -1,0 +1,8 @@
+.dream/
+build/
+tmp/
+__pycache__/
+.DS_Store
+._*
+.venv/
+*.pyc

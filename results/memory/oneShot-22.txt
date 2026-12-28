@@ -1,0 +1,45 @@
+======================================================================
+scroll [30755]: 64-bit    Footprint: 24150736 B (16384 bytes per page)
+======================================================================
+
+      Dirty         Clean   Reclaimable    Regions    Category
+        ---           ---           ---        ---    ---
+  8503296 B           0 B           0 B         11    MALLOC_SMALL
+  5324800 B           0 B           0 B          3    IOSurface
+  3424256 B           0 B           0 B         27    IOAccelerator (graphics)
+  1933312 B           0 B           0 B         11    Owned physical footprint (unmapped) (graphics)
+  1136372 B           0 B           0 B        512    __DATA_DIRTY
+   770048 B           0 B           0 B          9    MALLOC metadata
+   578127 B           0 B           0 B        543    __DATA
+   508624 B           0 B           0 B          1    page table
+   344064 B           0 B           0 B         43    untagged (VM_ALLOCATE)
+   294912 B           0 B           0 B          1    MALLOC_TINY
+   262144 B           0 B           0 B         10    stack
+   258253 B           0 B           0 B       1467    unused dyld shared cache area
+   229376 B     4636672 B           0 B         19    mapped file
+   114688 B           0 B           0 B        589    __AUTH_CONST
+    65536 B           0 B           0 B          2    IOAccelerator
+    65536 B           0 B           0 B          4    CoreGraphics
+    65536 B           0 B           0 B          4    IOKit
+    65496 B           0 B           0 B          2    __TPRO_CONST
+    49152 B       16384 B           0 B        592    __DATA_CONST
+    42520 B           0 B           0 B        318    __AUTH
+    32768 B           0 B           0 B          1    Activity Tracing
+    16384 B           0 B           0 B          1    MALLOC_NANO
+    16384 B           0 B           0 B          1    tag 22
+    16384 B           0 B           0 B          1    os_alloc_once
+    16384 B           0 B           0 B          1    Foundation
+    16384 B           0 B           0 B          6    CoreAnimation
+        0 B     2555904 B           0 B        608    __TEXT
+        0 B       65536 B           0 B          5    __LINKEDIT
+        0 B           0 B           0 B          1    __FONT_DATA
+        0 B           0 B           0 B          1    CoreServices
+        0 B           0 B           0 B          1    __CTF
+        0 B           0 B           0 B          6    Owned physical footprint (unmapped)
+        ---           ---           ---        ---    ---
+ 24150736 B     7274496 B           0 B       4803    TOTAL
+
+Auxiliary data:
+    phys_footprint: 24199888 B
+    phys_footprint_peak: 212026064 B
+

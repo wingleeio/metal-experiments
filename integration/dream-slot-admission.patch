@@ -1,0 +1,88 @@
+diff --git a/packages/gpu/src/gpu/metal.dream b/packages/gpu/src/gpu/metal.dream
+index 085d105..315fadc 100644
+--- a/packages/gpu/src/gpu/metal.dream
++++ b/packages/gpu/src/gpu/metal.dream
+@@ -1230,6 +1230,34 @@ impl Gpu {
+         pass.end().send()
+     }
+ 
++    // Keep the rotation used by begin and finish_up_to. Refuse an occupied
++    // slot instead of making begin wait for its upload or command buffer.
++    // The limit counts open and submitted lists. Metal may still block when
++    // creating a command buffer. This does not reserve a drawable.
++    pub fn begin_if_ready(self, limit: usize = 2) -> Commands? from self
++        needs Foreign
++    {
++        if limit == 0 || look(self.core).open == IN_FLIGHT { return None }
++        var busy = 0usize
++        var found = false
++        for step in 1..IN_FLIGHT + 1 {
++            let i = (look(self.core).at + step) % IN_FLIGHT
++            let opened = look(self.core).slots[i].is_open
++            let ready = !opened &&
++                is_over(look(self.core).slots[i].before) &&
++                is_over(look(self.core).slots[i].sent)
++            if !ready {
++                busy += 1
++                if busy >= limit { return None }
++            }
++            if !opened && !found {
++                if !ready { return None }
++                found = true
++            }
++        }
++        Some(self.begin())
++    }
++
+     pub fn begin(self) -> Commands from self
+         needs Foreign
+     {
+diff --git a/tests/foreign/macos/slot_admission.dream b/tests/foreign/macos/slot_admission.dream
+new file mode 100644
+index 0000000..64c7cba
+--- /dev/null
++++ b/tests/foreign/macos/slot_admission.dream
+@@ -0,0 +1,36 @@
++use gpu.metal.Gpu
++use std.c.Foreign
++use std.rt.panic
++
++fn must_decline(gpu: Gpu, count: usize)
++    needs Foreign
++{
++    if gpu.begin_if_ready(count) is Some(unexpected) {
++        unexpected.send()
++        panic("a busy slot was accepted")
++    }
++}
++
++fn main()
++    needs Foreign, Out
++{
++    let gpu = Gpu.open() else { panic("Metal is required for this test") }
++    defer gpu.close()
++    must_decline(gpu, 0)
++    let a = gpu.begin_if_ready() else { panic("first slot unavailable") }
++    must_decline(gpu, 1)
++    let b = gpu.begin_if_ready() else { panic("second slot unavailable") }
++    must_decline(gpu, 2)
++    let c = gpu.begin_if_ready(3) else { panic("third slot unavailable") }
++    must_decline(gpu, 4)
++    b.send()
++    a.send()
++    c.send()
++    gpu.wait()
++    for _ in 0..6 {
++        let work = gpu.begin_if_ready(1) else { panic("completed slot unavailable") }
++        work.send()
++        gpu.wait()
++    }
++    Out.println("slot admission passed")
++}
+diff --git a/tests/foreign/macos/slot_admission.expect b/tests/foreign/macos/slot_admission.expect
+new file mode 100644
+index 0000000..54e21be
+--- /dev/null
++++ b/tests/foreign/macos/slot_admission.expect
+@@ -0,0 +1 @@
++slot admission passed

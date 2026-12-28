@@ -1,0 +1,574 @@
+{
+ "binary_sha256": "3a3576620ee1e4f616d65d8c5d9cd41a2f917a81e73050a5584496f71299b5e8",
+ "args": [
+  "--seconds",
+  "7",
+  "--warmup",
+  "1",
+  "--input",
+  "tape"
+ ],
+ "duration_s": 5,
+ "interval_ms": 1,
+ "totals": {
+  "delegate": {
+   "samples": 31,
+   "next_drawable": 0,
+   "semaphore_trap": 0
+  }
+ },
+ "columns": [
+  "role",
+  "depth",
+  "samples",
+  "symbol"
+ ],
+ "rows": [
+  [
+   "delegate",
+   0,
+   31,
+   "-[Lab metalDisplayLink:needsUpdate:]"
+  ],
+  [
+   "delegate",
+   1,
+   31,
+   "-[Lab render:cad:at:]"
+  ],
+  [
+   "delegate",
+   2,
+   17,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   10,
+   "-[Renderer encode:into:offset:scene:generation:slot:mode:]"
+  ],
+  [
+   "delegate",
+   4,
+   10,
+   "-[AGXG17XFamilyCommandBuffer renderCommandEncoderWithDescriptor:]"
+  ],
+  [
+   "delegate",
+   5,
+   4,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   2,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::beginRenderPass()"
+  ],
+  [
+   "delegate",
+   7,
+   2,
+   "AGX::ContextCommon<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::DataBufferAllocator>::newCommand(unsigned long, bool)"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "IOGPUMetalCommandBufferStorageAllocResourceAtIndex"
+  ],
+  [
+   "delegate",
+   9,
+   1,
+   "IOGPUMetalResourcePoolCreatePooledResource"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "IOGPUMetalCommandBufferStorageAllocResourceAtIndex"
+  ],
+  [
+   "delegate",
+   9,
+   1,
+   "-[IOGPUMetalResource allocatedSize]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::beginRenderPass()"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::ContextSwitcherGen3<AGX::HAL300::Encoders, AGX::HAL300::Classes>::setupRenderCommand(AGXRenderCommandRec*, IOGPUResourceList*, AGX::HAL300::DataBufferAllocator&)"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::beginRenderPass()"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::RenderUSCStateLoader<AGX::HAL300::Encoders, AGX::HAL300::Classes>::setupRenderCommand(AGXRenderCommandRec*, IOGPUResourceList*, AGX::HAL300::DataBufferAllocator&, AGX::HAL300::Framebuffer const&, bool)"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "AGX::RenderUSCStateLoader<AGX::HAL300::Encoders, AGX::HAL300::Classes>::emitBackgroundObjectArguments(IOGPUResourceList*, AGX::HAL300::DataBufferAllocator&, AGX::HAL300::BackgroundObjectProgramVariant const*, AGX::BackgroundObjectArgumentTable<AGX::HAL300::Encoders, AGX::HAL300::Classes>&, AGX::BackgroundObjectDriverArgumentTable&)"
+  ],
+  [
+   "delegate",
+   5,
+   2,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   2,
+   "AGX::SpillInfoGen4<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::SpillInfoGen4(AGX::HAL300::Device*, AGX::DeviceInternalBuffer<AGX::USCSpillBufferResourceInfo>*)"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "std::__function::__func<AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::'lambda0'(), AGX::HAL300::HWGeometryPipelineContextA* ()>::__clone(std::__function::__base<AGX::HAL300::HWGeometryPipelineContextA* ()>*) const"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderCounterSamplingContextGen1::RenderCounterSamplingContextGen1(MTLRenderPassDescriptorPrivate const*)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "objc_msgSend"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::FramebufferGen3_2<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::addAPIResources(MTLResourceList*, MTLResourceList*) const"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "MTLResourceListAddResource"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "MTLResourceListChunksAddEntry(MTLResourceListPrivate&, unsigned long long)"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext initWithCommandBuffer:descriptor:subEncoderIndex:framebuffer:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::FramebufferGen3_3<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::FramebufferGen3_3(AGXG17XFamilyDevice*, AGX::HAL300::CommandBuffer*, AGX::HAL300::FramebufferDriverConfig const&, unsigned int, unsigned int, bool)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::Framebuffer<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::isFastClearToBlackEOT2Allowed() const"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "isFastClearConversionAllowedOnClearColorAttachementsImpl<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, 8ul, 8ul>(unsigned int const&, unsigned int const&, unsigned int const&, unsigned int const&, AGX::HAL300::Classes::Texture* const (&) [8ul], AGX::HAL300::Classes::Texture* const (&) [8ul], AGX::Framebuffer<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::AttachmentWriteRangeInfo const (&) [8ul], AGX::Framebuffer<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::AttachmentWriteRangeInfo const (&) [8ul])"
+  ],
+  [
+   "delegate",
+   3,
+   6,
+   "-[Renderer encode:into:offset:scene:generation:slot:mode:]"
+  ],
+  [
+   "delegate",
+   4,
+   3,
+   "scroll_encode"
+  ],
+  [
+   "delegate",
+   5,
+   2,
+   "-[AGXG17XFamilyRenderContext drawPrimitives:vertexStart:vertexCount:instanceCount:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::encodeAndEmitRenderState(AGX::HAL300::VertexProgramVariant const*, AGX::HAL300::FragmentProgramVariant const*, AGX::HAL300::FixedLayoutUserArgumentTable*, AGX::HAL300::FixedLayoutUserArgumentTable*, AGX::RenderDirtyBits<AGX::HAL300::Classes>&, bool)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::Mempool<32u, 0u, true, 0u, 0u, std::array<AGX::IntersectionFunctionTableEncoderGen2<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::Entry, 8ul>>::addToResourceList(std::array<AGX::Mempool<32u, 0u, true, 0u, 0u, std::array<AGX::IntersectionFunctionTableEncoderGen2<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses>::Entry, 8ul>>::ChunkInfo, 1ul>&&, MTLResourceList*, bool*)"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "os_unfair_lock_unlock"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::encodeAndEmitRenderState(AGX::HAL300::VertexProgramVariant const*, AGX::HAL300::FragmentProgramVariant const*, AGX::HAL300::FixedLayoutUserArgumentTable*, AGX::HAL300::FixedLayoutUserArgumentTable*, AGX::RenderDirtyBits<AGX::HAL300::Classes>&, bool)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::RenderUSCStateLoader<AGX::HAL300::Encoders, AGX::HAL300::Classes>::emitFragmentProgramVariantAndArguments<AGX::HAL300::FixedLayoutUserArgumentTable, AGX::CombinedUserDriverArgumentTable<AGX::HAL300::Classes, AGX::FragmentDriverArgumentTable<AGX::HAL300::Classes>>>(AGX::HAL300::DataBufferAllocator&, AGX::HAL300::FragmentProgramVariant const*, AGX::HAL300::RenderPipeline const*, AGX::HAL300::FixedLayoutUserArgumentTable*, AGX::CombinedUserDriverArgumentTable<AGX::HAL300::Classes, AGX::FragmentDriverArgumentTable<AGX::HAL300::Classes>>&, AGX::HAL300::Framebuffer const&, unsigned long long, bool, unsigned int, unsigned char, unsigned long long*)"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext drawPrimitives:vertexStart:vertexCount:instanceCount:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::encodeISPPrimitiveType(MTLPrimitiveType)"
+  ],
+  [
+   "delegate",
+   4,
+   2,
+   "scroll_encode"
+  ],
+  [
+   "delegate",
+   5,
+   2,
+   "-[AGXG17XFamilyRenderContext setRenderPipelineState:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::setRenderPipelineStateCommon(AGX::HAL300::RenderPipeline const*)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::RenderPipeline<AGX::HAL300::ObjClasses, AGX::HAL300::Classes, AGX::HAL300::Encoders>::bindResources(MTLResourceList*, IOGPUResourceList*) const"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::setRenderPipelineStateCommon(AGX::HAL300::RenderPipeline const*)"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "scroll_encode"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext setFragmentTexture:atIndex:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "std::enable_if<true, void>::type AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::setTexture<false, true>(AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::StageBindInfo<false>&, AGXG17XFamilyTexture const*, unsigned int)"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "-[Renderer encode:into:offset:scene:generation:slot:mode:]"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "-[MTLRenderPassColorAttachmentDescriptorInternal setTexture:]"
+  ],
+  [
+   "delegate",
+   2,
+   5,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   4,
+   "-[AGXG17XFamilyCommandBuffer commit]"
+  ],
+  [
+   "delegate",
+   4,
+   4,
+   "-[IOGPUMetalCommandBuffer commit]"
+  ],
+  [
+   "delegate",
+   5,
+   3,
+   "-[_MTLCommandQueue commitCommandBuffer:wake:]"
+  ],
+  [
+   "delegate",
+   6,
+   3,
+   "dispatch_source_merge_data"
+  ],
+  [
+   "delegate",
+   7,
+   2,
+   "_dispatch_source_wakeup"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "_dispatch_lane_push"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[_MTLCommandQueue commitCommandBuffer:wake:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "objc_msgSend"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "-[AGXG17XFamilyCommandBuffer commit]"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "-[AGXG17XFamilyCommandBuffer commitEncoder]"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[AGXG17XFamilyRenderContext deferredEndEncoding:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "AGX::RenderContext<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::CommandEncoding>::endRenderPassCommon(bool, bool, bool, bool)"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "AGX::ContextCommon<AGX::HAL300::Encoders, AGX::HAL300::Classes, AGX::HAL300::ObjClasses, AGX::HAL300::DataBufferAllocator>::endCommand()"
+  ],
+  [
+   "delegate",
+   8,
+   1,
+   "-[_MTLObjectWithLabel label]"
+  ],
+  [
+   "delegate",
+   9,
+   1,
+   "objc_msgSend$retainedLabel"
+  ],
+  [
+   "delegate",
+   2,
+   3,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   2,
+   "-[AGXG17XFamilyCommandQueue commandBuffer]"
+  ],
+  [
+   "delegate",
+   4,
+   2,
+   "_objc_rootAllocWithZone"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "_xzm_xzone_malloc_freelist_outlined"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "_xzm_chunk_list_pop"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "_xzm_xzone_malloc_tiny"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "-[AGXG17XFamilyCommandQueue commandBuffer]"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "-[AGXG17XFamilyCommandBuffer initWithQueue:retainedReferences:]"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "-[IOGPUMetalCommandBuffer initWithQueue:retainedReferences:synchronousDebugMode:]"
+  ],
+  [
+   "delegate",
+   6,
+   1,
+   "-[_MTLCommandBuffer initWithQueue:retainedReferences:synchronousDebugMode:]"
+  ],
+  [
+   "delegate",
+   7,
+   1,
+   "mach_absolute_time"
+  ],
+  [
+   "delegate",
+   2,
+   3,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   2,
+   "-[CAMetalDrawable addPresentedHandler:]"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "DYLD-STUB$$_Block_copy"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "_Block_copy"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "-[CAMetalDrawable addPresentedHandler:]"
+  ],
+  [
+   "delegate",
+   4,
+   1,
+   "-[__NSArrayM insertObject:atIndex:]"
+  ],
+  [
+   "delegate",
+   5,
+   1,
+   "default_zone_good_size"
+  ],
+  [
+   "delegate",
+   2,
+   1,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "objc_msgSend$addCompletedHandler:"
+  ],
+  [
+   "delegate",
+   2,
+   1,
+   "-[Lab consume:update:]"
+  ],
+  [
+   "delegate",
+   3,
+   1,
+   "-[NSObject retain]"
+  ],
+  [
+   "delegate",
+   2,
+   1,
+   "-[Lab consume:update:]"
+  ]
+ ]
+}

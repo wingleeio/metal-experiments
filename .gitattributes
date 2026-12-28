@@ -1,0 +1,9 @@
+* text=auto eol=lf
+results/** -text
+*.csv -text whitespace=cr-at-eol
+*.gz binary
+*.pdf binary
+*.patch -text whitespace=-blank-at-eol
+# Preserve the raw macOS profiler output and its recorded hashes.
+results/memory/*.txt whitespace=-blank-at-eof
+results/desktop-*.txt whitespace=-blank-at-eol

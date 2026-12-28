@@ -1,0 +1,20 @@
+{
+  "arguments": [
+    "--warmup",
+    "0.25",
+    "--seconds",
+    "4.5",
+    "--input",
+    "tape",
+    "--metal4"
+  ],
+  "begin": 60,
+  "bytes": 1742040,
+  "csv_sha256": "f2c696da53c332a095b2b0dbbef41f8626ace47e09da1f2628f04810724b50b9",
+  "end_exclusive": 180,
+  "events": 3480,
+  "instrumented_binary_sha256": "4b754a3880c6de70ca99549664ecf5e6495120b4e5174f282228e086870f2ca9",
+  "source_sha256": "0b04f0882bdfaa25e69c7150f8fbd6b1b766fba71cf63c2d5187aae25e5c2591",
+  "submissions": 120,
+  "test": "metal4"
+}

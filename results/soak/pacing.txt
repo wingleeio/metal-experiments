@@ -1,0 +1,7 @@
+Zero-time drawable reports: 960
+Minimum present-return margin before deadline: 4.843 ms
+Minimum GPU-end margin before predicted display: 20.912 ms
+Previous submission shown over half a period late: 908/959
+Previous feedback available at admission: 0/959
+Isolated zero bracketed by one reported interval: 721/943
+Median displacement across those one-interval pairs: 100 px

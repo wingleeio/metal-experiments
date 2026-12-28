@@ -1,0 +1,21 @@
+faults: 24 trials, 199.98 s, 22752 measured records
+handoff: 15 trials, 120.01 s, 14356 measured records
+idle: 16 trials, 133.60 s, 9892 measured records
+input: 30 trials, 240.51 s, 27045 measured records
+latency: 15 trials, 120.01 s, 14357 measured records
+motion: 21 trials, 169.22 s, 20284 measured records
+paths: 21 trials, 197.81 s, 23715 measured records
+pulses: 21 trials, 168.03 s, 1701 measured records
+soak: 6 trials, 180.01 s, 21527 measured records
+stages: 12 trials, 102.33 s, 12224 measured records
+stalls: 30 trials, 210.03 s, 23665 measured records
+stream: 21 trials, 168.02 s, 19464 measured records
+verify_pulse: 12 trials, 72.02 s, 288 measured records
+interrupted-input: excluded 18 trials, hashes verified
+rejected/input: excluded 1 trials, hashes verified
+17 per-process memory snapshots verified
+7 separate allocation profiles verified
+4 stack profiles verified
+Verified deadlines and displacement around zero-time reports.
+244 accepted trials, 2081.58 measured seconds, 211270 measured records
+All accepted series have matching hashes, complete schedules and reproducible summaries.

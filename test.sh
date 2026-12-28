@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+DREAM="${DREAM:-../dream/target/fastrel/dream}"
+OUT="${OUT:-build}"
+if ! test -x "$OUT/scroll"; then echo "Run ./build.sh first" >&2; exit 1; fi
+"$DREAM" fmt --check src/scroll.dream src/motion.dream models/coverage.dream models/rebase.dream
+"$DREAM" test src/scroll.dream
+"$DREAM" test models/coverage.dream
+"$DREAM" test models/rebase.dream
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/policy.c "$OUT/libscroll.a" \
+  -framework Foundation -framework Metal -o "$OUT/policy"
+"$OUT/policy"
+python3 -m unittest discover tests
+"$OUT/scroll" --verify --width 1440 --height 900
+"$OUT/scroll" --verify --width 987 --height 561
+"$OUT/scroll" --verify --width 800 --height 3072
+MTL_DEBUG_LAYER=1 "$OUT/scroll" --verify --width 3024 --height 1964

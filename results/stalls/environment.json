@@ -1,0 +1,49 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "executable": "5d8a7813285dcb12973785df19bbb2b55a85310be14eff99cb76fd7fa2aaba85",
+  "shaders": "79a52130ab157f70c9f2d238bf718331bb72b946f26da13e51f746c977785028",
+  "seed": 90241,
+  "schedule": [
+    [
+      "split50",
+      "split20",
+      "split10",
+      "main10",
+      "split5",
+      "main0",
+      "main5",
+      "main50",
+      "split0",
+      "main20"
+    ],
+    [
+      "main20",
+      "split0",
+      "main50",
+      "main5",
+      "main0",
+      "split5",
+      "main10",
+      "split10",
+      "split20",
+      "split50"
+    ],
+    [
+      "split10",
+      "main20",
+      "split20",
+      "split5",
+      "main10",
+      "split0",
+      "main0",
+      "main5",
+      "split50",
+      "main50"
+    ]
+  ],
+  "suite": "stalls"
+}

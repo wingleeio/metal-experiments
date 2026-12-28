@@ -1,0 +1,245 @@
+@trusted
+
+use motion.{MotionPoint, sample}
+use std.c.Foreign
+use std.intrinsics.{addr_of, int_to_ptr, size_of}
+use std.objc.objc
+
+// The host owns every object for the duration of this call. The encoder retains
+// resources in the ordinary Metal 3 command buffer until completion.
+objc! {
+    from "Metal.framework"
+    protocol MTLRenderPipelineState {}
+    protocol MTLBuffer {}
+    protocol MTLTexture {}
+    protocol MTLRenderCommandEncoder {
+        fn setRenderPipelineState(self, state: view MTLRenderPipelineState)
+        fn setVertexBuffer(self, buffer: view MTLBuffer, offset: usize, atIndex: usize)
+        fn setVertexBytes(self, bytes: ptr<u8>, length: usize, atIndex: usize)
+        fn setFragmentTexture(self, texture: view MTLTexture, atIndex: usize)
+        fn drawPrimitives(self, kind: usize, vertexStart: usize, vertexCount: usize, instanceCount: usize)
+        fn endEncoding(self)
+    }
+}
+
+pub foreign struct ScrollView {
+    width: u32
+    height: u32
+    offset: u32
+    rows: u32
+}
+
+pub foreign struct ScrollQuad {
+    x: u16
+    y: u16
+    w: u16
+    h: u16
+    u: u16
+    v: u16
+    color: u32
+}
+
+pub foreign fn scroll_encode(
+    encoder: usize,
+    pipeline: usize,
+    texture: usize,
+    geometry: usize,
+    params: ScrollView
+)
+    needs Foreign
+{
+    let e = int_to_ptr<MTLRenderCommandEncoder>(encoder).peek()
+    e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(pipeline).peek())
+    e.setVertexBytes(addr_of(params).cast<u8>(), size_of<ScrollView>(), 0)
+    e.setFragmentTexture(int_to_ptr<MTLTexture>(texture).peek(), 0)
+    if geometry == 0 {
+        e.drawPrimitives(3, 0, 3, 1)
+    } else {
+        e.setVertexBuffer(int_to_ptr<MTLBuffer>(geometry).peek(), 0, 1)
+        let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
+        e.drawPrimitives(4, 0, 4, count * 80)
+    }
+    e.endEncoding()
+}
+
+// A deliberately finite, cyclic list. Each row is 96 device pixels high.
+// Every row has a fixed span in the buffer for constant time address calculation.
+// No per-frame string formatting, text shaping or glyph uploads.
+fn rect(x: u16, y: u16, w: u16, h: u16, color: u32) -> ScrollQuad {
+    ScrollQuad { x, y, w, h, u: 65535, v: 0, color }
+}
+
+fn glyph(x: u16, y: u16, c: u8, color: u32) -> ScrollQuad {
+    let i = (c as u16 - 32)
+    ScrollQuad { x, y, w: 16, h: 32, u: i % 16 * 16, v: i / 16 * 32, color }
+}
+
+fn label(mut dst: [ScrollQuad], at: usize, x: u16, y: u16, text: str, color: u32) -> usize {
+    var n = at
+    var left = x
+    for c in text.bytes() {
+        if c != 32 {
+            dst[n] = glyph(left, y, c, color)
+            n += 1
+        }
+        left += 14
+    }
+    n
+}
+
+pub foreign fn scroll_rows(mut dst: [ScrollQuad], width: u32, start: u32, generation: u32) -> bool {
+    if width < 800 || width > 16384 || dst.len % 80 != 0 || dst.len > 80 * 64 { return false }
+    let w = width as u16
+    for i in 0..dst.len / 80 {
+        let k = (start % 32 + i as u32) % 32
+        let row = i * 80
+        let band = (k + generation % 4) % 4
+        let tint = match band {
+            0 => 0x62dac5u32
+            1 => 0x9daeffu32
+            2 => 0xe7b66fu32
+            _ => 0xe08f97u32
+        }
+        let name = match k % 8 {
+            0 => "Input delivery"
+            1 => "Scene publication"
+            2 => "Glyph coverage"
+            3 => "Clip hierarchy"
+            4 => "Transform sampling"
+            5 => "Instance buffer"
+            6 => "Texture residency"
+            _ => "Presentation timing"
+        }
+        let detail = match k % 4 {
+            0 => "Latest scroll position"
+            1 => "Immutable generation"
+            2 => "Single channel mask"
+            _ => "Physical pixel bounds"
+        }
+        dst[row] = rect(0, 0, w, 96, if k % 2 == 0 { 0x171c26 } else { 0x191f2a })
+        dst[row + 1] = rect(0, 95, w, 1, 0x2c3341)
+        dst[row + 2] = rect(20, 24, 4, 48, tint)
+        dst[row + 3] = glyph(44, 32, 48 + ((k + 1) / 10) as u8, tint)
+        dst[row + 4] = glyph(58, 32, 48 + ((k + 1) % 10) as u8, tint)
+        var n = label(mut dst, row + 5, 108, 14, name, 0xf1f3f9)
+        n = label(mut dst, n, 108, 49, detail, 0x9caabf)
+        if width >= 1300 {
+            n = label(mut dst, n, w / 2, 32, "Dream   /   Metal", 0x7988a3)
+        }
+        for j in 0..20 {
+            let h = (5 + (k * 13 + j as u32 * (k + 7) + j as u32 * j as u32) % 44) as u16
+            dst[n] = rect(w - 246 + j as u16 * 11, 72 - h, 7, h, tint)
+            n += 1
+        }
+        while n < row + 80 {
+            dst[n] = rect(0, 0, 0, 0, 0)
+            n += 1
+        }
+    }
+    true
+}
+
+// All inputs use the same monotonic clock, in seconds. Total measures the
+// joint decision-to-GPU-end tail. It is not a sum of independent percentiles.
+pub foreign struct ScrollCost {
+    cpu: f64
+    total: f64
+}
+
+pub foreign struct ScrollBudget {
+    until_present: f64
+    until_display: f64
+    cpu_guard: f64
+    display_guard: f64
+}
+
+fn fits(c: ScrollCost, b: ScrollBudget) -> bool {
+    c.cpu >= 0.0 &&
+        c.total >= 0.0 &&
+        b.cpu_guard >= 0.0 &&
+        b.display_guard >= 0.0 &&
+        c.cpu + b.cpu_guard < b.until_present &&
+        c.total + b.display_guard < b.until_display
+}
+
+// The producer declares readiness only after raster and upload have finished.
+// 0 = preserve, 1 = cached, 2 = take ready generation.
+pub foreign fn scroll_admit(
+    b: ScrollBudget,
+    current: ScrollCost,
+    next: ScrollCost,
+    valid: bool,
+    ready: bool
+) -> u32 {
+    if ready && fits(next, b) { return 2 }
+    if valid && fits(current, b) { return 1 }
+    0
+}
+
+pub foreign fn scroll_ahead(speed_px_s: f64, lead_s: f64, margin_px: u32, cap_px: u32) -> u32 {
+    let d = speed_px_s.abs() * lead_s.max(0.0) + margin_px as f64
+    d.ceil().clamp(0.0, cap_px as f64) as u32
+}
+
+test "a late generation must not delay a valid scroll" {
+    let fast = ScrollCost { cpu: 0.00018, total: 0.0006 }
+    let full = ScrollCost { cpu: 0.001, total: 0.002 }
+    var b = ScrollBudget {
+        until_present: 0.002,
+        until_display: 0.004,
+        cpu_guard: 0.0001,
+        display_guard: 0.0002
+    }
+    expect scroll_admit(b, fast, full, true, true) == 2
+    expect scroll_admit(b, fast, full, true, false) == 1
+    b.until_present = 0.0004
+    expect scroll_admit(b, fast, full, true, true) == 1
+    expect scroll_admit(b, fast, full, false, true) == 0
+    b.until_display = 0.0005
+    expect scroll_admit(b, fast, full, true, true) == 0
+    b.until_present = -0.0001
+    b.until_display = 0.006
+    expect scroll_admit(b, fast, full, true, true) == 0
+}
+
+test "prefetch is bounded in pixels" {
+    expect scroll_ahead(-6000.0, 0.02, 0, 1000) == 120
+    expect scroll_ahead(6000.0, 0.05, 32, 256) == 256
+    expect scroll_ahead(10.0, 0.02, 4, 32) == 5
+}
+
+// Metal 4 keeps the argument table and uniforms in a reusable slot.
+// The host binds the small viewport buffer, scene buffer and glyph texture.
+objc! {
+    from "Metal.framework"
+    protocol MTL4ArgumentTable {}
+    protocol MTL4RenderCommandEncoder {
+        fn setArgumentTable(self, table: view MTL4ArgumentTable, atStages: usize)
+        fn setRenderPipelineState(self, state: view MTLRenderPipelineState)
+        fn drawPrimitives(self, kind: usize, vertexStart: usize, vertexCount: usize, instanceCount: usize)
+        fn endEncoding(self)
+    }
+}
+
+pub foreign fn scroll_encode4(encoder: usize, pipeline: usize, table: usize, params: ScrollView)
+    needs Foreign
+{
+    let e = int_to_ptr<MTL4RenderCommandEncoder>(encoder).peek()
+    e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(pipeline).peek())
+    e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek(), 3)
+    let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
+    e.drawPrimitives(4, 0, 4, count * 80)
+    e.endEncoding()
+}
+
+pub foreign fn scroll_sample(
+    a: MotionPoint,
+    b: MotionPoint,
+    c: MotionPoint,
+    d: MotionPoint,
+    requested: f64,
+    max_lead: f64,
+    period: f64
+) -> MotionPoint {
+    sample(a, b, c, d, requested, max_lead, period)
+}

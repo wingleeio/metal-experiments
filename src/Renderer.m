@@ -1,0 +1,309 @@
+#import "Renderer.h"
+#import "Metal4.h"
+#import <CoreText/CoreText.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+
+_Static_assert(sizeof(ScrollQuad) == 16, "ABI mismatch");
+_Static_assert(sizeof(ScrollView) == 16, "ABI mismatch");
+
+static void check(BOOL ok, NSString *who, NSError *why) {
+    if (!ok) {
+        fprintf(stderr, "%s failed: %s\n", who.UTF8String, why.localizedDescription.UTF8String ?: "no detail");
+        exit(2);
+    }
+}
+static inline size_t address(id obj) {
+    return (size_t)(__bridge void *)obj;
+}
+
+static id<MTLRenderPipelineState> makePipeline(id<MTLDevice> device, id<MTLLibrary> library, NSString *prefix,
+                                               BOOL blending) {
+    MTLRenderPipelineDescriptor *p = [MTLRenderPipelineDescriptor new];
+    p.vertexFunction = [library newFunctionWithName:[prefix stringByAppendingString:@"Vertex"]];
+    p.fragmentFunction = [library newFunctionWithName:[prefix stringByAppendingString:@"Fragment"]];
+    MTLRenderPipelineColorAttachmentDescriptor *a = p.colorAttachments[0];
+    a.pixelFormat = MTLPixelFormatBGRA8Unorm;
+    a.blendingEnabled = blending;
+    if (blending) {
+        a.sourceRGBBlendFactor = a.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        a.destinationRGBBlendFactor = a.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    }
+    NSError *err = nil;
+    id<MTLRenderPipelineState> result = [device newRenderPipelineStateWithDescriptor:p error:&err];
+    check(result != nil, prefix, err);
+    return result;
+}
+
+static id<MTLTexture> coverage(id<MTLDevice> device) {
+    const size_t w = 16 * 16, h = 6 * 32;
+    CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(gray);
+    check(ctx != NULL, @"glyph atlas", nil);
+    CGContextSetGrayFillColor(ctx, 1, 1);
+    CGContextSetShouldSmoothFonts(ctx, false);
+    CGContextSetShouldAntialias(ctx, true);
+    CTFontRef font = CTFontCreateWithName(CFSTR("Menlo-Regular"), 22, NULL);
+    for (unsigned i = 0; i < 95; ++i) {
+        UniChar c = 32 + i;
+        CGGlyph glyph;
+        CGPoint at = CGPointMake((i % 16) * 16 + 1, h - ((i / 16) * 32 + 24));
+        check(CTFontGetGlyphsForCharacters(font, &c, &glyph, 1), @"ASCII glyph", nil);
+        CTFontDrawGlyphs(font, &glyph, &at, 1, ctx);
+    }
+    CFRelease(font);
+    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
+                                                                                 width:w
+                                                                                height:h
+                                                                             mipmapped:NO];
+    d.usage = MTLTextureUsageShaderRead;
+    d.storageMode = MTLStorageModeShared;
+    id<MTLTexture> t = [device newTextureWithDescriptor:d];
+    check(t != nil, @"R8 texture", nil);
+    [t replaceRegion:MTLRegionMake2D(0, 0, w, h)
+         mipmapLevel:0
+           withBytes:CGBitmapContextGetData(ctx)
+         bytesPerRow:w];
+    CGContextRelease(ctx);
+    return t;
+}
+
+static id<MTLTexture> targetTexture(id<MTLDevice> device, unsigned w, unsigned h, BOOL shared) {
+    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                                                 width:w
+                                                                                height:h
+                                                                             mipmapped:NO];
+    d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    d.storageMode = shared ? MTLStorageModeShared : MTLStorageModePrivate;
+    id<MTLTexture> t = [device newTextureWithDescriptor:d];
+    check(t != nil, @"test or cached texture", nil);
+    return t;
+}
+
+// An independent CPU oracle guards against all four GPU paths agreeing on
+// a blank image, a shifted row index or an inverted wrap at the list origin.
+static void checkRows(const unsigned char *data, unsigned width, unsigned height, unsigned offset) {
+    const uint32_t tints[] = {0xff62dac5, 0xff9daeff, 0xffe7b66f, 0xffe08f97};
+    for (unsigned y = 0; y < height; ++y) {
+        unsigned doc = (y + offset) % PERIOD;
+        unsigned row = doc / ROW_HEIGHT, local = doc % ROW_HEIGHT;
+        uint32_t bg = (local == 95) ? 0xff2c3341 : (row % 2 ? 0xff191f2a : 0xff171c26);
+        uint32_t strip = (local >= 24 && local < 72) ? tints[row % 4] : bg;
+        const uint32_t *line = (const uint32_t *)data + (size_t)y * width;
+        check(line[5] == bg && line[width - 1] == bg && line[21] == strip, @"expected row color", nil);
+    }
+    if (height >= 96 && offset == 0) {
+        unsigned ink = 0;
+        for (unsigned y = 32; y < 64; ++y) {
+            const uint32_t *line = (const uint32_t *)data + (size_t)y * width;
+            for (unsigned x = 44; x < 74; ++x)
+                ink += line[x] != 0xff171c26;
+        }
+        check(ink > 10, @"number glyph coverage", nil);
+    }
+}
+
+@implementation Renderer
+- (instancetype)initWithWidth:(uint32_t)w
+                       height:(uint32_t)h
+                         mode:(DrawMode)m
+                       scenes:(NSUInteger)n
+                       verify:(BOOL)verify {
+    self = [super init];
+    if (!self) return nil;
+    width = w;
+    height = h;
+    mode = m;
+    sceneCount = n;
+    check(w >= 800 && w <= 16384 && h >= 1 && h <= PERIOD && n >= 1 && n <= SCENES, @"size or scenes", nil);
+    device = MTLCreateSystemDefaultDevice();
+    check(device != nil, @"Metal device", nil);
+    queue = [device newCommandQueueWithMaxCommandBufferCount:8];
+    check(queue != nil, @"presentation queue", nil);
+    for (int i = 0; i < SLOTS; ++i) {
+        passes[i] = [MTLRenderPassDescriptor new];
+        passes[i].colorAttachments[0].storeAction = MTLStoreActionStore;
+    }
+    if (m == Clear) return self;
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:NSProcessInfo.processInfo.arguments[0]];
+        url = [url.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"scroll.metallib"];
+        NSError *err = nil;
+        id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
+        check(lib != nil, @"scroll.metallib", err);
+        glyphs = makePipeline(device, lib, @"glyph", YES);
+        atlas = coverage(device);
+        if (m != Rebuild || verify) {
+            for (unsigned i = 0; i < n; ++i) {
+                scenes[i] = [device newBufferWithLength:COUNT * QUADS * sizeof(ScrollQuad)
+                                                options:MTLResourceStorageModeShared];
+                check(scenes[i] != nil && [self prepareScene:i generation:0], @"geometry", nil);
+            }
+        }
+        if (m == Rebuild || verify) {
+            for (int i = 0; i < SLOTS; ++i) {
+                dynamic[i] = [device newBufferWithLength:((height + 2 * ROW_HEIGHT - 2) / ROW_HEIGHT) * QUADS *
+                                                         sizeof(ScrollQuad)
+                                                 options:MTLResourceStorageModeShared];
+                check(dynamic[i] != nil, @"row workspace", nil);
+            }
+        }
+        if (m == Baked || verify) {
+            blit = makePipeline(device, lib, @"strip", NO);
+            strip = targetTexture(device, w, PERIOD, NO);
+            id<MTLCommandBuffer> cmd = [queue commandBuffer];
+            check([self encode:cmd into:strip offset:0 scene:0 generation:0 slot:0 mode:Retained], @"bake",
+                  nil);
+            [cmd commit];
+            // Synchronous setup only, before a display link exists.
+            [cmd waitUntilCompleted];
+            check(cmd.status == MTLCommandBufferStatusCompleted, @"baking", cmd.error);
+            if (!verify) {
+                glyphs = nil;
+                atlas = nil;
+                scenes[0] = nil;
+            }
+        }
+    }
+    resourceBytes = atlas.allocatedSize + strip.allocatedSize;
+    for (int i = 0; i < SLOTS; ++i)
+        resourceBytes += dynamic[i].allocatedSize;
+    for (int i = 0; i < SCENES; ++i)
+        resourceBytes += scenes[i].allocatedSize;
+    return self;
+}
+- (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
+    return i < sceneCount && scenes[i] && scroll_rows(scenes[i].contents, COUNT * QUADS, width, 0, generation);
+}
+- (BOOL)encode:(id<MTLCommandBuffer>)cmd
+          into:(id<MTLTexture>)target
+        offset:(unsigned)offset
+         scene:(unsigned)scene
+    generation:(uint32_t)generation
+          slot:(unsigned)slot
+          mode:(DrawMode)kind {
+    ScrollView v = {width, (uint32_t)target.height, offset % PERIOD, COUNT};
+    id<MTLBuffer> geometry = scenes[scene];
+    if (kind == Rebuild) {
+        geometry = dynamic[slot];
+        v.rows = (v.height + v.offset % ROW_HEIGHT + ROW_HEIGHT - 1) / ROW_HEIGHT;
+        if (v.rows * QUADS * sizeof(ScrollQuad) > geometry.length ||
+            !scroll_rows(geometry.contents, v.rows * QUADS, width, v.offset / ROW_HEIGHT, generation))
+            return NO;
+        v.offset %= ROW_HEIGHT;
+    }
+    MTLRenderPassDescriptor *pass = passes[slot];
+    MTLRenderPassColorAttachmentDescriptor *a = pass.colorAttachments[0];
+    a.texture = target;
+    // The glyph pass blends. Clear avoids undefined destination values.
+    a.loadAction = kind == Baked ? MTLLoadActionDontCare : MTLLoadActionClear;
+    a.clearColor = MTLClearColorMake(0.08, 0.10 + (offset % 256) / 8192., 0.14, 1.0);
+    id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
+    a.texture = nil; // Never pin a drawable between display link callbacks.
+    if (!e) return NO;
+    if (kind == Clear)
+        [e endEncoding];
+    else if (kind == Baked)
+        scroll_encode(address(e), address(blit), address(strip), 0, v);
+    else
+        scroll_encode(address(e), address(glyphs), address(atlas), address(geometry), v);
+    return YES;
+}
+// Build the CA comparison once, off the display path. Two layers reuse
+// the same CGImage when scrolling over the end of the synthetic document.
+- (CGImageRef)copyRows {
+    id<MTLTexture> t = targetTexture(device, width, PERIOD, YES);
+    id<MTLCommandBuffer> work = [queue commandBuffer];
+    check([self encode:work into:t offset:0 scene:0 generation:0 slot:0 mode:Retained], @"cache contents", nil);
+    [work commit];
+    [work waitUntilCompleted];
+    check(work.status == MTLCommandBufferStatusCompleted, @"cache completion", work.error);
+    CGColorSpaceRef color = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(NULL, width, PERIOD, 8, width * 4, color,
+                                                 kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    check(context != NULL, @"cache context", nil);
+    [t getBytes:CGBitmapContextGetData(context)
+        bytesPerRow:width * 4
+         fromRegion:MTLRegionMake2D(0, 0, width, PERIOD)
+        mipmapLevel:0];
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    check(image != NULL, @"cache image", nil);
+    CGContextRelease(context);
+    CGColorSpaceRelease(color);
+    return image;
+}
+- (int)verify:(NSString *)file {
+    size_t bytes = (size_t)width * height * 4;
+    unsigned char *reference = malloc(bytes), *test = malloc(bytes);
+    check(reference && test, @"readback", nil);
+    id<MTLTexture> t = targetTexture(device, width, height, YES);
+    unsigned offsets[] = {0,           1,          31,     50,          95, 96, 97, PERIOD - height,
+                          PERIOD - 97, PERIOD - 1, PERIOD, PERIOD + 113};
+    id modern = nil;
+    if (@available(macOS 26.0, *)) {
+        if ([device supportsFamily:MTLGPUFamilyMetal4]) {
+            modern = [[MetalFour alloc] initWithRenderer:self layer:nil];
+            check(modern != nil, @"Metal 4 verification", nil);
+        }
+    }
+    unsigned long long compared = 0, wrong = 0;
+    for (unsigned k = 0; k < sizeof(offsets) / sizeof(*offsets); ++k) {
+        for (int index = 0; index < (modern ? 4 : 3); ++index)
+            @autoreleasepool {
+                if (index == 3) {
+                    if (@available(macOS 26.0, *)) {
+                        check([(MetalFour *)modern testInto:t offset:offsets[k] slot:k % SLOTS],
+                              @"Metal 4 pixel validation", nil);
+                    }
+                } else {
+                    id<MTLCommandBuffer> cb = [queue commandBuffer];
+                    check([self encode:cb
+                                    into:t
+                                  offset:offsets[k]
+                                   scene:0
+                              generation:0
+                                    slot:k % SLOTS
+                                    mode:(DrawMode)index],
+                          @"offscreen pass", nil);
+                    [cb commit];
+                    [cb waitUntilCompleted];
+                    check(cb.status == MTLCommandBufferStatusCompleted, @"offscreen completion", cb.error);
+                }
+                [t getBytes:test
+                    bytesPerRow:width * 4
+                     fromRegion:MTLRegionMake2D(0, 0, width, height)
+                    mipmapLevel:0];
+                if (index == Retained) {
+                    checkRows(test, width, height, offsets[k]);
+                    memcpy(reference, test, bytes);
+                    if (k == 0 && file) {
+                        CGColorSpaceRef color = CGColorSpaceCreateDeviceRGB();
+                        CGContextRef context =
+                            CGBitmapContextCreate(test, width, height, 8, width * 4, color,
+                                                  kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+                        CGImageRef image = CGBitmapContextCreateImage(context);
+                        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+                        check([[rep representationUsingType:NSBitmapImageFileTypePNG
+                                                 properties:@{}] writeToFile:file atomically:YES],
+                              @"PNG", nil);
+                        CGImageRelease(image);
+                        CGContextRelease(context);
+                        CGColorSpaceRelease(color);
+                    }
+                } else {
+                    for (size_t i = 0; i < bytes; ++i)
+                        wrong += test[i] != reference[i];
+                    compared += bytes;
+                }
+            }
+    }
+    free(reference);
+    free(test);
+    printf("Compared %llu bytes across 12 offsets and %d paths. %llu mismatches.\n", compared, modern ? 4 : 3,
+           wrong);
+    return wrong ? 1 : 0;
+}
+@end

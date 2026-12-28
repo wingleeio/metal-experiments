@@ -1,0 +1,75 @@
+// Offset is in physical pixels and time in monotonic seconds. The caller
+// supplies four chronological samples from one continuous, eligible gesture.
+// A change in target, scale or phase must reset history. No dynamic allocation.
+
+pub foreign struct MotionPoint {
+    at: f64
+    y: f64
+}
+
+fn unwrap_delta(delta: f64, period: f64) -> f64 {
+    if period <= 0.0 { return delta }
+    if delta > period * 0.5 { return delta - period }
+    if delta < -period * 0.5 { return delta + period }
+    delta
+}
+
+fn between(a: MotionPoint, b: MotionPoint, t: f64, period: f64) -> MotionPoint {
+    let u = (t - a.at) / (b.at - a.at)
+    MotionPoint { at: t, y: a.y + unwrap_delta(b.y - a.y, period) * u }
+}
+
+pub fn sample(
+    a: MotionPoint,
+    b: MotionPoint,
+    c: MotionPoint,
+    d: MotionPoint,
+    requested: f64,
+    max_lead: f64,
+    period: f64
+) -> MotionPoint {
+    if a.at <= 0.0 ||
+        b.at <= a.at ||
+        c.at <= b.at ||
+        d.at <= c.at ||
+        d.at - c.at > 0.040 ||
+        c.at - b.at > 0.040 ||
+        b.at - a.at > 0.040
+    {
+        return d
+    }
+    if requested <= a.at { return a }
+    if requested < b.at { return between(a, b, requested, period) }
+    if requested < c.at { return between(b, c, requested, period) }
+    if requested <= d.at { return between(c, d, requested, period) }
+    // Experimental. Disabled by default. Extrapolate only a stable stroke,
+    // never more than half a sample interval or 4 ms. Reject stale input.
+    let dt = d.at - c.at
+    if max_lead <= 0.0 || requested - d.at > dt * 1.25 || dt < 0.001 { return d }
+    let va = unwrap_delta(b.y - a.y, period) / (b.at - a.at)
+    let vb = unwrap_delta(c.y - b.y, period) / (c.at - b.at)
+    let vc = unwrap_delta(d.y - c.y, period) / dt
+    if va * vc <= 0.0 ||
+        vb * vc <= 0.0 ||
+        (va - vc).abs() > vc.abs() * 0.12 ||
+        (vb - vc).abs() > vc.abs() * 0.12
+    {
+        return d
+    }
+    let lead = (requested - d.at).min(max_lead).min(0.004).min(dt * 0.5)
+    MotionPoint { at: d.at + lead, y: d.y + vc * lead }
+}
+
+test "wrap, reversal, stale input and a bounded lead" {
+    let a = MotionPoint { at: 1.0, y: 3042.0 }
+    let b = MotionPoint { at: 1.01, y: 0.0 }
+    let c = MotionPoint { at: 1.02, y: 30.0 }
+    let d = MotionPoint { at: 1.03, y: 60.0 }
+    expect (sample(a, b, c, d, 1.005, 0.0, 3072.0).y - 3057.0).abs() < 0.001
+    expect (sample(a, b, c, d, 1.04, 0.01, 3072.0).y - 72.0).abs() < 0.001
+    expect sample(a, b, c, d, 1.04, 0.0, 3072.0).y == 60.0
+    expect sample(a, b, c, d, 1.07, 0.01, 3072.0).y == 60.0
+    let reverse = MotionPoint { at: 1.03, y: 0.0 }
+    expect sample(a, b, c, reverse, 1.032, 0.003, 3072.0).y == 0.0
+    expect sample(a, b, b, d, 1.025, 0.0, 3072.0).y == 60.0
+}

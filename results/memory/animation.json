@@ -1,0 +1,81 @@
+{
+  "args": [
+    "--driver",
+    "ca",
+    "--warmup",
+    "1",
+    "--seconds",
+    "24.5"
+  ],
+  "binary_sha256": "3a3576620ee1e4f616d65d8c5d9cd41a2f917a81e73050a5584496f71299b5e8",
+  "ca_end": 443.2086,
+  "ca_image_bytes": 17694720,
+  "ca_start": 69.3599,
+  "callbacks": 0,
+  "callbacks_total": 0,
+  "caught_up": 1,
+  "content_resources": 0,
+  "cpu_pct": 0.00281,
+  "end": 164230.942491417,
+  "epoch": 164204.16850275,
+  "errors": 0,
+  "height": 900,
+  "hz": 120,
+  "inputs": 0,
+  "last_failed": 0,
+  "last_gpu_us": 0.0,
+  "last_queue_us": 0.0,
+  "loop_wakes": 0,
+  "machine_busy_pct": 100.0,
+  "max_hz": 120,
+  "metal_end": 458752,
+  "metal_start": 917504,
+  "occlusions": 0,
+  "overflow": 0,
+  "pauses": 0,
+  "phys_end": 65749808,
+  "phys_start": 68666160,
+  "positive": 0,
+  "producer_skips": 0,
+  "promotions": 0,
+  "published": 0,
+  "retries": 0,
+  "scale": 2.0,
+  "screen": 0,
+  "snapshots": [
+    {
+      "elapsed": 2.0071637089999967,
+      "file": "animation-2.txt",
+      "sha256": "cb304b94eb3fd68ead7e606dedccda0d029fbf72831ac1e2abbdaa705b8f619d"
+    },
+    {
+      "elapsed": 6.000332333999992,
+      "file": "animation-6.txt",
+      "sha256": "3e2d2a3bc7023106aacaa56226293d052a0c83c51e69245ea6a6bbc84fbd9910"
+    },
+    {
+      "elapsed": 10.000286250000002,
+      "file": "animation-10.txt",
+      "sha256": "63b64b07035bd5b22d4f54a12cd7e7019ae9bac7140d674a4c0dd8987525d67d"
+    },
+    {
+      "elapsed": 15.004281875000004,
+      "file": "animation-15.txt",
+      "sha256": "63b64b07035bd5b22d4f54a12cd7e7019ae9bac7140d674a4c0dd8987525d67d"
+    },
+    {
+      "elapsed": 22.001651499999994,
+      "file": "animation-22.txt",
+      "sha256": "d0fdf887891883b476f078261d01decd1d285aa16779cfc098528cd3707b8ab9"
+    }
+  ],
+  "start": 164205.217948042,
+  "submitted": 0,
+  "thermal_state": 1,
+  "unknown": 0,
+  "visible_end": 1,
+  "visible_start": 1,
+  "wakes": 0,
+  "width": 1440,
+  "zero": 0
+}
