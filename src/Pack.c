@@ -155,6 +155,27 @@ static bool pushSpan(SpanScene *out, unsigned *n, ColorSpan span) {
     return true;
 }
 
+// Insert a boundary while preparing the row. Exclude padding so the number
+// of intervals is bounded by twice the number of source quads.
+static unsigned lowerEdge(const uint16_t *edges, unsigned n, uint16_t x) {
+    unsigned i = 0;
+    while (i < n) {
+        unsigned m = (i + n) / 2;
+        if (edges[m] < x)
+            i = m + 1;
+        else
+            n = m;
+    }
+    return i;
+}
+static void addEdge(uint16_t *edges, unsigned *n, uint16_t x) {
+    unsigned i = lowerEdge(edges, *n, x);
+    if (i < *n && edges[i] == x) return;
+    memmove(&edges[i + 1], &edges[i], (*n - i) * sizeof(*edges));
+    edges[i] = x;
+    ++*n;
+}
+
 // Prepare one row at a time. Keep a temporary 8-bit map, never a color
 // image of the whole document. Paint solid interiors in their original
 // order. Resolve each changed scanline as a run of adjacent color pairs.
@@ -162,7 +183,7 @@ static bool pushSpan(SpanScene *out, unsigned *n, ColorSpan span) {
 // need per-fragment coverage. This proof requires a flat, opaque backdrop.
 bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w, uint8_t *scratch,
                size_t bytes) {
-    if (!out || !in || !scratch || !boxes || !w || w > 16384 || bytes < (PackHeight + 1) * w) return false;
+    if (!out || !in || !scratch || !boxes || !w || w > 16384 || bytes < SpanScratch) return false;
     unsigned colors = 0, n = 0;
     for (unsigned row = 0; row < PackRows; row++) {
         const ScrollQuad *r = in + row * PackPerRow;
@@ -174,35 +195,48 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
         ScrollQuad *r = in + row * PackPerRow;
         unsigned y0 = row * PackHeight;
         out->prefix[row] = n;
+        // Between successive x boundaries, every fill and glyph covers
+        // every x position or none. Work in interval indices until emission.
+        uint16_t edges[2 * PackPerRow] = {0, w};
+        unsigned count = 2;
+        for (unsigned i = 1; i < PackPerRow; i++) {
+            ScrollQuad q = r[i];
+            if (!q.w || !q.h) continue;
+            if (q.x + q.w > w || q.y + q.h > PackHeight || !q.y) return false;
+            addEdge(edges, &count, q.x);
+            addEdge(edges, &count, q.x + q.w);
+        }
+        unsigned stride = count - 1;
         // trimScene folded the clear-colored background.
-        memset(scratch, 0, w * PackHeight);
+        memset(scratch, 0, stride * PackHeight);
         uint8_t shades[PackPerRow + 1] = {0};
         shades[PackPerRow] = palette(out, &colors, in[((row + 1) % PackRows) * PackPerRow].color);
-        memset(scratch + w * PackHeight, PackPerRow, w);
+        memset(scratch + stride * PackHeight, PackPerRow, stride);
         for (unsigned i = 0; i < PackPerRow; ++i) {
             ScrollQuad q = r[i];
             if (!q.w || !q.h) continue;
-            if (q.x + q.w > w || q.y + q.h > PackHeight || (i && !q.y)) return false;
             if (q.u != UINT16_MAX) continue;
             unsigned shade = shades[i] = palette(out, &colors, q.color);
             if (!pushSpan(out, &n, (ColorSpan){q.x, y0 + q.y, q.w, q.h, shade, shade, SolidSpan, 0}))
                 return false;
+            unsigned first = lowerEdge(edges, count, q.x), end = lowerEdge(edges, count, q.x + q.w);
             for (unsigned y = q.y; y < q.y + q.h; y++)
-                memset(scratch + y * w + q.x, i, q.w);
+                memset(scratch + y * stride + first, i, end - first);
         }
         for (unsigned y = 0; y < PackHeight; ++y) {
-            const uint8_t *a = scratch + y * w, *b = a + w;
-            if (!memcmp(a, b, w)) continue;
-            for (unsigned x = 0; x < w;) {
+            const uint8_t *a = scratch + y * stride, *b = a + stride;
+            if (!memcmp(a, b, stride)) continue;
+            for (unsigned x = 0; x < stride;) {
                 unsigned start = x++;
                 if (a[start] == b[start]) continue;
-                while (x < w && a[x] == a[start] && b[x] == b[start])
+                while (x < stride && a[x] == a[start] && b[x] == b[start])
                     ++x;
                 const bool entering = b[start] > a[start];
                 const unsigned fg = shades[entering ? b[start] : a[start]];
                 const unsigned bg = shades[entering ? a[start] : b[start]];
                 if (!pushSpan(out, &n,
-                              (ColorSpan){start, y0 + y, x - start, 1, fg, bg, SolidSpan, entering ? 1 : 2}))
+                              (ColorSpan){edges[start], y0 + y, edges[x] - edges[start], 1, fg, bg, SolidSpan,
+                                          entering ? 1 : 2}))
                     return false;
             }
         }
@@ -217,13 +251,14 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
                     f.y + f.h >= q.y)
                     return false;
             }
-            unsigned bg = scratch[q.y * w + q.x];
+            unsigned first = lowerEdge(edges, count, q.x), end = lowerEdge(edges, count, q.x + q.w);
+            unsigned bg = scratch[q.y * stride + first];
             if (bg >= PackPerRow) return false;
             for (unsigned y = q.y - 1; y <= q.y + q.h; ++y) {
-                uint8_t *p = scratch + y * w + q.x;
-                for (unsigned k = 0; k < q.w; ++k)
+                uint8_t *p = scratch + y * stride + first;
+                for (unsigned k = 0; k < end - first; ++k)
                     if (p[k] != bg) return false;
-                if (y < q.y + q.h) memset(p, 255, q.w);
+                if (y < q.y + q.h) memset(p, 255, end - first);
             }
             if (!pushSpan(
                     out, &n,

@@ -46,7 +46,7 @@ bool packFractional(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes
 // A specialized static group with opaque fills and small isolated glyphs.
 // A solid span carries the two colors on either side of its vertical edge.
 // A glyph carries its foreground and the flat color behind its whole cell.
-enum { SpanLimit = 4000, SolidSpan = 255 };
+enum { SpanLimit = 4000, SolidSpan = 255, SpanScratch = 2 * PackPerRow * (PackHeight + 1) };
 typedef struct {
     uint16_t x, y, w, h;
     uint8_t a, b, u, v;

@@ -6,7 +6,7 @@
 enum { W = 1440, N = PackRows * PackPerRow };
 static ScrollQuad raw[N];
 static uint8_t image[256 * 192], mask[MaskWidth * MaxMaskHeight];
-static uint8_t scratch[(PackHeight + 1) * W];
+static uint8_t scratch[SpanScratch];
 static MaskBox cells[PackCells];
 static PackedScene packed;
 static SpanScene spans;

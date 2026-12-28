@@ -264,11 +264,8 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     if (mode == Packed) return packScene(packed[i], dst, boxes, width);
     if (mode == GlideCompact) return packFractional(packed[i], dst, boxes, width);
     if (mode == GlideSpans) {
-        size_t bytes = (PackHeight + 1) * width;
-        uint8_t *scratch = malloc(bytes);
-        BOOL ok = spanScene(spans[i], dst, boxes, width, scratch, bytes);
-        free(scratch);
-        return ok;
+        uint8_t scratch[SpanScratch];
+        return spanScene(spans[i], dst, boxes, width, scratch, sizeof(scratch));
     }
     if (mode == Trimmed) return trimScene(dst, boxes, width);
     if (mode == GlideTrim || mode == GlideLinear || mode == GlideEmpty) {
