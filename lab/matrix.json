@@ -187,5 +187,25 @@
       "cue150": "--input replay --replay-motion lab/fixtures/cue150.csv --mode glide-linear --filter paced --metal4 --screen 1",
       "continuous": "--input replay --replay-motion lab/fixtures/contact.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest redraw"
     }
+  },
+  "source": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "split0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --metal4",
+      "splitTwo0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --metal4 --drawables 2",
+      "demand0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final",
+      "demandTwo0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final --drawables 2",
+      "classic0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --driver demand --retry-final --drawables 2",
+      "classicSplit0": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 0 --drawables 2",
+      "split1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --metal4",
+      "splitTwo1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --metal4 --drawables 2",
+      "demand1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final",
+      "demandTwo1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final --drawables 2",
+      "classic1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --driver demand --retry-final --drawables 2",
+      "classicSplit1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --drawables 2"
+    }
   }
 }

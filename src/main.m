@@ -111,7 +111,7 @@ typedef struct {
     CFRunLoopSourceRef keepAlive;
     dispatch_source_t fetchSource;
     atomic_uintptr_t offered;
-    atomic_bool requested, fetchReady, fetchStarted;
+    atomic_bool requested, fetchReady, fetchStarted, awaitSlot;
     double fetchBegan, fetchEnded;
     CADisplayLink *legacy;
     CAMetalDisplayLink *link;
@@ -167,6 +167,13 @@ static void deliver(void *context) {
 // A conventional layer can block in nextDrawable. A single acquisition worker
 // owns that call. A one-element mailbox transfers a retained drawable to the
 // display-link consumer (Ahead), or wakes an otherwise idle consumer (Demand).
+- (void)slotReturned {
+    // Only the input-driven fractional path can park an offered drawable.
+    if (atomic_exchange(&awaitSlot, false) && !atomic_load(&stopping)) {
+        CFRunLoopSourceSignal(keepAlive);
+        CFRunLoopWakeUp(loop);
+    }
+}
 - (void)requestDrawable {
     // A manual wheel event can arrive before the acquisition worker.
     // Its offset is already in the packet. The first paint will pick it up.
@@ -176,7 +183,21 @@ static void deliver(void *context) {
 - (void)fetched {
     if (atomic_load(&stopping)) return;
     if (config.driver == Demand) {
-        if (atomic_exchange(&fetchReady, false)) {
+        if (atomic_load(&fetchReady)) {
+            if (fractional(config.mode)) {
+                // Publish the request for a wake before checking availability.
+                // A concurrent completion either becomes visible below or wakes
+                // us. Keep the same single drawable until a slot is available.
+                atomic_store(&awaitSlot, true);
+                int busy = 0;
+                for (unsigned i = 0; i < SLOTS; ++i)
+                    busy += atomic_load(&slots[i].state) != Available;
+                if (busy >= config.cap) return;
+                atomic_store(&awaitSlot, false);
+            }
+            // The consumer is the sole reader. No new offer can arrive
+            // until it clears requested in consume:.
+            atomic_store(&fetchReady, false);
             [self render:nil cad:nil at:now()];
             return;
         }
@@ -245,6 +266,7 @@ static void deliver(void *context) {
     if (!frames || !shownHandlers) exit(2);
     // The process-lifetime lab outlives every installed callback.
     Lab *__unsafe_unretained retry = config.retryFinal ? self : nil;
+    Lab *__unsafe_unretained coast = config.driver == Demand && fractional(config.mode) ? self : nil;
     for (unsigned i = 0; i < capacity; ++i) {
         Frame *t = &frames[i];
         atomic_init(&t->called, false);
@@ -275,6 +297,7 @@ static void deliver(void *context) {
             s->drawable = nil;
             atomic_store_explicit(&t->called, true, memory_order_release);
             atomic_fetch_or_explicit(&s->state, ScheduledBit, memory_order_release);
+            if (coast) [coast slotReturned];
         };
         s->completed = ^(id<MTLCommandBuffer> cmd) {
             Frame *t = s->sample;
@@ -284,6 +307,7 @@ static void deliver(void *context) {
             atomic_fetch_sub_explicit(&refs[t->scene], 1, memory_order_release);
             atomic_store_explicit(&t->completed, true, memory_order_release);
             atomic_fetch_or_explicit(&s->state, CompleteBit, memory_order_release);
+            if (coast) [coast slotReturned];
         };
     }
 }
@@ -313,6 +337,7 @@ static void deliver(void *context) {
     atomic_init(&stopping, false);
     atomic_init(&sleeping, false);
     atomic_init(&fetchStarted, false);
+    atomic_init(&awaitSlot, false);
     atomic_init(&packet, 0);
     for (int i = 0; i < 8; ++i)
         atomic_init(&motion[i], 0);
@@ -367,6 +392,7 @@ static void deliver(void *context) {
             }
             renderer->queue = nil;
             metal4 = backend;
+            Lab *__unsafe_unretained coast = config.driver == Demand && fractional(config.mode) ? self : nil;
             for (unsigned i = 0; i < SLOTS; ++i) {
                 Slot *s = &slots[i];
                 atomic_uint *refs = sceneRefs;
@@ -378,6 +404,7 @@ static void deliver(void *context) {
                     atomic_fetch_sub_explicit(&refs[t->scene], 1, memory_order_release);
                     atomic_store_explicit(&t->completed, true, memory_order_release);
                     atomic_fetch_or_explicit(&s->state, CompleteBit, memory_order_release);
+                    if (coast) [coast slotReturned];
                 };
             }
         } else {
@@ -546,7 +573,7 @@ static void deliver(void *context) {
         }
         if (config.driver == Demand || config.driver == Ahead || config.driver == Ticket) [self beginFetching];
         if (config.driver == Demand) {
-            // Only the first paint, input or a bounded retry can request work.
+            // Only initial paint, input, finite coast steps and bounded retries request work.
             // A high-rate stream coalesces while nextDrawable occupies its worker.
         } else if (legacy) {
             legacy.preferredFrameRateRange = rates;
@@ -929,8 +956,9 @@ static void deliver(void *context) {
         y -= PERIOD;
     t->sourceOffset = y;
     if (fractional(config.mode) && config.filter != Damped) {
-        y = tailStep(&tail, config.filter, y, t->input, t->target, 1. / config.hz, PERIOD,
-                     (t->eventFlags & 1u) != 0);
+        const bool driven = config.driver == Demand;
+        y = tailStep(&tail, driven ? DrawablePaced : config.filter, y, t->input,
+                     driven ? t->sampled : t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
         glideState.pending = tail.count > 0;
         t->settling = glideState.pending;
     } else if (fractional(config.mode)) {
@@ -991,6 +1019,7 @@ static void deliver(void *context) {
     lastDrawn = input;
     lastSubmitted = t;
     nextSlot = (found + 1) % SLOTS;
+    if (config.driver == Demand && glideState.pending) [self requestDrawable];
     if (config.earlyPause) [self pauseIfClean];
 }
 - (void)metalDisplayLink:(CAMetalDisplayLink *)sender needsUpdate:(CAMetalDisplayLinkUpdate *)update {
@@ -1130,22 +1159,23 @@ static void deliver(void *context) {
 }
 @end
 static void usage(int code) {
-    fprintf(stderr,
-            "Dream scroll lab, fixed window on the primary display\n"
-            "  --verify [--png FILE]  |  --csv FILE [options]\n"
-            "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
-            "split|main|legacy|ahead|ticket|demand|ca|layer\n"
-            "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
-            "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
-            "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
-            "  --document none|main|worker --stall MS --doc-hz N\n"
-            "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
-            "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
-            "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
-            "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
-            "  --early-pause (negative control for static or pulse input)\n"
-            "  --screen N --left --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
-            "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
+    fprintf(
+        stderr,
+        "Dream scroll lab, fixed window on the primary display\n"
+        "  --verify [--png FILE]  |  --csv FILE [options]\n"
+        "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
+        "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+        "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
+        "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
+        "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
+        "  --document none|main|worker --stall MS --doc-hz N\n"
+        "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
+        "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
+        "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
+        "  --retry-final (demand only, fractional requires paced at 120 Hz) --helper (Metal 3 present helper)\n"
+        "  --early-pause (negative control for static or pulse input)\n"
+        "  --screen N --left --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
+        "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
     exit(code);
 }
 static double number(const char *s) {
@@ -1293,15 +1323,17 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
+    BOOL coastDemand =
+        c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
     if ((c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
-        ((c.record || c.motion) &&
-         (c.verify || c.driver != Split || !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
+        ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand) || !c.csv ||
+                                    !strcmp(c.csv, c.record ? c.record : c.motion))) ||
         (c.filter != Damped && !fractional(c.mode)) ||
         (fractional(c.mode) &&
-         (c.driver != Split ||
+         ((c.driver != Split && !coastDemand) ||
           (c.input != Wheel && c.input != Coast && c.input != Flick && c.input != Replay) || c.verify)) ||
-        ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split) ||
+        ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
          ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||

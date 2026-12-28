@@ -116,6 +116,17 @@ static void gapTest(void) {
         peakP = fmax(peakP, v - b);
     }
     assert(peakT >= 1.7 && peakP < 1.01 && timed.y == 4 && paced.y == 4 && !paced.count);
+    // On-demand draws can start in a burst, then pause for a long
+    // acquisition. The pending response counts slots, never a fake target.
+    TailState slots = {0};
+    tailStep(&slots, DrawablePaced, 0, 0, 0, tick, period, false);
+    for (int i = 0; i < 8; ++i) {
+        double when = i < 2 ? .05 + i * .0002 : .081 + (i - 2) * tick;
+        double previous = slots.y;
+        double y = tailStep(&slots, DrawablePaced, 2, .05, when, tick, period, true);
+        assert(y > previous && y <= 2. && y - previous < .5);
+    }
+    assert(slots.y == 2 && slots.count == 0);
     printf("Missing target check, peak %.2f px elapsed and %.2f px paced, both at endpoint.\n", peakT, peakP);
 }
 

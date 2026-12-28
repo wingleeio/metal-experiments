@@ -75,7 +75,7 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced } TailFilter;
+typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced } TailFilter;
 
 typedef struct {
     double when, distance, duration;
@@ -125,7 +125,13 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
     // interval. Advance the response by at most one nominal period per
     // submission while work is pending. Direct input still bypasses this
     // path, and the 3.5 px position bound takes priority during overload.
-    s->progress = kind == Paced && s->count ? s->progress + fmin(dt, nominal) : frame;
+    // With input-driven acquisition there is no display target. Spend
+    // exactly one kernel step per available drawable, even for two close
+    // submissions. A successful callback does not prove presentation.
+    if (s->count && (kind == Paced || kind == DrawablePaced))
+        s->progress += kind == DrawablePaced ? nominal : fmin(dt, nominal);
+    else
+        s->progress = frame;
     if (dx != 0) s->deltas[s->count++] = (PendingDelta){s->progress, dx, duration};
     double step = fmin(nominal, 1. / 120.);
     double remain = 0;
@@ -134,7 +140,7 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
         PendingDelta d = s->deltas[i];
         double elapsed = s->progress - d.when + nominal;
         double w;
-        if (kind == Adaptive || kind == Paced) {
+        if (kind == Adaptive || kind == Paced || kind == DrawablePaced) {
             // Integral of a triangular velocity profile. Spread sparse
             // packets over roughly twice the most recent movement interval,
             // but cap the remaining coast even if there is no end event.

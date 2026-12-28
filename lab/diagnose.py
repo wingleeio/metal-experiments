@@ -51,7 +51,7 @@ def inspect(folder, write=True):
                 b = data[i]
                 b["calls"] += 1
                 b["zero"] += int(bool(r["shown"]) and r["actual"] == 0)
-                b["late_phase"] += int(r["actual"] > r["target"] + 0.5 / meta["hz"])
+                b["late_phase"] += int(r["target"] > 0 and r["actual"] > r["target"] + 0.5 / meta["hz"])
         bins.extend(data)
         if not calls:
             continue
@@ -73,15 +73,18 @@ def inspect(folder, write=True):
         result.update(
             lost=len(lost),
             preceding=len(before),
-            previous_late=sum(a["actual"] > a["target"] + 0.5 / meta["hz"] for a, b in before),
+            previous_late=sum(
+                a["target"] > 0 and a["actual"] > a["target"] + 0.5 / meta["hz"] for a, b in before
+            ),
             knew_before=sum(0 < a["feedback"] <= b["decision"] for a, b in before),
             present_return_late=sum(r["present_end"] >= r["deadline"] > 0 for i, r in lost),
             gpu_late=sum(r["gpu_end"] >= r["target"] > 0 for i, r in lost),
             smallest_present_margin_ms=min(
-                (1000 * (r["deadline"] - r["present_end"]) for i, r in lost), default=None
+                (1000 * (r["deadline"] - r["present_end"]) for i, r in lost if r["deadline"] > 0),
+                default=None,
             ),
             smallest_gpu_margin_ms=min(
-                (1000 * (r["target"] - r["gpu_end"]) for i, r in lost), default=None
+                (1000 * (r["target"] - r["gpu_end"]) for i, r in lost if r["target"] > 0), default=None
             ),
         )
         trials.append(result)

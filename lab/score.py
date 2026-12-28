@@ -83,7 +83,7 @@ def judge(meta, rows, pwr):
         submitted and all(r["deadline"] > 0 and r["called"] and r["present_end"] > 0 for r in submitted)
     )
     late = sum(r["deadline"] > 0 and r["present_end"] >= r["deadline"] for r in submitted)
-    phase = sum(abs(r["actual"] - r["target"]) * hz > 0.5 for r in shown)
+    phase = sum(r["target"] > 0 and abs(r["actual"] - r["target"]) * hz > 0.5 for r in shown)
     motion = []
     err = []
     held = jump = overshoot = 0
