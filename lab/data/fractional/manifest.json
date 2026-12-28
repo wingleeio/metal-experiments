@@ -1,0 +1,31 @@
+{
+  "schedule": "IGHLILHGIHGLILGHIGLHIHLGI",
+  "seconds": 2.8,
+  "passes": 16,
+  "sources": {
+    "lab/throughput.m": "3d24a3385497857df23270515541452769dd5d229cd31d1d820f8a86ab539a51",
+    "lab/energy.m": "88fbbc076f09e6159a0bd5c6266232e46143b629736f592b9b5a8b01b70858ef",
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Glide.h": "49d9875050b5446a78dc90f711f68fd20292956cac9dc1d7ba53fa8cd1a8aa51",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "08465410e9afbd890ba861ab4d618e876c378ec6ac7e0e9ef397d40fe8bbc90a",
+    "src/Pack.c": "e2d9348329e4767ffc41835b646ddec0ae30ba340caf612b6651325e393c26b0",
+    "src/Pack.h": "f9d13f78c260539d3d2f16a550c2cc85a4b7e11937dd7e64fdd54f94a179f45f",
+    "src/Renderer.h": "3f0b8462542294c82bbba3ce955329f215e3d32d014121625ebfe2fa8a974037",
+    "src/Renderer.m": "af6804ce54300ca14ffc74d8dadba2e598c51170bfdc82f84d9d3b6452cd19a0",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/dream.assume": "0f6180173c2b7cdcfd9ea3be37f59b0878efd1b15f7cc00b285fdda8f04bb25b",
+    "src/main.m": "59bc323156bdfe130fd024861581893c46e80cecc663687a3af416610ee08e3c",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "08f5368c273e26b92eb3175484943a89303f9cc3b0818100633a751e7070e1f3",
+    "src/scroll.metal": "2485349cb7d6d18402fdb8a6e080eced5175be69dcfc8aa88c610f52c7d63814"
+  },
+  "shader_sha256": "6c8c10707c9b343a48f89889230e974d049de4b9ec1341aabb64d63f3310503a",
+  "exe_sha256": "ed4f960a62f7190eb75a47c948669e2b19d27a91a70ecb7a3be3f09621d49cfe",
+  "meter_sha256": "57b3a0f0f5ef6460dc4fa5dfe8379ec88cc1c5886415119cb995f5d1f646c5e3",
+  "chip": "Apple M5 Max",
+  "exit_status": 0,
+  "energy_sha256": "595733f62d9e4457e3c022c2c74782ad66da19fd2f70ee388b0583d0be556658",
+  "blocks_sha256": "7d0b856e41beb3c0fa4bd31fe7dd12ada5989877eb2088a5023fe62df014c4c0"
+}
