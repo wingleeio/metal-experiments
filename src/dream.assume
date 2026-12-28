@@ -23,4 +23,5 @@ scroll.scroll_encode4: aligned(table)
 scroll.scroll_encode4: ready(int_to_ptr(encoder), 1)
 scroll.scroll_encode4: ready(int_to_ptr(pipeline), 1)
 scroll.scroll_encode4: ready(int_to_ptr(table), 1)
+scroll.scroll_glide_cards: C passes what the parameters say
 scroll.scroll_rows: C passes what the parameters say

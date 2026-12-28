@@ -43,7 +43,10 @@ pub foreign struct ScrollQuad {
 // and no scene traversal on either Metal encoder path.
 fn active_instances(params: ScrollView) -> usize {
     if params.rows >= 2147483648 { return (params.rows - 2147483648) as usize }
-    let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
+    // Glide stores subpixel coverage in the high word. Include the next
+    // row when a fractional translation uncovers its first pixel.
+    let extra = if params.offset >= 65536 { 1usize } else { 0usize }
+    let count = (params.height as usize + params.offset as usize % 65536 % 96 + extra + 95) / 96
     count * 80
 }
 
@@ -259,6 +262,19 @@ pub foreign fn scroll_cards(
     start: u32,
     generation: u32
 ) -> bool {
+    card_rows(mut dst, width, start, generation, false)
+}
+
+pub foreign fn scroll_glide_cards(
+    mut dst: [ScrollQuad],
+    width: u32,
+    start: u32,
+    generation: u32
+) -> bool {
+    card_rows(mut dst, width, start, generation, true)
+}
+
+fn card_rows(mut dst: [ScrollQuad], width: u32, start: u32, generation: u32, glide: bool) -> bool {
     if !scroll_rows(mut dst, width, start, generation) { return false }
     let w = width as u16
     for i in 0..dst.len / 80 {
@@ -273,10 +289,14 @@ pub foreign fn scroll_cards(
             _ => 0x304156u32
         }
         dst[r + 5] = rect(x + 5, 11, length, 79, 0x10141c)
-        dst[r + 6] = rect(x, 6, length, 79, c)
+        // Antialias coextensive edges once. Trim the part hidden under
+        // each foreground fill, preserving the baseline overdraw fixture.
+        let gutter = if glide { 6u16 } else { 0u16 }
+        dst[r + 6] = rect(x + gutter, 6, length - gutter, 79, c)
         dst[r + 7] = rect(x, 6, 6, 79, tint)
-        dst[r + 8] = rect(x + 25, 64, length - 46, 8, 0x152032)
         let filled = ((length as u32 - 46) * ((k * 17 + generation % 100) % 101) / 100) as u16
+        let skip = if glide { filled } else { 0u16 }
+        dst[r + 8] = rect(x + 25 + skip, 64, length - 46 - skip, 8, 0x152032)
         dst[r + 9] = rect(x + 25, 64, filled, 8, tint)
         let caption = match k % 4 {
             0 => "Layout and typography"

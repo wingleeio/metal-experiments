@@ -148,7 +148,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         NSError *err = nil;
         id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
         check(lib != nil, @"scroll.metallib", err);
-        glyphs = makePipeline(device, lib, m == Packed ? @"packed" : @"glyph", YES);
+        glyphs = makePipeline(device, lib, m == Packed ? @"packed" : m == Glide ? @"glide" : @"glyph", YES);
         atlas = coverage(device, (m == Packed || m == Trimmed) ? boxes : NULL);
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
@@ -194,7 +194,9 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     if (i >= sceneCount || !scenes[i]) return NO;
     ScrollQuad temp[COUNT * QUADS];
     ScrollQuad *dst = mode == Packed ? temp : scenes[i].contents;
-    if (!(cards ? scroll_cards : scroll_rows)(dst, COUNT * QUADS, width, 0, generation)) return NO;
+    bool (*prepare)(ScrollQuad *, size_t, uint32_t, uint32_t, uint32_t) =
+        cards ? (mode == Glide ? scroll_glide_cards : scroll_cards) : scroll_rows;
+    if (!prepare(dst, COUNT * QUADS, width, 0, generation)) return NO;
     uint32_t c = dst[0].color;
     background[i] = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
     if (mode == Packed) return packScene(packed[i], dst, boxes, width);
@@ -208,7 +210,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     generation:(uint32_t)generation
           slot:(unsigned)slot
           mode:(DrawMode)kind {
-    ScrollView v = {width, (uint32_t)target.height, offset % PERIOD, COUNT};
+    ScrollView v = {width, (uint32_t)target.height, kind == Glide ? offset : offset % PERIOD, COUNT};
     id<MTLBuffer> geometry = scenes[scene];
     if (kind == Rebuild) {
         geometry = dynamic[slot];

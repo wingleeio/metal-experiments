@@ -49,7 +49,7 @@ static inline size_t address(id obj) {
     // The slot is exclusively owned until its previous feedback finished.
     [allocators[i] reset];
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
-    ScrollView v = {base->width, base->height, y % PERIOD, COUNT};
+    ScrollView v = {base->width, base->height, base->mode == Glide ? y : y % PERIOD, COUNT};
     if (base->mode == Packed || base->mode == Trimmed)
         passes[i].colorAttachments[0].clearColor = base->background[scene];
     if (base->mode == Packed) v.rows = packedCount(base->packed[scene], v.offset, v.height);

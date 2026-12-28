@@ -90,5 +90,16 @@
     "paths": {
       "second": "--metal4 --input tape --tape-hz 240 --delay-ms 2.583333 --lead-ms 2.083333 --screen 1"
     }
+  },
+  "coast": {
+    "rounds": 4,
+    "seconds": 6,
+    "warmup": 2,
+    "paths": {
+      "raw": "--input coast",
+      "glide": "--input coast --mode glide",
+      "raw4": "--input coast --metal4",
+      "glide4": "--input coast --mode glide --metal4"
+    }
   }
 }

@@ -1,4 +1,5 @@
 #import "Renderer.h"
+#import "Glide.h"
 #import "Trace.h"
 #import "Counters.h"
 #import "Metal4.h"
@@ -13,7 +14,7 @@ enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMo
 static BOOL dedicated(enum Driver d) {
     return d == Split || d == Ahead || d == Ticket || d == Demand;
 }
-enum Input { ClockMotion, Tape, Static, Pulse, Wheel };
+enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast };
 enum Document { None, OnMain, Worker };
 enum Timing { Immediate, Target, Minimum };
 
@@ -133,6 +134,9 @@ typedef struct {
     atomic_uint wakeCount;
     unsigned wakeStart, wakeEnd;
     int screenHz;
+    GlideState glideState;
+    unsigned wheelFlags;
+    double coastLast;
 }
 - (void)start;
 - (void)fetched;
@@ -385,6 +389,12 @@ static void deliver(void *context) {
         view.wheel = ^(NSEvent *e) {
             Lab *l = owner;
             if (!l) return;
+            NSEventPhase momentum = e.momentumPhase;
+            BOOL inertial = e.hasPreciseScrollingDeltas && momentum != NSEventPhaseNone &&
+                            !(momentum & NSEventPhaseCancelled) &&
+                            !(e.phase & (NSEventPhaseBegan | NSEventPhaseChanged));
+            l->wheelFlags = (inertial ? 1u : 0u) | (e.hasPreciseScrollingDeltas ? 2u : 0u) |
+                            (momentum & NSEventPhaseEnded ? 4u : 0u) | (e.phase & NSEventPhaseBegan ? 8u : 0u);
             l->wheelOffset =
                 wrapped(l->wheelOffset - e.scrollingDeltaY * l->scale * (e.hasPreciseScrollingDeltas ? 1 : 32));
             [l inputAt:e.timestamp offset:l->wheelOffset];
@@ -568,7 +578,7 @@ static void deliver(void *context) {
         });
         dispatch_activate(documentSource);
     }
-    if (config.input == Tape || config.input == Pulse) {
+    if (config.input == Tape || config.input == Pulse || config.input == Coast) {
         // Software input only. Demand tests let input request an asynchronous
         // drawable. Every other continuous path uses a display link.
         tapeSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -583,6 +593,19 @@ static void deliver(void *context) {
                 t - self->epoch > self->config.warmup + self->config.duration - 0.12)
                 return;
             double x = t - self->epoch;
+            if (self->config.input == Coast) {
+                // A sparse, quantized displacement source. No simulated
+                // input is sent to AppKit or to other applications.
+                double u = fmod(x, 4.0);
+                double elapsed = fmod(u, 2.0);
+                double position = elapsed >= 1.5 ? 480. : 2. * floor(240. * (1 - exp(-elapsed / .24)));
+                if (u >= 2.) position = 480. - position;
+                if (position == self->coastLast) return;
+                self->coastLast = position;
+                self->wheelFlags = 3u;
+                [self inputAt:t offset:position];
+                return;
+            }
             if (self->config.wave) {
                 // Only the source knows the motion path. Two smooth lobes and
                 // two 200 ms stops per cycle, with a direction reversal.
@@ -631,6 +654,9 @@ static void deliver(void *context) {
 }
 - (void)inputAt:(double)t offset:(double)p {
     uint64_t value = samplePacket(t - epoch, p);
+    // The 3072 px document fits in 28 bits at Q16 precision. Publish
+    // phase and position together, avoiding a race on finger re-contact.
+    if (config.input == Wheel || config.input == Coast) value |= (uint64_t)(wheelFlags & 15u) << 28;
     // One writer (the main thread). The latest sample is self-contained.
     // Extra history is read only by the resampling experiment.
     if (config.delayMS || config.leadMS) {
@@ -702,7 +728,7 @@ static void deliver(void *context) {
 - (void)consume:(Frame *)t update:(CAMetalDisplayLinkUpdate *)update {
     unsigned index = (unsigned)(t - frames);
     double arrived = t->callback;
-    if (config.driver != Demand && config.input != ClockMotion && config.input != Tape &&
+    if (config.driver != Demand && config.input != ClockMotion && config.input != Tape && !glideState.pending &&
         atomic_load(&packet) == lastDrawn && atomic_load(&pending) < 0) {
         // Stay subscribed until the final drawable has feedback. No redundant
         // Metal work while it is outstanding. Retry only an unshown update.
@@ -801,7 +827,8 @@ static void deliver(void *context) {
     } else {
         t->input = epoch + (input >> 32) * 1e-6;
         t->content = t->input;
-        y = (uint32_t)input / 65536.;
+        y = ((uint32_t)input & 0x0fffffffu) / 65536.;
+        t->eventFlags = (uint32_t)input >> 28;
         if (config.delayMS || config.leadMS) {
             // Anchor interpolation on the display grid, not callback jitter.
             // Only a fixed cadence CAMetalDisplayLink tape is eligible.
@@ -825,11 +852,18 @@ static void deliver(void *context) {
             }
         }
     }
+    t->sourceOffset = y;
+    if (config.mode == Glide) {
+        y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
+        t->settling = glideState.pending;
+    }
     t->offset = (unsigned)llround(y) % PERIOD;
+    t->visualOffset = config.mode == Glide ? y : t->offset;
+    unsigned drawOffset = config.mode == Glide ? glideUniform(y, PERIOD) : t->offset;
     if (metal4) {
         if (@available(macOS 26.0, *)) {
             MetalFour *backend = metal4;
-            if (![backend encode:drawable.texture offset:t->offset scene:t->scene slot:t->slot]) {
+            if (![backend encode:drawable.texture offset:drawOffset scene:t->scene slot:t->slot]) {
                 t->code = 4;
                 return;
             }
@@ -845,7 +879,7 @@ static void deliver(void *context) {
         if (stages) [stages record:renderer->passes[t->slot] index:index];
         if (![renderer encode:cmd
                          into:drawable.texture
-                       offset:t->offset
+                       offset:drawOffset
                         scene:t->scene
                    generation:t->generation
                          slot:t->slot
@@ -933,7 +967,8 @@ static void deliver(void *context) {
         fprintf(file,
                 "i,measured,callback,deadline,target,acquired,decision,sampled,input,begin,encoded,commit,"
                 "returned,present,present_end,gpu_start,gpu_end,actual,feedback,cpu_fit,total_fit,offset,"
-                "generation,scene,slot,busy,code,status,called,completed,shown,fetch,ready,content%s\n",
+                "generation,scene,slot,busy,code,status,called,completed,shown,fetch,ready,content,visual_"
+                "offset,source_offset,event_flags,settling%s\n",
                 stages ? ",vertex_begin,vertex_end,fragment_begin,fragment_end" : "");
     unsigned measured = 0, submitted = 0, shown = 0, zero = 0, unknown = 0, errors = 0;
     for (unsigned i = 0; i < count; ++i) {
@@ -966,6 +1001,7 @@ static void deliver(void *context) {
                     t->generation, t->scene, t->slot, t->busy, t->code, done ? t->status : 0, called, done,
                     seen, t->fetch, t->ready, t->content);
         if (file) {
+            fprintf(file, ",%.9f,%.9f,%u,%u", t->visualOffset, t->sourceOffset, t->eventFlags, t->settling);
             if (stages) [stages write:file index:i];
             fputc('\n', file);
         }
@@ -1008,10 +1044,10 @@ static void usage(int code) {
     fprintf(stderr,
             "Dream scroll lab, fixed window on the primary display\n"
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
-            "  --mode retained|packed|trimmed|rebuild|baked|clear  --driver "
+            "  --mode retained|packed|trimmed|glide|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
-            "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
+            "  --input clock|tape|static|pulse|wheel|coast --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
             "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
@@ -1117,6 +1153,7 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
+        PICK("mode", mode, "glide", Glide)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
         PICK("mode", mode, "clear", Clear)
@@ -1136,6 +1173,7 @@ static Settings options(int argc, const char **argv) {
         PICK("input", input, "static", Static)
         PICK("input", input, "pulse", Pulse)
         PICK("input", input, "wheel", Wheel)
+        PICK("input", input, "coast", Coast)
 #undef PICK
         // clang-format on
         if (!strcmp(a, "--csv"))
@@ -1145,7 +1183,9 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if (((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
+    if ((c.mode == Glide && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
+        (c.input == Coast && c.driver != Split) ||
+        ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
          ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||
         (c.wave && c.input != Tape) || (c.retryFinal && c.driver != Demand) ||
@@ -1162,12 +1202,12 @@ static Settings options(int argc, const char **argv) {
         ((c.delayMS || c.leadMS) && (c.driver >= Legacy || c.input != Tape)) ||
         (c.earlyPause && (c.driver == Demand || (c.input != Pulse && c.input != Static))) ||
         ((c.driver == Ahead || c.driver == Ticket) && c.input != Tape && c.input != ClockMotion) ||
-        (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed) || c.width < 800 ||
-        c.width > 8192 || c.height < 1 || c.height > PERIOD || c.hz < 30 || c.hz > 240 || c.latency < 1 ||
-        c.latency > 2 || c.cap < 1 || c.cap > 2 || c.duration < 0.25 || c.duration > 600 || c.warmup < 0 ||
-        c.warmup > 30 || c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 || c.stallMS > 100 ||
-        c.tapeHz < 10 || c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 || c.lateUS < 0 ||
-        c.lateUS > 50000 || c.lateEvery < 1 ||
+        (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed && c.mode != Glide) ||
+        c.width < 800 || c.width > 8192 || c.height < 1 || c.height > PERIOD || c.hz < 30 || c.hz > 240 ||
+        c.latency < 1 || c.latency > 2 || c.cap < 1 || c.cap > 2 || c.duration < 0.25 || c.duration > 600 ||
+        c.warmup < 0 || c.warmup > 30 || c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 ||
+        c.stallMS > 100 || c.tapeHz < 10 || c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 ||
+        c.lateUS < 0 || c.lateUS > 50000 || c.lateEvery < 1 ||
         (c.document != None && c.mode != Retained && c.mode != Packed && c.mode != Trimmed) ||
         (c.lean && c.input != ClockMotion && c.input != Tape) || (c.png && !c.verify) ||
         (c.admission && (c.lean || c.driver >= Legacy)))

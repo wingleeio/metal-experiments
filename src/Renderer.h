@@ -5,7 +5,7 @@
 #import "Pack.h"
 
 enum { ROW_HEIGHT = 96, COUNT = 32, PERIOD = COUNT * ROW_HEIGHT, QUADS = 80, SLOTS = 3, SCENES = 5 };
-typedef enum { Retained, Rebuild, Baked, Clear, Packed, Trimmed } DrawMode;
+typedef enum { Retained, Rebuild, Baked, Clear, Packed, Trimmed, Glide } DrawMode;
 
 @interface Renderer : NSObject {
   @public

@@ -84,3 +84,51 @@ fragment half4 packedFragment(Varyings in [[stage_in]], texture2d<half,access::r
     half a = atlas.read(uint2(in.uv)).r;
     return half4(in.color * a, a);
 }
+
+// A vertical subpixel translation in a single render pass. Expanded glyph
+// quads read two rows within their own cell. Opaque full-width row endings
+// stay filled until the next row blends its incoming top edge over them.
+struct GlideVaryings {
+    float4 position [[position]];
+    float2 local;
+    half3 color [[flat]];
+    half fraction [[flat]];
+    uint2 origin [[flat]];
+    uint height [[flat]];
+    uint kind [[flat]];
+};
+
+vertex GlideVaryings glideVertex(constant Viewport &v [[buffer(0)]],
+                                 device const Quad *quads [[buffer(1)]],
+                                 uint corner [[vertex_id]], uint id [[instance_id]]) {
+    constexpr uint per = 80, step = 96;
+    uint offset = v.offset & 65535u;
+    uint f = v.offset >> 16;
+    Quad q = quads[(id + (offset / step) * per) % (v.rows * per)];
+    uint extra = f && q.h ? 1u : 0u;
+    float2 local = float2(uint2(corner & 1, corner >> 1) * uint2(q.w, q.h + extra));
+    local.y -= float(extra);
+    float2 p = local + float2(q.x, q.y + id / per * step);
+    p.y -= float(offset % step);
+    float2 xy = fma(p, float2(2.0f, -2.0f) / float2(v.width, v.height), float2(-1, 1));
+    half3 rgb = half3(as_type<uchar4>(q.color).zyx) / 255.0h;
+    bool rowEnd = q.x == 0 && q.w == v.width && q.y + q.h == step;
+    return {float4(xy, 0, 1), local, rgb, half(float(f) / 65536.0f), uint2(q.u, q.v),
+            q.h, q.u == 65535u ? (rowEnd ? 2u : 1u) : 0u};
+}
+fragment half4 glideFragment(GlideVaryings in [[stage_in]], texture2d<half,access::read> atlas [[texture(0)]]) {
+    int y = int(floor(in.local.y));
+    half f = in.fraction;
+    half a;
+    if (in.kind != 0u) {
+        a = y < 0 ? f : ((in.kind == 1u && y + 1 == int(in.height)) ? 1.0h - f : 1.0h);
+    } else {
+        uint x = in.origin.x + uint(in.local.x);
+        a = y < 0 ? 0.0h : atlas.read(uint2(x, in.origin.y + uint(y))).r;
+        if (f > 0) {
+            half b = y + 1 < int(in.height) ? atlas.read(uint2(x, in.origin.y + uint(y + 1))).r : 0.0h;
+            a = mix(a, b, f);
+        }
+    }
+    return half4(in.color * a, a);
+}

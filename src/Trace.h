@@ -10,7 +10,8 @@
 typedef struct {
     double callback, deadline, target, acquired, decision, sampled, input, content;
     double begin, encoded, commit, returned, present, presentedCallEnd, gpuStart, gpuEnd, actual, feedback;
-    double cpuFit, totalFit, fetch, ready, displayRequest;
+    double cpuFit, totalFit, fetch, ready, displayRequest, visualOffset, sourceOffset;
+    unsigned eventFlags, settling;
     uint64_t packet;
     unsigned offset, generation, scene, slot, busy, code, status;
     atomic_bool called, completed, shown;
