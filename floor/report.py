@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Reconstruct display costs and independent motion checks from per-attempt logs."""
+
+import argparse
+from collections import defaultdict
+import csv
+import gzip
+import json
+from pathlib import Path
+import random
+import shlex
+from statistics import median
+import sys
+
+from work import ROOT, meter, states
+
+sys.path.insert(0, str(ROOT / "lab"))
+from score import displacement, power, q, sha
+import analyze
+import continuous
+import gesture
+import mixed
+import wake
+
+
+def rate(a, b):
+    return a / b if b else None
+
+
+def one(m, trace, readings):
+    base, samples = analyze.analyze(m, trace)
+    args = m["args"]
+    driver = base["driver"]
+    elapsed = m["end"] - m["start"]
+    calls = [r for r in trace if r["commit"] and r["measured"]]
+    shown = analyze.positive(calls)
+    assert all(r["gpu_end"] >= r["gpu_start"] > 0 for r in calls)
+    assert all(a["i"] + 1 == b["i"] for a, b in zip(trace, trace[1:]))
+    assert all(bool(t["measured"]) == (m["start"] <= t["callback"] < m["end"]) for t in trace)
+    mode = analyze.arg(args, "--mode", "retained")
+    cpu_ms = m["cpu_pct"] * 10 * elapsed
+    n, p = len(calls), len(shown)
+    gpu_ms = sum(samples["gpu_us"]) * 0.001
+    gpu_full = power(readings, m["start"], m["end"])
+    assert gpu_full.get("gpu_mw", 0) > 0
+    changes = sum(
+        abs(displacement(b["visual_offset"], a["visual_offset"])) > 1 / 65536
+        for a, b in zip(shown, shown[1:])
+    )
+    row = dict(
+        trial=m["trial"],
+        label=m["label"],
+        round=m["iteration"],
+        screen=m["screen"],
+        hz=m["hz"],
+        driver=driver,
+        mode=mode,
+        evidence="model" if driver == "layer" else "clear" if mode == "glide-empty" else "drawable",
+        seconds=elapsed,
+        busy_pct=m["machine_busy_pct"],
+        thermal=m["thermal_state"],
+        app_cpu_pct=m["cpu_pct"],
+        cpu_ms=cpu_ms,
+        cpu_us_per_submit=rate(cpu_ms * 1000, n),
+        cpu_us_per_positive=rate(cpu_ms * 1000, p),
+        gpu_ms=gpu_ms,
+        gpu_us_per_submit=rate(gpu_ms * 1000, n),
+        gpu_us_per_positive=rate(gpu_ms * 1000, p),
+        gpu_us_p50=q(samples["gpu_us"], 50),
+        gpu_us_p99=q(samples["gpu_us"], 99),
+        cpu_path_us_p50=q(samples["critical_us"], 50),
+        cpu_path_us_p99=q(samples["critical_us"], 99),
+        draw_us_p99=q(samples["draw_us"], 99),
+        acquire_us_p99=q(samples["fetch_us"], 99),
+        queue_us_p99=q(samples["to_gpu_us"], 99),
+        ws_launch_pct=m["windowserver_whole_run_pct"],
+        process_mw=rate(m.get("process_energy_nj", 0) / 1e6, elapsed)
+        if m.get("process_energy_nj")
+        else None,
+        instructions=m.get("instructions"),
+        instructions_per_submit=rate(m.get("instructions", 0), n),
+        cycles=m.get("cycles"),
+        interrupt_wakes=m.get("interrupt_wakes"),
+        loop_wakes=None if "--submit-on-worker" in args or driver == "layer" else m["loop_wakes"],
+        start_mib=m["phys_start"] / 2**20,
+        end_mib=m["phys_end"] / 2**20,
+        peak_mib=m.get("peak_bytes", 0) / 2**20,
+        content_kib=m["content_resources"] / 1024,
+        ca_mib=m["ca_image_bytes"] / 2**20,
+        device_mib=m["metal_end"] / 2**20,
+        retires=m.get("retirements", 0),
+        retire_failed=m.get("retire_failed", 0),
+        published=m["published"],
+        promoted=m["promotions"],
+        producer_skips=m["producer_skips"],
+        callbacks=m["callbacks"],
+        first_paint=int(bool(analyze.positive(trace))) if driver != "layer" else None,
+        first_paint_ms=base["first_shown_ms"],
+        warm_positive=sum(r["actual"] > 0 and not r["measured"] for r in trace),
+        warm_zero=sum(r["shown"] and r["actual"] == 0 and not r["measured"] for r in trace),
+        inputs=m["inputs"],
+        submits=n,
+        positive=p,
+        zero=m["zero"],
+        unknown=m["unknown"],
+        changes=changes if mode != "glide-empty" and driver != "layer" else None,
+        missed_calls=base["skipped_count"],
+        clean_skips=base["clean_skips"],
+        retries=m["retries"],
+        retry_limit=m["last_failed"],
+        late_calls=sum(
+            r["called"] and r["deadline"] > 0 and r["present_end"] >= r["deadline"] for r in calls
+        )
+        if driver == "split"
+        else None,
+        late_gpu=sum(r["gpu_end"] >= r["target"] for r in calls) if driver == "split" else None,
+        model_changes=base["layer_updates"],
+        **gpu_full,
+        **states(readings, m["start"], m["end"]),
+    )
+    if "--counters" in args:
+        for key in ["vertex_us", "fragment_us", "stage_span_us"]:
+            assert len(samples[key]) == n
+            row[key] = q(samples[key], 50)
+            row[key + "_p99"] = q(samples[key], 99)
+    if "--replay-motion" not in args:
+        return row, [], [], []
+    rel = analyze.arg(args, "--replay-motion", None)
+    assert rel in ("lab/fixtures/mixed.csv", "lab/fixtures/continuous.csv", "floor/quiet.csv")
+    events = gesture.packets(ROOT / rel)
+    assert len(events) == m["inputs"]
+    if driver == "layer":
+        assert not n and not p
+        # The virtual transform is inspectable. Do not produce an on-screen
+        # score, a GPU duration or a presentation latency for these changes.
+        expected = {(t, y, f) for _, t, y, f in events}
+        for r in trace:
+            if r["input"] - m["epoch"] <= 0.0000015:
+                continue
+            assert (
+                round((r["input"] - m["epoch"]) * 1e6),
+                round(r["source_offset"] * 65536),
+                int(r["event_flags"]),
+            ) in expected
+            if not int(r["event_flags"]) & 1:
+                assert r["visual_offset"] == r["source_offset"]
+        return row, [], [], []
+    results, tails = mixed.score_run(m, trace, events)
+    starts = wake.judge(m, trace, events)
+    # Direct bypass is a property of all attempted frames. Positive reports
+    # alone could hide a failed submission that used the wrong input.
+    direct = [r for r in calls if int(r["event_flags"]) & 2 and not int(r["event_flags"]) & 1]
+    offsets = [abs(displacement(r["source_offset"], r["visual_offset"])) for r in calls]
+    row.update(
+        direct_changed=sum(r["source_offset"] != r["visual_offset"] for r in direct),
+        direct_p95_ms=results["direct_p95_ms"],
+        onsets=len(starts),
+        onsets_ok=sum(x["success"] for x in starts),
+        first_delta=sum(x["first_delta"] for x in starts),
+        max_lag=max(offsets, default=None),
+        begin_in_warmup=sum(x["warmup_attempts"] for x in starts),
+        stops=len(tails),
+        stops_exact=results["exact"],
+        tail_reverse=results["reversed"],
+        tail_ahead=results["ahead"],
+        over_one=results["over_one"],
+        over_two=results["over_two"],
+        tail_steps=results["motion_steps"],
+        worst_step=results["peak"],
+        gap_ms=results["gap"],
+        settle_ms=results["settle"],
+    )
+    if row["evidence"] == "clear":
+        # Labeled counters describe submitted motion parameters only.
+        row["changes"] = None
+    strokes = []
+    if rel == "lab/fixtures/continuous.csv":
+        strokes = continuous.sustained(m, trace, events)
+        rev = continuous.turn(m, trace, events)
+        row.update(
+            windows=len(strokes),
+            clean=sum(s["clean"] for s in strokes),
+            shortfall=sum(s["shortfall"] for s in strokes),
+            bad_step=sum(s["bad_step"] for s in strokes),
+            turns=rev["observed"],
+            first_correct=rev["first_correct"],
+            turn_ms=rev["turn_ms"],
+        )
+    return row, starts, tails, strokes
+
+
+TOTALS = """submits positive zero unknown changes callbacks missed_calls clean_skips late_calls late_gpu model_changes
+direct_changed onsets onsets_ok first_delta begin_in_warmup stops stops_exact tail_reverse tail_ahead over_one
+over_two tail_steps windows clean shortfall bad_step turns first_correct retires retire_failed retries retry_limit
+published promoted producer_skips first_paint warm_zero warm_positive""".split()
+MEDIANS = """app_cpu_pct cpu_ms cpu_us_per_submit cpu_us_per_positive gpu_ms gpu_us_per_submit gpu_us_per_positive
+gpu_us_p50 gpu_us_p99 cpu_path_us_p99 draw_us_p99 acquire_us_p99 queue_us_p99 instructions_per_submit
+process_mw gpu_mw alt_gpu_mw cpu_mw dram_mw gpu_off_pct gpu_other_pct busy_pct ws_launch_pct
+content_kib ca_mib start_mib end_mib peak_mib device_mib direct_p95_ms turn_ms first_paint_ms
+vertex_us fragment_us stage_span_us vertex_us_p99 fragment_us_p99 stage_span_us_p99""".split()
+MAXIMA = "max_lag worst_step gap_ms settle_ms".split()
+
+
+def summary(rows, starts):
+    groups = defaultdict(list)
+    for r in rows:
+        groups[r["label"]].append(r)
+    records = []
+    for label, g in sorted(groups.items()):
+        info = dict(label=label, evidence=g[0]["evidence"], runs=len(g))
+        for reducer, keys in [(sum, TOTALS), (median, MEDIANS), (max, MAXIMA)]:
+            for key in keys:
+                values = [x[key] for x in g if x.get(key) is not None]
+                if values:
+                    info[key] = reducer(values)
+        timings = [x["move_ms"] for x in starts if x["label"] == label and x["success"]]
+        if timings:
+            info.update(onset_ms=median(timings), worst_onset_ms=max(timings))
+        info["zero_pct"] = rate(info["zero"] * 100, info["submits"])
+        info["min_coverage"] = min(x["energy_coverage"] for x in g)
+        records.append(info)
+    return records
+
+
+def process(folder):
+    if not __debug__:
+        raise RuntimeError("Use Python with assertions enabled.")
+    env = json.loads((folder / "environment.json").read_text())
+    spec = env["plan"]
+    assert sha(folder / "energy.csv") == env["energy_sha256"] and env["meter_status"] == 0
+    names = list(spec.get("order", []))
+    if not names:
+        # Old scan environment was written with sorted keys. Recover the
+        # original order from the locked schedule in plan.json.
+        names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
+    assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
+    readings = meter(folder)
+    trials, starts, tails, strokes = [], [], [], []
+    rng = random.Random(spec["seed"])
+    last = 0
+    for i, block in enumerate(env["schedule"], 1):
+        if i % 2:
+            rng.shuffle(names)
+        else:
+            names.reverse()
+        assert names == block
+        for label in block:
+            name = f"{label}-{i:02}"
+            m = json.loads((folder / (name + ".json")).read_text())
+            assert (
+                m["trial"] == name
+                and m["iteration"] == i
+                and m["label"] == label
+                and m["suite"] == env["suite"]
+            )
+            args = [
+                "--seconds",
+                str(float(spec["seconds"])),
+                "--warmup",
+                str(float(spec["warmup"])),
+                *shlex.split(spec["base"] + " " + spec["cases"][label]),
+            ]
+            assert m["args"] == args and m["start"] >= last and m["thermal_state"] < 2
+            last = m["end"]
+            path = folder / (name + ".csv.gz")
+            assert sha(path) == m["trace_sha256"]
+            with gzip.open(path, "rt") as stream:
+                trace = [{k: float(v) for k, v in x.items()} for x in csv.DictReader(stream)]
+            row, a, b, c = one(m, trace, readings)
+            trials.append(row)
+            starts.extend(a)
+            tails.extend(b)
+            strokes.extend(c)
+    assert len(trials) == len(list(folder.glob("*-*.json"))) == len(list(folder.glob("*.csv.gz")))
+    return {
+        k: r
+        for k, r in {
+            "trials.csv": trials,
+            "starts.csv": starts,
+            "tails.csv": tails,
+            "contact.csv": strokes,
+            "summary.csv": summary(trials, starts),
+        }.items()
+        if r
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    args = parser.parse_args()
+    tables = process(args.folder)
+    for k, v in tables.items():
+        analyze.write_table(args.folder / k, v)
+    for r in tables["summary.csv"]:
+        print(
+            r["label"],
+            "positive",
+            r["positive"],
+            "zero",
+            r["zero"],
+            "stops",
+            r.get("stops_exact"),
+            "CPU",
+            round(r["app_cpu_pct"], 3),
+            "GPU mW",
+            round(r["gpu_mw"]),
+            "MiB",
+            round(r["end_mib"], 2),
+        )

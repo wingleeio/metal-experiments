@@ -30,7 +30,7 @@ typedef struct {
     TailFilter filter;
     enum Timing timing;
     enum Rest rest;
-    BOOL wave, cards, left;
+    BOOL wave, cards, left, submitOnWorker;
     enum Driver driver;
     enum Input input;
     enum Document document;
@@ -134,7 +134,8 @@ typedef struct {
     NSThread *thread;
     CFRunLoopRef loop;
     CFRunLoopSourceRef keepAlive;
-    dispatch_source_t fetchSource;
+    dispatch_source_t fetchSource, fetchedSource;
+    dispatch_queue_t acquisition;
     atomic_uintptr_t offered;
     atomic_bool requested, fetchReady, fetchStarted, awaitSlot;
     double fetchBegan, fetchEnded;
@@ -196,11 +197,18 @@ static void deliver(void *context) {
 // A conventional layer can block in nextDrawable. A single acquisition worker
 // owns that call. A one-element mailbox transfers a retained drawable to the
 // display-link consumer (Ahead), or wakes an otherwise idle consumer (Demand).
+- (void)signalFetched {
+    if (config.submitOnWorker) {
+        dispatch_source_merge_data(fetchedSource, 1);
+    } else {
+        CFRunLoopSourceSignal(keepAlive);
+        CFRunLoopWakeUp(loop);
+    }
+}
 - (void)slotReturned {
     // Only the input-driven fractional path can park an offered drawable.
     if (atomic_exchange(&awaitSlot, false) && !atomic_load(&stopping)) {
-        CFRunLoopSourceSignal(keepAlive);
-        CFRunLoopWakeUp(loop);
+        [self signalFetched];
     }
 }
 - (void)requestDrawable {
@@ -258,6 +266,19 @@ static void deliver(void *context) {
     dispatch_queue_t q = dispatch_queue_create(
         "dream.acquire",
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+    if (config.submitOnWorker) {
+        acquisition = q;
+        // The worker owns rendering state after nextDrawable returns.
+        // Serialize callbacks for slot availability and dropped final input
+        // onto that same queue. No event can re-enter an active submission.
+        fetchedSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q);
+        dispatch_source_set_event_handler(fetchedSource, ^{
+            @autoreleasepool {
+                [self fetched];
+            }
+        });
+        dispatch_activate(fetchedSource);
+    }
     fetchSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q);
     dispatch_source_set_event_handler(fetchSource, ^{
         @autoreleasepool {
@@ -272,9 +293,10 @@ static void deliver(void *context) {
             }
             if (atomic_exchange(&self->offered, address)) abort();
             if (self->config.driver == Demand) atomic_store(&self->fetchReady, true);
-            if (self->config.driver == Demand || (self->config.driver == Ticket && address)) {
-                CFRunLoopSourceSignal(self->keepAlive);
-                CFRunLoopWakeUp(self->loop);
+            if (self->config.submitOnWorker) {
+                [self fetched];
+            } else if (self->config.driver == Demand || (self->config.driver == Ticket && address)) {
+                [self signalFetched];
             } else if (!address) {
                 atomic_store(&self->requested, false);
             }
@@ -383,8 +405,7 @@ static void deliver(void *context) {
                 t->feedback = now();
                 atomic_store_explicit(&t->shown, true, memory_order_release);
                 if (retry && t->actual == 0 && !atomic_load(&retry->stopping)) {
-                    CFRunLoopSourceSignal(retry->keepAlive);
-                    CFRunLoopWakeUp(retry->loop);
+                    [retry signalFetched];
                 }
             };
     }
@@ -425,7 +446,7 @@ static void deliver(void *context) {
     if (config.driver != CoreAnimation) [self prepareSamples];
     renderer = [[Renderer alloc] initWithWidth:config.width
                                         height:config.height
-                                          mode:config.mode
+                                          mode:(config.driver == LayerMotion ? Retained : config.mode)
                                         scenes:config.document == None ? 1 : SCENES
                                         verify:NO
                                          cards:config.cards];
@@ -548,7 +569,7 @@ static void deliver(void *context) {
     if (config.driver == Legacy || config.driver == Ahead || config.driver == Ticket) {
         legacy = [view displayLinkWithTarget:self selector:@selector(tick:)];
     }
-    if (dedicated(config.driver)) {
+    if (dedicated(config.driver) && !config.submitOnWorker) {
         thread = [[NSThread alloc] initWithTarget:self selector:@selector(runLink) object:nil];
         thread.name = @"Dream presentation";
         thread.qualityOfService = NSQualityOfServiceUserInteractive;
@@ -624,6 +645,34 @@ static void deliver(void *context) {
     t->target = cad.targetTimestamp;
     uint64_t value = atomic_load(&packet);
     t->sampled = now();
+    if (config.input == Replay) {
+        // Cost-only control. Apply exactly the same paced kernel as the
+        // Metal link. There is no MTLDrawable or reported visibility time.
+        t->packet = value;
+        t->eventFlags = (uint32_t)value >> 28;
+        t->input = t->content = epoch + (value >> 32) * 1e-6;
+        t->sourceOffset = ((uint32_t)value & 0x0fffffffu) / 65536.;
+        double y = tailStep(&tail, Paced, t->sourceOffset, t->input, t->target, 1. / config.hz, PERIOD,
+                            t->eventFlags & 1u);
+        t->settling = tail.count > 0;
+        t->offset = (unsigned)llround(y) % PERIOD;
+        t->visualOffset = y;
+        t->acquired = t->sampled;
+        lastDrawn = value;
+        if (count > 1 && glideUniform(frames[count - 2].visualOffset, PERIOD) == glideUniform(y, PERIOD)) {
+            t->code = 5;
+        } else {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            animated.transform =
+                CATransform3DMakeTranslation(0, wrapped(round(y * 65536.) / 65536.) / scale, 0);
+            [CATransaction commit];
+            t->encoded = now();
+            t->code = 7;
+        }
+        if (!t->settling) [self pauseIfClean];
+        return;
+    }
     if (config.input == Tape) {
         t->input = epoch + (value >> 32) * 1e-6;
         t->content = t->input;
@@ -654,7 +703,8 @@ static void deliver(void *context) {
 - (void)runLink {
     @autoreleasepool {
         loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
-        if (config.input == Static || config.input == Pulse || config.input == Replay) {
+        if (!config.submitOnWorker &&
+            (config.input == Static || config.input == Pulse || config.input == Replay)) {
             CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(
                 NULL, kCFRunLoopAfterWaiting, true, 0,
                 ^(CFRunLoopObserverRef unused, CFRunLoopActivity activity) {
@@ -670,7 +720,7 @@ static void deliver(void *context) {
         ScrollQuad warm[QUADS];
         if (!scroll_rows(warm, QUADS, (unsigned)config.width, 0, 0)) abort();
         CAFrameRateRange rates = CAFrameRateRangeMake(config.hz, config.hz, config.hz);
-        if (dedicated(config.driver)) {
+        if (dedicated(config.driver) && !config.submitOnWorker) {
             CFRunLoopSourceContext ctx = {0};
             ctx.info = (__bridge void *)self;
             ctx.perform = deliver;
@@ -687,7 +737,7 @@ static void deliver(void *context) {
         } else {
             [self attachLink];
         }
-        if (dedicated(config.driver)) {
+        if (dedicated(config.driver) && !config.submitOnWorker) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self scheduleRun];
             });
@@ -1174,6 +1224,16 @@ static void deliver(void *context) {
     if (coldTimer) dispatch_source_cancel(coldTimer);
     if (documentSource) dispatch_source_cancel(documentSource);
     if (tapeSource) dispatch_source_cancel(tapeSource);
+    if (config.submitOnWorker) {
+        // Drain the serial encoder before accessing its trace on main.
+        // A pending acquisition may time out. It sees stopping and exits.
+        dispatch_async(acquisition, ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 350000000), dispatch_get_main_queue(), ^{
+                [self report];
+            });
+        });
+        return;
+    }
     CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, ^{
         // Keep the link subscribed while the last presentation drains.
         // The stopping flag prevents any new submissions during this time.
@@ -1303,11 +1363,13 @@ static void usage(int code) {
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
         "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
+        "  --submit-on-worker (paced demand only, encode after acquisition on the same queue)\n"
         "  --retire-ms N (replace the queue after confirmed idle, 100 to 60000 ms)\n"
         "  --document none|main|worker --stall MS --doc-hz N\n"
         "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
         "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
-        "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
+        "  --present asap|target|minimum (ahead/ticket, minimum on paced demand) --cards --wave (tape, "
+        "reversal and stop)\n"
         "  --retry-final (demand only, fractional requires paced at 120 Hz) --helper (Metal 3 present helper)\n"
         "  --early-pause (negative control for static or pulse input)\n"
         "  --screen N --left --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
@@ -1336,6 +1398,10 @@ static Settings options(int argc, const char **argv) {
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (!strcmp(a, "--help")) usage(0);
+        if (!strcmp(a, "--submit-on-worker")) {
+            c.submitOnWorker = YES;
+            continue;
+        }
         if (!strcmp(a, "--retry-final")) {
             c.retryFinal = YES;
             continue;
@@ -1467,26 +1533,32 @@ static Settings options(int argc, const char **argv) {
     }
     BOOL coastDemand =
         c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
-    if ((c.retireMS &&
+    BOOL layerControl =
+        c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced;
+    if ((c.submitOnWorker && !coastDemand) ||
+        (c.retireMS &&
          (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
         (colorCache(c.mode) && (c.four || c.counters || c.document != None)) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
-        ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand) || !c.csv ||
-                                    !strcmp(c.csv, c.record ? c.record : c.motion))) ||
+        ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand && !layerControl) ||
+                                    !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
         (c.filter != Damped && !fractional(c.mode)) ||
-        (fractional(c.mode) && ((c.driver != Split && !coastDemand) ||
+        (fractional(c.mode) && ((c.driver != Split && !coastDemand && !layerControl) ||
                                 (c.input != Wheel && c.input != Coast && c.input != Flick &&
                                  c.input != Replay && c.input != Static) ||
                                 c.verify)) ||
-        ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand) ||
+        ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand &&
+         !layerControl) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
-         ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||
+         ((c.driver != Ahead && c.driver != Ticket && !(coastDemand && c.timing == Minimum)) || c.helper ||
+          c.lean || c.verify)) ||
         (c.wave && c.input != Tape) || (c.retryFinal && c.driver != Demand) ||
         (c.driver == LayerMotion &&
-         (c.document != None || (c.input != Tape && c.input != ClockMotion) || c.mode != Retained ||
+         (c.document != None ||
+          (!layerControl && ((c.input != Tape && c.input != ClockMotion) || c.mode != Retained)) ||
           c.speed <= 0 || c.four || c.counters || c.helper || c.lean || c.lateUS)) ||
         (c.helper && (c.four || c.lean || c.admission || c.driver == CoreAnimation || c.verify)) ||
         (c.counters && (c.four || !c.csv || c.verify || c.driver == CoreAnimation)) ||

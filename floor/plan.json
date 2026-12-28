@@ -16,5 +16,66 @@
       "opaque4": "--mode glide-spans --metal4",
       "empty4": "--mode glide-empty --metal4"
     }
+  },
+  "idle": {
+    "rounds": 2,
+    "warmup": 2.1,
+    "seconds": 3.1,
+    "seed": 30194,
+    "base": "--input static --filter paced",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "cold": "--mode glide-spans --metal4 --retire-ms 1200",
+      "opaque": "--mode glide-spans --metal4",
+      "classic": "--mode glide-spans --retire-ms 1200",
+      "worker": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "workerCold": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker --retire-ms 1200",
+      "workerClassic": "--mode glide-spans --driver demand --retry-final --drawables 2 --submit-on-worker --retire-ms 1200"
+    }
+  },
+  "front": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 180311,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4",
+      "worker": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2",
+      "serial": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialPlain": "--mode glide-linear --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialEmpty": "--mode glide-empty --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialClassic": "--mode glide-spans --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialThree": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 3 --submit-on-worker",
+      "serialMin": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker --present minimum",
+      "layer": "--mode glide-linear --driver layer"
+    }
+  },
+  "pause": {
+    "rounds": 4,
+    "warmup": 2.2,
+    "seconds": 17,
+    "seed": 485721,
+    "base": "--input replay --replay-motion floor/quiet.csv --filter paced",
+    "cases": {
+      "opaque": "--mode glide-spans --metal4",
+      "opaqueCold": "--mode glide-spans --metal4 --retire-ms 1200",
+      "worker": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "workerCold": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker --retire-ms 1200"
+    }
+  },
+  "stages": {
+    "rounds": 2,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 586275,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --counters",
+    "cases": {
+      "linear": "--mode glide-linear",
+      "opaque": "--mode glide-spans",
+      "compact": "--mode glide-compact",
+      "empty": "--mode glide-empty"
+    }
   }
 }
