@@ -30,17 +30,17 @@ static void renderBatch(Renderer *r, id<MTLTexture> target, unsigned frame, unsi
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc != 4) {
-            fprintf(stderr, "Usage: throughput seconds passes schedule (R, P, B, C, I)\n");
+            fprintf(stderr, "Usage: throughput seconds passes schedule (R, P, B, C, T, I)\n");
             return 2;
         }
         double length = strtod(argv[1], NULL);
         unsigned passes = atoi(argv[2]);
         if (!isfinite(length) || length < 1 || length > 8 || passes < 1 || passes > 64) return 2;
         const uint32_t w = 1440, h = 900;
-        DrawMode modes[] = {Retained, Packed, Baked, Clear};
-        const char *keys = "RPBC";
-        Renderer *renderers[4];
-        for (int i = 0; i < 4; ++i)
+        DrawMode modes[] = {Retained, Packed, Baked, Clear, Trimmed};
+        const char *keys = "RPBCT";
+        Renderer *renderers[5];
+        for (int i = 0; i < 5; ++i)
             renderers[i] = [[Renderer alloc] initWithWidth:w height:h mode:modes[i] scenes:1 verify:NO];
         id<MTLDevice> dev = renderers[0]->device;
         MTLTextureDescriptor *d =
@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
         d.storageMode = MTLStorageModePrivate;
         id<MTLTexture> target = [dev newTextureWithDescriptor:d];
         if (!target) return 2;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             double dummy = 0;
             renderBatch(renderers[i], target, 0, passes, &dummy);
         }
