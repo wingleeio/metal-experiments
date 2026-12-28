@@ -269,3 +269,30 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
     out->prefix[PackRows] = n;
     return true;
 }
+
+_Static_assert(sizeof(BatchScene) == 32400 && offsetof(BatchScene, quads) == 400, "batch scene ABI");
+bool groupSpans(BatchScene *out, const SpanScene *in) {
+    if (!out || !in || in->prefix[0] || in->prefix[PackRows] > SpanLimit) return false;
+    memcpy(out->colors, in->colors, sizeof(out->colors));
+    unsigned total = in->prefix[PackRows], solid = 0, masks = 0;
+    for (unsigned row = 0; row < PackRows; ++row) {
+        out->fill[row] = solid;
+        out->mask[row] = masks;
+        if (in->prefix[row + 1] < in->prefix[row] || in->prefix[row + 1] > total) return false;
+        for (unsigned i = in->prefix[row]; i < in->prefix[row + 1]; ++i) {
+            PackedQuad q = in->quads[i];
+            if (q.extent & PackedFlag)
+                ++masks;
+            else
+                out->quads[solid++] = q;
+        }
+    }
+    out->fill[PackRows] = solid;
+    out->mask[PackRows] = masks;
+    unsigned next = solid;
+    for (unsigned i = 0; i < total; i++) {
+        PackedQuad q = in->quads[i];
+        if (q.extent & PackedFlag) out->quads[next++] = q;
+    }
+    return next == total;
+}

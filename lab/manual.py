@@ -245,7 +245,14 @@ def main():
     )
     p.add_argument(
         "--mode",
-        choices=["glide", "glide-trim", "glide-linear", "glide-compact", "glide-spans"],
+        choices=[
+            "glide",
+            "glide-trim",
+            "glide-linear",
+            "glide-compact",
+            "glide-spans",
+            "glide-batches",
+        ],
         help="Fractional-pixel shader variant.",
     )
     backend = p.add_mutually_exclusive_group()

@@ -173,15 +173,17 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         check(lib != nil, @"scroll.metallib", err);
         NSString *name = colorCache(m)       ? @"glyph"
                          : m == GlideCompact ? @"compact"
+                         : m == GlideBatches ? @"text"
                          : m == GlideSpans   ? @"span"
                          : m == GlideEmpty   ? @"linear"
                          : m == Packed       ? @"packed"
                          : m == GlideLinear  ? @"linear"
                          : fractional(m)     ? @"glide"
                                              : @"glyph";
-        glyphs = makePipeline(device, lib, name, m != GlideSpans);
+        glyphs = makePipeline(device, lib, name, m != GlideSpans && m != GlideBatches);
+        if (m == GlideBatches) fills = makePipeline(device, lib, @"fill", NO);
         bool used[PackCells] = {false};
-        bool tight = n == 1 && (m == GlideCompact || m == GlideSpans);
+        bool tight = n == 1 && (m == GlideCompact || m == GlideSpans || m == GlideBatches);
         if (tight) {
             ScrollQuad initial[COUNT * QUADS];
             check((cards ? scroll_glide_cards : scroll_rows)(initial, COUNT * QUADS, width, 0, 0),
@@ -195,16 +197,19 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
             }
         }
         atlas = coverage(device, foldBackground(m) ? boxes : NULL,
-                         m == GlideLinear || m == GlideSpans || m == GlideCompact || m == GlideEmpty,
+                         m == GlideLinear || m == GlideSpans || m == GlideBatches || m == GlideCompact ||
+                             m == GlideEmpty,
                          tight ? used : NULL);
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = (m == Packed || m == GlideCompact) ? sizeof(PackedScene)
+                                    : m == GlideBatches                ? sizeof(BatchScene)
                                     : m == GlideSpans                  ? sizeof(SpanScene)
                                                                        : COUNT * QUADS * sizeof(ScrollQuad);
                 scenes[i] = [device newBufferWithLength:length options:MTLResourceStorageModeShared];
                 if (m == Packed || m == GlideCompact) packed[i] = scenes[i].contents;
                 if (m == GlideSpans) spans[i] = scenes[i].contents;
+                if (m == GlideBatches) batches[i] = scenes[i].contents;
                 check(scenes[i] != nil && [self prepareScene:i generation:0], @"geometry", nil);
             }
         }
@@ -255,7 +260,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
 - (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
     if (i >= sceneCount || !scenes[i]) return NO;
     ScrollQuad temp[COUNT * QUADS];
-    ScrollQuad *dst = (packed[i] || spans[i]) ? temp : scenes[i].contents;
+    ScrollQuad *dst = (packed[i] || spans[i] || batches[i]) ? temp : scenes[i].contents;
     bool (*prepare)(ScrollQuad *, size_t, uint32_t, uint32_t, uint32_t) =
         cards ? (fractional(mode) ? scroll_glide_cards : scroll_cards) : scroll_rows;
     if (!prepare(dst, COUNT * QUADS, width, 0, generation)) return NO;
@@ -263,6 +268,12 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     background[i] = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
     if (mode == Packed) return packScene(packed[i], dst, boxes, width);
     if (mode == GlideCompact) return packFractional(packed[i], dst, boxes, width);
+    if (mode == GlideBatches) {
+        uint8_t scratch[SpanScratch];
+        SpanScene ordered;
+        return spanScene(&ordered, dst, boxes, width, scratch, sizeof(scratch)) &&
+               groupSpans(batches[i], &ordered);
+    }
     if (mode == GlideSpans) {
         uint8_t scratch[SpanScratch];
         return spanScene(spans[i], dst, boxes, width, scratch, sizeof(scratch));
@@ -319,6 +330,8 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     if (!e) return NO;
     if (kind == Clear || kind == GlideEmpty)
         [e endEncoding];
+    else if (kind == GlideBatches)
+        scroll_batches(address(e), address(fills), address(glyphs), address(atlas), address(geometry), v);
     else if (kind == Baked || kind == GlideCache)
         scroll_encode(address(e), address(blit), address(strip), 0, v);
     else

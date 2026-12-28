@@ -355,3 +355,51 @@ pub foreign fn scroll_compute(
     e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
     e.endEncoding()
 }
+
+// Keep the two opaque materials in one render pass. The document producer
+// proves that every text mask has a flat backdrop before reordering it.
+// A 16-bit count per material covers all visible instances plus one wrap.
+pub foreign fn scroll_batches(
+    encoder: usize,
+    fill: usize,
+    text: usize,
+    texture: usize,
+    geometry: usize,
+    params: ScrollView
+)
+    needs Foreign
+{
+    let e = int_to_ptr<MTLRenderCommandEncoder>(encoder).peek()
+    e.setVertexBytes(addr_of(params).cast<u8>(), size_of<ScrollView>(), 0)
+    e.setVertexBuffer(int_to_ptr<MTLBuffer>(geometry).peek(), 0, 1)
+    let nf = params.rows as usize % 65536
+    let nt = params.rows as usize / 65536
+    if nf != 0 {
+        e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(fill).peek())
+        e.drawPrimitives(4, 0, 4, nf)
+    }
+    if nt != 0 {
+        e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(text).peek())
+        e.setFragmentTexture(int_to_ptr<MTLTexture>(texture).peek(), 0)
+        e.drawPrimitives(4, 0, 4, nt)
+    }
+    e.endEncoding()
+}
+
+pub foreign fn scroll_batches4(encoder: usize, fill: usize, text: usize, table: usize, params: ScrollView)
+    needs Foreign
+{
+    let e = int_to_ptr<MTL4RenderCommandEncoder>(encoder).peek()
+    e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek(), 3)
+    let nf = params.rows as usize % 65536
+    let nt = params.rows as usize / 65536
+    if nf != 0 {
+        e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(fill).peek())
+        e.drawPrimitives(4, 0, 4, nf)
+    }
+    if nt != 0 {
+        e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(text).peek())
+        e.drawPrimitives(4, 0, 4, nt)
+    }
+    e.endEncoding()
+}

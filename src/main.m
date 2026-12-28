@@ -1377,7 +1377,8 @@ static void usage(int code) {
         "Dream scroll lab, fixed window on the primary display\n"
         "  --verify [--png FILE]  |  --csv FILE [options]\n"
         "  --mode "
-        "retained|packed|trimmed|glide|glide-trim|glide-linear|glide-compact|glide-spans|glide-empty|glide-"
+        "retained|packed|trimmed|glide|glide-trim|glide-linear|glide-compact|glide-spans|glide-batches|glide-"
+        "empty|glide-"
         "cache|glide-compute|rebuild|"
         "baked|clear  --driver "
         "split|main|legacy|ahead|ticket|demand|ca|layer\n"
@@ -1524,6 +1525,7 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "glide-linear", GlideLinear)
         PICK("mode", mode, "glide-compact", GlideCompact)
         PICK("mode", mode, "glide-spans", GlideSpans)
+        PICK("mode", mode, "glide-batches", GlideBatches)
         PICK("mode", mode, "glide-empty", GlideEmpty)
         PICK("mode", mode, "glide-cache", GlideCache)
         PICK("mode", mode, "glide-compute", GlideCompute)

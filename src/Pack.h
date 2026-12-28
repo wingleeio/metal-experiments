@@ -66,3 +66,18 @@ static inline uint32_t fractionalCount(const uint16_t *prefix, uint32_t packed, 
     unsigned last = end <= PackRows ? prefix[end] : prefix[PackRows] + prefix[end - PackRows];
     return (last - prefix[first]) | PackedFlag;
 }
+
+// Opaque masks only cover a flat constant background. Keep fills and
+// masks in separate contiguous ranges for the two-pipeline experiment.
+typedef struct {
+    uint32_t colors[64];
+    uint16_t fill[36], mask[36];
+    PackedQuad quads[SpanLimit];
+} BatchScene;
+bool groupSpans(BatchScene *out, const SpanScene *in);
+
+static inline uint32_t batchCount(const BatchScene *scene, uint32_t packed, uint32_t height) {
+    unsigned fills = fractionalCount(scene->fill, packed, height) & ~PackedFlag;
+    unsigned masks = fractionalCount(scene->mask, packed, height) & ~PackedFlag;
+    return fills | (masks << 16);
+}

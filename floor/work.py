@@ -19,6 +19,8 @@ KEYS = "LKSRCE"
 NAMES = dict(zip(KEYS + "I", ["linear", "compact", "opaque", "cached", "compute", "empty", "idle"]))
 # Alternating positions, 12 adjacent matched pairs with idle brackets.
 PAIRED = "I" + "LSISLI" * 6
+MATERIALS = "I" + "SBIBSI" * 6
+NAMES["B"] = "batches"
 ORDER = [0, 1, 5, 2, 4, 3]
 SCHEDULE = "I" + "".join(
     "".join(KEYS[(k + i) % len(KEYS)] for k in ORDER) + "I" for i in range(len(KEYS))
@@ -84,7 +86,11 @@ def run(folder, scene, load, schedule=SCHEDULE):
 def summarize(folder):
     meta = json.loads((folder / "manifest.json").read_text())
     schedule = meta["schedule"]
-    assert schedule in (SCHEDULE, PAIRED) and not meta["exit_status"] and not meta["meter_status"]
+    assert (
+        schedule in (SCHEDULE, PAIRED, MATERIALS)
+        and not meta["exit_status"]
+        and not meta["meter_status"]
+    )
     assert meta["scene"] in ("list", "cards") and meta["load"] in ("fixed", "saturated")
     for label in ("energy", "blocks"):
         assert sha(folder / (label + ".csv")) == meta[label]
@@ -92,7 +98,7 @@ def summarize(folder):
     with (folder / "blocks.csv").open() as stream:
         raw = list(csv.DictReader(stream))
     assert "".join(r["path"] for r in raw) == schedule
-    span = 3 if schedule == PAIRED else 7
+    span = 7 if schedule == SCHEDULE else 3
     rows = []
     for i, r in enumerate(raw):
         start, end = float(r["start"]), float(r["end"])
@@ -164,11 +170,17 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("--measure", choices=("fixed", "saturated"))
-    p.add_argument("--paired", action="store_true", help="12 adjacent linear and opaque pairs")
+    kind = p.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--materials", action="store_true", help="12 adjacent pairs of one versus two draw calls"
+    )
+    kind.add_argument("--paired", action="store_true", help="12 adjacent linear and opaque pairs")
     p.add_argument("--scene", choices=("list", "cards"), default="list")
     a = p.parse_args()
     if a.measure:
-        run(a.folder, a.scene, a.measure, PAIRED if a.paired else SCHEDULE)
+        run(
+            a.folder, a.scene, a.measure, MATERIALS if a.materials else PAIRED if a.paired else SCHEDULE
+        )
     tables = summarize(a.folder)
     for key, rows in tables.items():
         write_table(a.folder / key, rows)

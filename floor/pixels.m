@@ -28,7 +28,8 @@ static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_
 }
 
 static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
-    const DrawMode modes[] = {GlideCompact, GlideSpans};
+    const DrawMode modes[] = {GlideCompact, GlideSpans, GlideBatches};
+    const char *names[] = {"compact", "opaque", "batches"};
     Renderer *ref = [[Renderer alloc] initWithWidth:width
                                              height:height
                                                mode:GlideLinear
@@ -51,7 +52,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     uint32_t phases[] = {0,     1,     128,   7777,  8192,  0,     21845, 21921, 32150,
                          32768, 39876, 43691, 49219, 61440, 65238, 65535, 33333, 57344};
     static_assert(sizeof(offsets) == sizeof(phases), "paired offsets");
-    for (unsigned k = 0; k < 2; k++)
+    for (unsigned k = 0; k < sizeof(modes) / sizeof(*modes); k++)
         @autoreleasepool {
             Renderer *candidate = [[Renderer alloc] initWithWidth:width
                                                            height:height
@@ -64,6 +65,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                 if ([ref->device supportsFamily:MTLGPUFamilyMetal4]) {
                     modern = [[MetalFour alloc] initWithRenderer:candidate layer:nil];
                     assert(modern);
+                    if (!changing) [(MetalFour *)modern pinScene];
                 }
             }
             unsigned long long compared = 0;
@@ -90,8 +92,8 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                     compared += bytes;
                 }
             }
-            printf("%u,%u,%d,%d,%s,%d,%lu,%llu,0\n", width, height, cards, changing, k ? "opaque" : "compact",
-                   modern != nil, (unsigned long)candidate->resourceBytes, compared);
+            printf("%u,%u,%d,%d,%s,%d,%lu,%llu,0\n", width, height, cards, changing, names[k], modern != nil,
+                   (unsigned long)candidate->resourceBytes, compared);
             fflush(stdout);
         }
     free(a);

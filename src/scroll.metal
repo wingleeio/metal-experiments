@@ -246,3 +246,75 @@ kernel void cacheCompute(constant Viewport &v [[buffer(0)]], texture2d<half> str
                          uint2 p [[thread_position_in_grid]]) {
     output.write(cachedSample(strip, p, v.offset), p);
 }
+
+// Material separation. The fill fragment has a single flat input and no
+// sampler. Both materials are opaque and target the same color attachment.
+struct BatchScene {
+    uint colors[64];
+    ushort fill[36], mask[36];
+    uint2 quads[4000];
+};
+static_assert(sizeof(BatchScene) == 32400, "incompatible material ranges");
+
+struct FillVaryings {
+    float4 position [[position]];
+    half3 rgb [[flat]];
+};
+
+vertex FillVaryings fillVertex(constant Viewport &v [[buffer(0)]],
+                              device const BatchScene &s [[buffer(1)]],
+                              uint corner [[vertex_id]], uint id [[instance_id]]) {
+    uint offset = v.offset & 65535u;
+    uint index = uint(s.fill[offset / 96u]) + id;
+    uint end = s.fill[32];
+    bool wrap = index >= end;
+    uint2 q = s.quads[wrap ? index - end : index];
+    int y = int((q.x >> 14) & 4095u) + (wrap ? 3072 : 0) - int(offset);
+    uint2 size = uint2(q.y & 65535u, (q.y >> 16) & 127u);
+    float2 p = float2(uint2(corner & 1, corner >> 1) * size) + float2(q.x & 16383u, y);
+    float2 xy = fma(p, float2(2.0f, -2.0f) / float2(v.width, v.height), float2(-1, 1));
+    half3 a = half3(as_type<uchar4>(s.colors[q.x >> 26]).zyx) / 255.0h;
+    half3 b = half3(float3(as_type<uchar4>(s.colors[(q.y >> 24) & 63]).zyx) / 255.0f);
+    half f = half(float(v.offset >> 16) / 65536.0f);
+    half coverage = (q.y & (1u << 30)) ? 1.0h - f : f;
+    half3 edge = fma(b, 1.0h - coverage, a * coverage);
+    return {float4(xy, 0, 1), (q.y & (1u << 23)) ? edge : a};
+}
+
+fragment half4 fillFragment(FillVaryings in [[stage_in]]) {
+    return half4(in.rgb, 1.0h);
+}
+
+struct TextVaryings {
+    float4 position [[position]];
+    float2 uv;
+    half3 front [[flat]];
+    half3 back [[flat]];
+    half fraction [[flat]];
+};
+
+vertex TextVaryings textVertex(constant Viewport &v [[buffer(0)]],
+                              device const BatchScene &s [[buffer(1)]],
+                              uint corner [[vertex_id]], uint id [[instance_id]]) {
+    uint offset = v.offset & 65535u;
+    uint index = uint(s.mask[offset / 96u]) + id;
+    uint end = s.mask[32];
+    bool wrap = index >= end;
+    uint2 q = s.quads[s.fill[32] + (wrap ? index - end : index)];
+    int y = int((q.x >> 14) & 4095u) + (wrap ? 3072 : 0) - int(offset);
+    uint2 size = uint2(((q.y >> 15) & 15u) + 1, ((q.y >> 19) & 31u) + 2);
+    float2 local = float2(uint2(corner & 1, corner >> 1) * size);
+    local.y -= 1.0f;
+    float2 p = local + float2(q.x & 16383u, y);
+    float2 xy = fma(p, float2(2.0f, -2.0f) / float2(v.width, v.height), float2(-1, 1));
+    half3 a = half3(as_type<uchar4>(s.colors[q.x >> 26]).zyx) / 255.0h;
+    half3 b = half3(float3(as_type<uchar4>(s.colors[(q.y >> 24) & 63]).zyx) / 255.0f);
+    float2 uv = local + float2(q.y & 127u, (q.y >> 7) & 255u);
+    return {float4(xy, 0, 1), uv, a, b, half(float(v.offset >> 16) / 65536.0f)};
+}
+
+fragment half4 textFragment(TextVaryings in [[stage_in]], texture2d<half> atlas [[texture(0)]]) {
+    constexpr sampler s(coord::pixel, filter::linear, address::clamp_to_zero);
+    half coverage = atlas.sample(s, floor(in.uv) + float2(0.5f, 0.5f + float(in.fraction))).r;
+    return half4(fma(in.back, 1.0h - coverage, in.front * coverage), 1.0h);
+}

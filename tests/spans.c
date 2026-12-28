@@ -10,6 +10,7 @@ static uint8_t scratch[SpanScratch];
 static MaskBox cells[PackCells];
 static PackedScene packed;
 static SpanScene spans;
+static BatchScene batches;
 
 static bool build(void) {
     return spanScene(&spans, raw, cells, W, scratch, sizeof(scratch));
@@ -52,7 +53,21 @@ int main(void) {
             assert(!spanScene(&spans, raw, cells, W, scratch, sizeof(scratch) - 1));
             assert(build());
             assert(spans.prefix[32] > 0 && spans.prefix[32] <= SpanLimit);
+            assert(groupSpans(&batches, &spans));
+            assert(batches.mask[32] + batches.fill[32] == spans.prefix[32]);
+            unsigned fill = 0, mask = batches.fill[32];
+            for (unsigned n = 0; n < spans.prefix[32]; ++n) {
+                unsigned index = (spans.quads[n].extent & PackedFlag) ? mask++ : fill++;
+                assert(!memcmp(&batches.quads[index], &spans.quads[n], sizeof(PackedQuad)));
+            }
             if (!gen) {
+                checkCounts(batches.fill);
+                checkCounts(batches.mask);
+                for (unsigned y = 0; y < 3072; y++) {
+                    uint32_t b = batchCount(&batches, y | 0x80000000u, 900);
+                    assert((b >> 16) + (b & 65535u) ==
+                           (fractionalCount(spans.prefix, y | 0x80000000u, 900) & ~PackedFlag));
+                }
                 checkCounts(packed.prefix);
                 checkCounts(spans.prefix);
             }

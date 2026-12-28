@@ -81,6 +81,8 @@ static inline size_t address(id obj) {
     color.texture = nil;
     if (e && base->mode == GlideEmpty)
         [e endEncoding];
+    else if (e && base->mode == GlideBatches)
+        scroll_batches4(address(e), address(base->fills), address(base->glyphs), address(tables[i]), v);
     else if (e)
         scroll_encode4(address(e), address(base->glyphs), address(tables[i]), v);
     [buffers[i] endCommandBuffer];

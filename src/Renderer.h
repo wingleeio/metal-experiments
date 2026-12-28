@@ -19,25 +19,26 @@ typedef enum {
     GlideSpans,
     GlideEmpty,
     GlideCache,
-    GlideCompute
+    GlideCompute,
+    GlideBatches
 } DrawMode;
 static inline bool colorCache(DrawMode m) {
     return m == GlideCache || m == GlideCompute;
 }
 static inline bool fractional(DrawMode m) {
     return m == Glide || m == GlideTrim || m == GlideLinear || m == GlideCompact || m == GlideSpans ||
-           m == GlideEmpty || colorCache(m);
+           m == GlideBatches || m == GlideEmpty || colorCache(m);
 }
 static inline bool foldBackground(DrawMode m) {
     return m == Packed || m == Trimmed || m == GlideTrim || m == GlideLinear || m == GlideCompact ||
-           m == GlideSpans || m == GlideEmpty;
+           m == GlideSpans || m == GlideBatches || m == GlideEmpty;
 }
 
 @interface Renderer : NSObject {
   @public
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
-    id<MTLRenderPipelineState> glyphs, blit;
+    id<MTLRenderPipelineState> glyphs, blit, fills;
     id<MTLComputePipelineState> compute;
     id<MTLTexture> atlas, strip;
     id<MTLBuffer> scenes[SCENES], dynamic[SLOTS];
@@ -51,6 +52,7 @@ static inline bool foldBackground(DrawMode m) {
     MaskBox boxes[PackCells];
     PackedScene *packed[SCENES];
     SpanScene *spans[SCENES];
+    BatchScene *batches[SCENES];
 }
 - (instancetype)initWithWidth:(uint32_t)w
                        height:(uint32_t)h
@@ -78,6 +80,8 @@ static inline bool foldBackground(DrawMode m) {
 static inline void configureViewport(Renderer *r, DrawMode mode, unsigned scene, ScrollView *v) {
     if (mode == Packed)
         v->rows = packedCount(r->packed[scene], v->offset, v->height);
+    else if (mode == GlideBatches)
+        v->rows = batchCount(r->batches[scene], v->offset, v->height);
     else if (mode == GlideCompact || mode == GlideSpans) {
         const uint16_t *prefix = mode == GlideCompact ? r->packed[scene]->prefix : r->spans[scene]->prefix;
         v->rows = fractionalCount(prefix, v->offset, v->height);

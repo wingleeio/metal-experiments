@@ -7,10 +7,10 @@
 #include <string.h>
 #include <sys/resource.h>
 
-enum { Batch = 16, Blocks = 800, Cases = 6 };
-static const char *keys = "LKSRCE";
-static const DrawMode modes[Cases] = {GlideLinear, GlideCompact, GlideSpans,
-                                      GlideCache,  GlideCompute, GlideEmpty};
+enum { Batch = 16, Blocks = 800, Cases = 7 };
+static const char *keys = "LKSRCEB";
+static const DrawMode modes[Cases] = {GlideLinear,  GlideCompact, GlideSpans,  GlideCache,
+                                      GlideCompute, GlideEmpty,   GlideBatches};
 
 static double cpuSeconds(void) {
     struct rusage u;
@@ -62,6 +62,7 @@ int main(int argc, const char **argv) {
         id<MTLTexture> output = [dev newTextureWithDescriptor:d];
         if (!framebuffer || !output) return 2;
         for (int i = 0; i < Cases; i++) {
+            if (keys[i] == 'B' && !strchr(argv[3], 'B')) continue;
             Renderer *r = [[Renderer alloc] initWithWidth:w
                                                    height:h
                                                      mode:modes[i]
