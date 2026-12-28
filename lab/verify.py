@@ -19,6 +19,7 @@ SOURCES = {
 SOURCES.update(
     {name: "sources/c222ff8.tar.gz" for name in ["validation", "second", "long", "pair", "mirror"]}
 )
+SOURCES["gap"] = "sources/cb3452d.tar.gz"
 SOURCES["flick"] = "sources/9f69925.tar.gz"
 SOURCES["tail"] = "sources/1b3e4ac.tar.gz"
 SOURCES["coast"] = "sources/5f7405d.tar.gz"
