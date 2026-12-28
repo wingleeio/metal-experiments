@@ -102,7 +102,7 @@ static void finiteTest(unsigned hz, TailFilter kind, int dir) {
 
 int main(void) {
     unsigned rates[] = {60, 80, 90, 100, 120, 144, 165, 240};
-    for (unsigned i = 0; i < sizeof(rates)/sizeof(*rates); ++i) {
+    for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); ++i) {
         for (int dir = -1; dir <= 1; dir += 2) {
             finiteTest(rates[i], FourTap, dir);
             finiteTest(rates[i], SevenTap, dir);

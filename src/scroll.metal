@@ -132,3 +132,19 @@ fragment half4 glideFragment(GlideVaryings in [[stage_in]], texture2d<half,acces
     }
     return half4(in.color * a, a);
 }
+
+// The R8 mask has an empty row between successive shelves. X is snapped
+// to the texel center. Only the vertical pair contributes to this sample.
+fragment half4 linearFragment(GlideVaryings in [[stage_in]], texture2d<half> atlas [[texture(0)]]) {
+    int y = int(floor(in.local.y));
+    half f = in.fraction;
+    half a;
+    if (in.kind != 0u) {
+        a = y < 0 ? f : ((in.kind == 1u && y + 1 == int(in.height)) ? 1.0h - f : 1.0h);
+    } else {
+        constexpr sampler s(coord::pixel, filter::linear, address::clamp_to_zero);
+        float2 at = float2(in.origin) + floor(in.local) + float2(0.5f, 0.5f + float(f));
+        a = atlas.sample(s, at).r;
+    }
+    return half4(in.color * a, a);
+}

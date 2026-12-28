@@ -6,8 +6,8 @@ _Static_assert(sizeof(PackedQuad) == 8, "packed primitive ABI");
 
 // Crop every coverage cell to its exact nonzero extent. Pack shelves in
 // descending height order. Integer texel reads need no filtering gutters.
-unsigned packMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
-    unsigned x = 0, y = 0, shelf = 0;
+static unsigned packAtlas(const uint8_t *r8, MaskBox *boxes, uint8_t *dest, unsigned gap) {
+    unsigned x = 0, y = gap, shelf = 0;
     memset(dest, 0, MaskWidth * MaxMaskHeight);
     memset(boxes, 0, sizeof(MaskBox) * PackCells);
     for (unsigned k = 0; k < PackCells; ++k) {
@@ -30,10 +30,10 @@ unsigned packMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
             if (a->h != h) continue;
             if (x + a->w > MaskWidth) {
                 x = 0;
-                y += shelf;
+                y += shelf + gap;
                 shelf = 0;
             }
-            if (y + h > MaxMaskHeight) return 0;
+            if (y + h + gap > MaxMaskHeight) return 0;
             if (shelf < h) shelf = h;
             a->x = x;
             a->y = y;
@@ -43,7 +43,17 @@ unsigned packMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
             x += a->w;
         }
     }
-    return y + shelf;
+    return y + shelf + gap;
+}
+
+unsigned packMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
+    return packAtlas(r8, boxes, dest, 0);
+}
+
+// Linear filtering moves vertically only. A single shared row of zeros
+// isolates two shelves. Horizontal sampling always hits a texel center.
+unsigned packLinearMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
+    return packAtlas(r8, boxes, dest, 1);
 }
 
 // Preserve paint order. Only the first, full, opaque rectangle of a row

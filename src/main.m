@@ -856,18 +856,18 @@ static void deliver(void *context) {
     }
     if ((config.input == Coast || config.input == Wheel) && y >= PERIOD) y -= PERIOD;
     t->sourceOffset = y;
-    if (config.mode == Glide && config.filter != Damped) {
+    if (fractional(config.mode) && config.filter != Damped) {
         y = tailStep(&tail, config.filter, y, t->input, t->target, 1. / config.hz, PERIOD,
                      (t->eventFlags & 1u) != 0);
         glideState.pending = tail.count > 0;
         t->settling = glideState.pending;
-    } else if (config.mode == Glide) {
+    } else if (fractional(config.mode)) {
         y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
         t->settling = glideState.pending;
     }
     t->offset = (unsigned)llround(y) % PERIOD;
-    t->visualOffset = config.mode == Glide ? y : t->offset;
-    unsigned drawOffset = config.mode == Glide ? glideUniform(y, PERIOD) : t->offset;
+    t->visualOffset = fractional(config.mode) ? y : t->offset;
+    unsigned drawOffset = fractional(config.mode) ? glideUniform(y, PERIOD) : t->offset;
     if (metal4) {
         if (@available(macOS 26.0, *)) {
             MetalFour *backend = metal4;
@@ -1052,7 +1052,7 @@ static void usage(int code) {
     fprintf(stderr,
             "Dream scroll lab, fixed window on the primary display\n"
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
-            "  --mode retained|packed|trimmed|glide|rebuild|baked|clear  --driver "
+            "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
             "  --filter damped|four|seven (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
@@ -1166,6 +1166,8 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
         PICK("mode", mode, "glide", Glide)
+        PICK("mode", mode, "glide-trim", GlideTrim)
+        PICK("mode", mode, "glide-linear", GlideLinear)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
         PICK("mode", mode, "clear", Clear)
@@ -1195,8 +1197,8 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.filter != Damped && c.mode != Glide) ||
-        (c.mode == Glide && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
+    if ((c.filter != Damped && !fractional(c.mode)) ||
+        (fractional(c.mode) && (c.driver != Split || (c.input != Wheel && c.input != Coast) || c.verify)) ||
         (c.input == Coast && c.driver != Split) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
@@ -1215,7 +1217,7 @@ static Settings options(int argc, const char **argv) {
         ((c.delayMS || c.leadMS) && (c.driver >= Legacy || c.input != Tape)) ||
         (c.earlyPause && (c.driver == Demand || (c.input != Pulse && c.input != Static))) ||
         ((c.driver == Ahead || c.driver == Ticket) && c.input != Tape && c.input != ClockMotion) ||
-        (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed && c.mode != Glide) ||
+        (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed && !fractional(c.mode)) ||
         c.width < 800 || c.width > 8192 || c.height < 1 || c.height > PERIOD || c.hz < 30 || c.hz > 240 ||
         c.latency < 1 || c.latency > 2 || c.cap < 1 || c.cap > 2 || c.duration < 0.25 || c.duration > 600 ||
         c.warmup < 0 || c.warmup > 30 || c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 ||

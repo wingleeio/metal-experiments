@@ -13,6 +13,9 @@ SCHEDULE='IRPCBI'+'PBRCI'+'BCPRI'+'CRBPI'
 # All six orderings of retained, packed and trimmed, bracketed by idle.
 CROSSOVER='I'+'I'.join(['RPT','TPR','PRT','TRP','RTP','PTR'])+'I'
 
+# G full glyphs, H trimmed and masked, L trimmed hardware-linear sampling.
+FRACTIONAL=CROSSOVER.translate(str.maketrans("RPT","GHL"))
+
 def run(folder, schedule=SCHEDULE):
     folder.mkdir(exist_ok=False,parents=True)
     meter=ROOT/'build/energy'
@@ -34,7 +37,7 @@ def run(folder, schedule=SCHEDULE):
 
 def process(folder,write=True):
     m=json.loads((folder/'manifest.json').read_text())
-    assert not m['exit_status'] and m['schedule'] in (SCHEDULE,CROSSOVER)
+    assert not m['exit_status'] and m['schedule'] in (SCHEDULE,CROSSOVER,FRACTIONAL)
     for f in ('energy','blocks'):
         assert sha(folder/(f+'.csv'))==m[f+'_sha256']
     with (folder/'energy.csv').open() as f:
@@ -70,11 +73,13 @@ if __name__=='__main__':
     parser=ArgumentParser(description=__doc__)
     parser.add_argument('folder',type=Path)
     parser.add_argument('--measure',action='store_true')
-    parser.add_argument('--trim',action='store_true',help='Compare trimmed, packed and retained in six orders.')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--fractional',action='store_true',help='Compare three fractional-pixel paths in all six orders.')
+    mode.add_argument('--trim',action='store_true',help='Compare trimmed, packed and retained in six orders.')
     args=parser.parse_args()
-    if args.measure: run(args.folder, CROSSOVER if args.trim else SCHEDULE)
+    if args.measure: run(args.folder, FRACTIONAL if args.fractional else CROSSOVER if args.trim else SCHEDULE)
     records=process(args.folder)
-    for name in 'IRPBCT':
+    for name in 'IRPBCTGHL':
         cells=[x for x in records if x['path']==name]
         if not cells: continue
         print(name, {k:round(median(x[k] for x in cells),3) for k in

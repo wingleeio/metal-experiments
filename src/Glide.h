@@ -97,7 +97,7 @@ static inline double remainingWeight(TailFilter kind, double age) {
     if (age >= count - 0.002) return 0;
     if (age <= 0) return 1;
     unsigned i = (unsigned)age;
-    return (w[i] + (age - i) * ((double)w[i+1] - w[i])) / w[0];
+    return (w[i] + (age - i) * ((double)w[i + 1] - w[i])) / w[0];
 }
 
 // Sample in elapsed display time. Do not replay missed ticks or integrate
@@ -107,8 +107,8 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
     double dt = frame - s->lastFrame;
     double dx = glideDelta(target, s->lastTarget, period);
     double speed = fabs(dx) / fmax(event - s->lastEvent, nominal * .5);
-    bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || dt > .18 ||
-                 fabs(dx) > 8 || speed > 540 || dx * s->direction < 0;
+    bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || dt > .18 || fabs(dx) > 8 ||
+                 speed > 540 || dx * s->direction < 0;
     s->ready = true;
     s->lastFrame = frame;
     s->lastTarget = target;

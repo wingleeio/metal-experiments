@@ -16,6 +16,10 @@ static void renderBatch(Renderer *r, id<MTLTexture> target, unsigned frame, unsi
             // Exercise all sub-row origins. Each render pass has its own
             // viewport, independent clear or opaque fill, and a store.
             unsigned y = ((frame + i) * 53) % PERIOD;
+            if (fractional(r->mode)) {
+                // Shared, deterministic fractional phases, independent of path.
+                y |= (1u + ((frame + i) * 3983u) % 65535u) << 16;
+            }
             if (![r encode:cmd into:target offset:y scene:0 generation:0 slot:0 mode:r->mode]) abort();
         }
         [cmd commit];
@@ -30,17 +34,17 @@ static void renderBatch(Renderer *r, id<MTLTexture> target, unsigned frame, unsi
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc != 4) {
-            fprintf(stderr, "Usage: throughput seconds passes schedule (R, P, B, C, T, I)\n");
+            fprintf(stderr, "Usage: throughput seconds passes schedule (R, P, B, C, T, G, H, L, I)\n");
             return 2;
         }
         double length = strtod(argv[1], NULL);
         unsigned passes = atoi(argv[2]);
         if (!isfinite(length) || length < 1 || length > 8 || passes < 1 || passes > 64) return 2;
         const uint32_t w = 1440, h = 900;
-        DrawMode modes[] = {Retained, Packed, Baked, Clear, Trimmed};
-        const char *keys = "RPBCT";
-        Renderer *renderers[5];
-        for (int i = 0; i < 5; ++i)
+        DrawMode modes[] = {Retained, Packed, Baked, Clear, Trimmed, Glide, GlideTrim, GlideLinear};
+        const char *keys = "RPBCTGHL";
+        Renderer *renderers[8];
+        for (int i = 0; i < 8; ++i)
             renderers[i] = [[Renderer alloc] initWithWidth:w height:h mode:modes[i] scenes:1 verify:NO];
         id<MTLDevice> dev = renderers[0]->device;
         MTLTextureDescriptor *d =
@@ -52,7 +56,7 @@ int main(int argc, char **argv) {
         d.storageMode = MTLStorageModePrivate;
         id<MTLTexture> target = [dev newTextureWithDescriptor:d];
         if (!target) return 2;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 8; ++i) {
             double dummy = 0;
             renderBatch(renderers[i], target, 0, passes, &dummy);
         }

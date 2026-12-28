@@ -29,6 +29,7 @@ typedef struct {
 } MaskBox;
 
 unsigned packMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest);
+unsigned packLinearMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest);
 bool packScene(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width);
 static inline uint32_t packedCount(const PackedScene *s, uint32_t offset, uint32_t height) {
     unsigned first = offset / PackHeight;

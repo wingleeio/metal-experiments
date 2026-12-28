@@ -5,7 +5,13 @@
 #import "Pack.h"
 
 enum { ROW_HEIGHT = 96, COUNT = 32, PERIOD = COUNT * ROW_HEIGHT, QUADS = 80, SLOTS = 3, SCENES = 5 };
-typedef enum { Retained, Rebuild, Baked, Clear, Packed, Trimmed, Glide } DrawMode;
+typedef enum { Retained, Rebuild, Baked, Clear, Packed, Trimmed, Glide, GlideTrim, GlideLinear } DrawMode;
+static inline bool fractional(DrawMode m) {
+    return m == Glide || m == GlideTrim || m == GlideLinear;
+}
+static inline bool foldBackground(DrawMode m) {
+    return m == Packed || m == Trimmed || m == GlideTrim || m == GlideLinear;
+}
 
 @interface Renderer : NSObject {
   @public

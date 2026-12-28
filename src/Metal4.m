@@ -49,9 +49,8 @@ static inline size_t address(id obj) {
     // The slot is exclusively owned until its previous feedback finished.
     [allocators[i] reset];
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
-    ScrollView v = {base->width, base->height, base->mode == Glide ? y : y % PERIOD, COUNT};
-    if (base->mode == Packed || base->mode == Trimmed)
-        passes[i].colorAttachments[0].clearColor = base->background[scene];
+    ScrollView v = {base->width, base->height, fractional(base->mode) ? y : y % PERIOD, COUNT};
+    if (foldBackground(base->mode)) passes[i].colorAttachments[0].clearColor = base->background[scene];
     if (base->mode == Packed) v.rows = packedCount(base->packed[scene], v.offset, v.height);
     *(ScrollView *)((uint8_t *)uniforms.contents + 256 * i) = v;
     [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];

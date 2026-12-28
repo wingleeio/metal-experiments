@@ -22,7 +22,8 @@ static inline size_t address(id obj) {
 static id<MTLRenderPipelineState> makePipeline(id<MTLDevice> device, id<MTLLibrary> library, NSString *prefix,
                                                BOOL blending) {
     MTLRenderPipelineDescriptor *p = [MTLRenderPipelineDescriptor new];
-    p.vertexFunction = [library newFunctionWithName:[prefix stringByAppendingString:@"Vertex"]];
+    NSString *vs = [prefix isEqualToString:@"linear"] ? @"glide" : prefix;
+    p.vertexFunction = [library newFunctionWithName:[vs stringByAppendingString:@"Vertex"]];
     p.fragmentFunction = [library newFunctionWithName:[prefix stringByAppendingString:@"Fragment"]];
     MTLRenderPipelineColorAttachmentDescriptor *a = p.colorAttachments[0];
     a.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -37,7 +38,7 @@ static id<MTLRenderPipelineState> makePipeline(id<MTLDevice> device, id<MTLLibra
     return result;
 }
 
-static id<MTLTexture> coverage(id<MTLDevice> device, MaskBox *mapping) {
+static id<MTLTexture> coverage(id<MTLDevice> device, MaskBox *mapping, bool linear) {
     size_t w = 16 * 16, h = 6 * 32;
     CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
     CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);
@@ -58,7 +59,7 @@ static id<MTLTexture> coverage(id<MTLDevice> device, MaskBox *mapping) {
     const uint8_t *pixels = CGBitmapContextGetData(ctx);
     uint8_t scratch[MaskWidth * MaxMaskHeight];
     if (mapping) {
-        h = packMasks(pixels, mapping, scratch);
+        h = (linear ? packLinearMasks : packMasks)(pixels, mapping, scratch);
         check(h > 0, @"packed mask bounds", nil);
         w = MaskWidth;
         pixels = scratch;
@@ -148,8 +149,12 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         NSError *err = nil;
         id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
         check(lib != nil, @"scroll.metallib", err);
-        glyphs = makePipeline(device, lib, m == Packed ? @"packed" : m == Glide ? @"glide" : @"glyph", YES);
-        atlas = coverage(device, (m == Packed || m == Trimmed) ? boxes : NULL);
+        NSString *name = m == Packed        ? @"packed"
+                         : m == GlideLinear ? @"linear"
+                         : fractional(m)    ? @"glide"
+                                            : @"glyph";
+        glyphs = makePipeline(device, lib, name, YES);
+        atlas = coverage(device, foldBackground(m) ? boxes : NULL, m == GlideLinear);
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = m == Packed ? sizeof(PackedScene) : COUNT * QUADS * sizeof(ScrollQuad);
@@ -195,12 +200,24 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     ScrollQuad temp[COUNT * QUADS];
     ScrollQuad *dst = mode == Packed ? temp : scenes[i].contents;
     bool (*prepare)(ScrollQuad *, size_t, uint32_t, uint32_t, uint32_t) =
-        cards ? (mode == Glide ? scroll_glide_cards : scroll_cards) : scroll_rows;
+        cards ? (fractional(mode) ? scroll_glide_cards : scroll_cards) : scroll_rows;
     if (!prepare(dst, COUNT * QUADS, width, 0, generation)) return NO;
     uint32_t c = dst[0].color;
     background[i] = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
     if (mode == Packed) return packScene(packed[i], dst, boxes, width);
     if (mode == Trimmed) return trimScene(dst, boxes, width);
+    if (mode == GlideTrim || mode == GlideLinear) {
+        if (!trimScene(dst, boxes, width)) return NO;
+        // Keep a one-pixel strip at the incoming top edge. This blends
+        // the pass clear over the previous separator at fractional offsets.
+        for (unsigned j = 0; j < COUNT; ++j) {
+            ScrollQuad *q = dst + j * QUADS;
+            if (!q->w) {
+                q->w = width;
+                q->h = 1;
+            }
+        }
+    }
     return YES;
 }
 - (BOOL)encode:(id<MTLCommandBuffer>)cmd
@@ -210,7 +227,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     generation:(uint32_t)generation
           slot:(unsigned)slot
           mode:(DrawMode)kind {
-    ScrollView v = {width, (uint32_t)target.height, kind == Glide ? offset : offset % PERIOD, COUNT};
+    ScrollView v = {width, (uint32_t)target.height, fractional(kind) ? offset : offset % PERIOD, COUNT};
     id<MTLBuffer> geometry = scenes[scene];
     if (kind == Rebuild) {
         geometry = dynamic[slot];
@@ -227,7 +244,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     // The glyph pass blends. Clear avoids undefined destination values.
     a.loadAction = kind == Baked ? MTLLoadActionDontCare : MTLLoadActionClear;
     a.clearColor = MTLClearColorMake(0.08, 0.10 + (offset % 256) / 8192., 0.14, 1.0);
-    if (kind == Packed || kind == Trimmed) a.clearColor = background[scene];
+    if (foldBackground(kind)) a.clearColor = background[scene];
     if (kind == Packed) v.rows = packedCount(packed[scene], v.offset, v.height);
     id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
     a.texture = nil; // Never pin a drawable between display link callbacks.

@@ -23,10 +23,10 @@ static void readback(Renderer *r, id modern, id<MTLTexture> dst, uint32_t y, uin
         mipmapLevel:0];
 }
 
-static void compare(unsigned w, unsigned h, BOOL cards) {
+static void compare(unsigned w, unsigned h, BOOL cards, DrawMode mode) {
     Renderer *ref = [[Renderer alloc] initWithWidth:w height:h mode:Retained scenes:1 verify:NO cards:cards];
-    Renderer *smooth = [[Renderer alloc] initWithWidth:w height:h mode:Glide scenes:1 verify:NO cards:cards];
-    assert(ref->resourceBytes == smooth->resourceBytes);
+    Renderer *smooth = [[Renderer alloc] initWithWidth:w height:h mode:mode scenes:1 verify:NO cards:cards];
+    assert(ref->resourceBytes >= smooth->resourceBytes);
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
                                                                                  width:w
                                                                                 height:h
@@ -78,9 +78,9 @@ static void compare(unsigned w, unsigned h, BOOL cards) {
                 bytes += n;
             }
         }
-    printf(
-        "Glide %ux%u cards=%d Metal4=%d %llu bytes, max channel error %d, >2 errors %llu, interpolated %llu\n",
-        w, h, cards, modern != nil, bytes, worst, bad, changed);
+    printf("Glide variant=%d bytes=%lu %ux%u cards=%d Metal4=%d %llu bytes, max channel error %d, >2 errors "
+           "%llu, interpolated %llu\n",
+           mode, (unsigned long)smooth->resourceBytes, w, h, cards, modern != nil, bytes, worst, bad, changed);
     fflush(stdout);
     assert(changed && !bad);
     free(a);
@@ -90,14 +90,17 @@ static void compare(unsigned w, unsigned h, BOOL cards) {
 }
 
 int main(void) {
-    @autoreleasepool {
-        compare(987, 193, NO);
-    }
-    @autoreleasepool {
-        compare(1440, 288, NO);
-    }
-    @autoreleasepool {
-        compare(1191, 357, YES);
+    DrawMode variants[] = {Glide, GlideTrim, GlideLinear};
+    for (unsigned i = 0; i < sizeof(variants) / sizeof(*variants); ++i) {
+        @autoreleasepool {
+            compare(987, 193, NO, variants[i]);
+        }
+        @autoreleasepool {
+            compare(1440, 288, NO, variants[i]);
+        }
+        @autoreleasepool {
+            compare(1191, 357, YES, variants[i]);
+        }
     }
     return 0;
 }
