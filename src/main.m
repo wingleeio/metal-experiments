@@ -19,6 +19,7 @@ static BOOL dedicated(enum Driver d) {
 enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast, Flick, Replay };
 enum Document { None, OnMain, Worker };
 enum Timing { Immediate, Target, Minimum };
+enum Rest { Pause, Hold, Detach, Renew, Redraw };
 
 typedef struct {
     int width, height, hz, latency, cap, drawableCount, display;
@@ -27,6 +28,7 @@ typedef struct {
     DrawMode mode;
     TailFilter filter;
     enum Timing timing;
+    enum Rest rest;
     BOOL wave, cards, left;
     enum Driver driver;
     enum Input input;
@@ -509,10 +511,17 @@ static void deliver(void *context) {
     t->encoded = now();
     t->code = 7;
 }
+- (void)attachLink {
+    link = [[CAMetalDisplayLink alloc] initWithMetalLayer:layer];
+    link.preferredFrameLatency = config.latency;
+    link.preferredFrameRateRange = CAFrameRateRangeMake(config.hz, config.hz, config.hz);
+    link.delegate = self;
+    [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+}
 - (void)runLink {
     @autoreleasepool {
         loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
-        if (config.input == Static || config.input == Pulse) {
+        if (config.input == Static || config.input == Pulse || config.input == Replay) {
             CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(
                 NULL, kCFRunLoopAfterWaiting, true, 0,
                 ^(CFRunLoopObserverRef unused, CFRunLoopActivity activity) {
@@ -543,11 +552,7 @@ static void deliver(void *context) {
             legacy.preferredFrameRateRange = rates;
             [legacy addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
         } else {
-            link = [[CAMetalDisplayLink alloc] initWithMetalLayer:layer];
-            link.preferredFrameLatency = config.latency;
-            link.preferredFrameRateRange = rates;
-            link.delegate = self;
-            [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+            [self attachLink];
         }
         if (dedicated(config.driver)) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -729,16 +734,30 @@ static void deliver(void *context) {
     CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, ^{
         if (!atomic_load(&self->stopping)) {
             self->wakes++;
-            self->link.paused = NO;
-            self->legacy.paused = NO;
+            if (self->config.rest == Renew) {
+                [self attachLink];
+            } else if (self->config.rest == Detach) {
+                [self->link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+            } else {
+                self->link.paused = NO;
+                self->legacy.paused = NO;
+            }
         }
     });
     CFRunLoopWakeUp(loop);
 }
 - (void)pauseIfClean {
     if (config.input == ClockMotion || config.input == Tape || config.driver == Demand) return;
-    link.paused = YES;
-    legacy.paused = YES;
+    if (config.rest == Hold) return; // Fully subscribed negative control.
+    if (config.rest == Detach) {
+        [link removeFromRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+    } else if (config.rest == Renew) {
+        [link invalidate];
+        link = nil;
+    } else {
+        link.paused = YES;
+        legacy.paused = YES;
+    }
     ++pauses;
     atomic_store(&sleeping, true);
     if (atomic_load(&packet) != lastDrawn || atomic_load(&pending) >= 0) [self resume];
@@ -780,8 +799,9 @@ static void deliver(void *context) {
 - (void)consume:(Frame *)t update:(CAMetalDisplayLinkUpdate *)update {
     unsigned index = (unsigned)(t - frames);
     double arrived = t->callback;
-    if (config.driver != Demand && config.input != ClockMotion && config.input != Tape && !glideState.pending &&
-        atomic_load(&packet) == lastDrawn && atomic_load(&pending) < 0) {
+    if (config.rest != Redraw && config.driver != Demand && config.input != ClockMotion &&
+        config.input != Tape && !glideState.pending && atomic_load(&packet) == lastDrawn &&
+        atomic_load(&pending) < 0) {
         // Stay subscribed until the final drawable has feedback. No redundant
         // Metal work while it is outstanding. Retry only an unshown update.
         if (!lastSubmitted || !atomic_load_explicit(&lastSubmitted->shown, memory_order_acquire)) {
@@ -1116,6 +1136,7 @@ static void usage(int code) {
             "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
             "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
+            "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
             "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
             "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
@@ -1221,6 +1242,11 @@ static Settings options(int argc, const char **argv) {
         PICK("present", timing, "asap", Immediate)
         PICK("present", timing, "target", Target)
         PICK("present", timing, "minimum", Minimum)
+        PICK("rest", rest, "pause", Pause)
+        PICK("rest", rest, "hold", Hold)
+        PICK("rest", rest, "detach", Detach)
+        PICK("rest", rest, "renew", Renew)
+        PICK("rest", rest, "redraw", Redraw)
         PICK("filter", filter, "damped", Damped)
         PICK("filter", filter, "four", FourTap)
         PICK("filter", filter, "seven", SevenTap)
@@ -1267,7 +1293,8 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
+    if ((c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
+        (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
         ((c.record || c.motion) &&
          (c.verify || c.driver != Split || !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
         (c.filter != Damped && !fractional(c.mode)) ||

@@ -157,5 +157,20 @@
       "rawSecond": "--input replay --replay-motion lab/fixtures/mixed.csv --metal4 --screen 1 --cards --width 1327 --height 797",
       "linearSecond": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --cards --width 1327 --height 797"
     }
+  },
+  "wake": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "pause": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1",
+      "hold": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest hold",
+      "detach": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest detach",
+      "renew": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest renew",
+      "redraw": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --rest redraw",
+      "two": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --drawables 2",
+      "latency": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --latency 2"
+    }
   }
 }
