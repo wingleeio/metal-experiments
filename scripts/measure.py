@@ -155,7 +155,7 @@ def one(exe, folder, label, args, iteration, duration, warmup, suite):
     if result.returncode:
         raise SystemExit(f'{key} failed. Inspect the raw data and display visibility.')
 
-def main():
+def main(run_trial=one):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("suite",choices=PAIRS)
     p.add_argument("--folder",type=Path,required=True)
@@ -204,5 +204,5 @@ def main():
                         m['trace_sha256']!=sha(folder/(key+'.csv.gz'))):
                         p.error(f"{prior} is incomplete or invalid. Keep the rejected trial separate.")
                     continue
-            one(exe, folder, label, PAIRS[opts.suite][label], i, opts.seconds,opts.warmup,opts.suite)
+            run_trial(exe, folder, label, PAIRS[opts.suite][label], i, opts.seconds,opts.warmup,opts.suite)
 if __name__=='__main__': main()

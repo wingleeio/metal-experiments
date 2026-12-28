@@ -77,5 +77,33 @@
       "compact": "--mode glide-compact",
       "empty": "--mode glide-empty"
     }
+  },
+  "start": {
+    "rounds": 6,
+    "warmup": 1.9,
+    "seconds": 3.1,
+    "seed": 36192,
+    "base": "--input static --filter paced --mode glide-spans --metal4 --retire-ms 1200",
+    "cases": {
+      "original": "",
+      "confirmed": "--confirm-first",
+      "worker": "--driver demand --retry-final --drawables 2 --submit-on-worker",
+      "workerConfirmed": "--driver demand --retry-final --drawables 2 --submit-on-worker --confirm-first"
+    }
+  },
+  "slots": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 81685,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --mode glide-spans --metal4 --confirm-first",
+    "cases": {
+      "rotate": "",
+      "pinned": "--reuse-first",
+      "dual": "--drawables 2",
+      "pinnedDual": "--drawables 2 --reuse-first",
+      "single": "--reuse-first --cap 1",
+      "worker": "--driver demand --drawables 2 --retry-final --submit-on-worker --reuse-first"
+    }
   }
 }

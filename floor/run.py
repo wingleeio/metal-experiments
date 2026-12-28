@@ -16,6 +16,35 @@ def write(path, obj):
     path.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
 
 
+def visible_trial(exe, folder, label, flags, iteration, duration, warmup, suite):
+    """Retry only a documented occlusion. Keep every invalid attempt."""
+    name = f"{label}-{iteration:02}"
+    log = folder / (name + ".json")
+    for attempt in range(1, 4):
+        try:
+            return measure.one(exe, folder, label, flags, iteration, duration, warmup, suite)
+        except SystemExit:
+            if not log.exists() or attempt == 3:
+                raise
+            m = json.loads(log.read_text())
+            if (
+                m["exit_status"] != 3
+                or m["errors"]
+                or m["overflow"]
+                or (m["visible_start"] and m["visible_end"] and not m["occlusions"])
+            ):
+                raise
+            target = folder / "occluded" / str(attempt)
+            target.mkdir(exist_ok=True, parents=True)
+            for path in (log, folder / (name + ".csv.gz")):
+                if (target / path.name).exists():
+                    raise
+                path.rename(target / path.name)
+            if "asleep 1" in sp.check_output([ROOT / "build/display"], text=True):
+                raise
+            print("Occluded, repeating this launch on the same screen.", flush=True)
+
+
 def screen(name, folder):
     plan = json.loads((ROOT / "floor/plan.json").read_text())[name]
     if folder.exists():
@@ -34,7 +63,7 @@ def screen(name, folder):
     with energy.open("x") as stream:
         p = sp.Popen([meter, "--residency"], stdout=stream)
     try:
-        measure.main()
+        measure.main(visible_trial)
     finally:
         p.terminate()
         status = p.wait(timeout=10)
@@ -42,6 +71,7 @@ def screen(name, folder):
             energy.replace(folder / "energy.csv")
             meta = folder / "environment.json"
             env = json.loads(meta.read_text())
+            plan["order"] = list(plan["cases"])
             env.update(
                 plan=plan,
                 display=display,
