@@ -1,0 +1,20 @@
+{
+  "scan": {
+    "rounds": 4,
+    "warmup": 2,
+    "seconds": 8,
+    "seed": 158274,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced",
+    "cases": {
+      "linear": "--mode glide-linear",
+      "compact": "--mode glide-compact",
+      "opaque": "--mode glide-spans",
+      "cached": "--mode glide-cache",
+      "compute": "--mode glide-compute",
+      "empty": "--mode glide-empty",
+      "linear4": "--mode glide-linear --metal4",
+      "opaque4": "--mode glide-spans --metal4",
+      "empty4": "--mode glide-empty --metal4"
+    }
+  }
+}

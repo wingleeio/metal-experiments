@@ -148,3 +148,101 @@ fragment half4 linearFragment(GlideVaryings in [[stage_in]], texture2d<half> atl
     }
     return half4(in.color * a, a);
 }
+
+// Same blending and texel addresses as linearFragment. The compact
+// variant visits live instances only, in their original paint order.
+vertex GlideVaryings compactVertex(constant Viewport &v [[buffer(0)]],
+                                    device const PackedScene &s [[buffer(1)]],
+                                    uint corner [[vertex_id]], uint id [[instance_id]]) {
+    uint offset = v.offset & 65535u;
+    uint f = v.offset >> 16;
+    uint index = uint(s.prefix[offset / 96u]) + id;
+    uint end = s.prefix[32];
+    bool wrap = index >= end;
+    uint2 q = s.quads[wrap ? index - end : index];
+    uint x = q.x & 16383u;
+    uint y = ((q.x >> 14u) & 4095u) + (wrap ? 3072u : 0u);
+    bool mask = (q.y & 0x80000000u) != 0;
+    uint2 size = mask ? uint2((q.y >> 16) & 255u, (q.y >> 24) & 127u)
+                      : uint2(q.y & 65535u, q.y >> 16);
+    uint2 uv = uint2(q.y & 255u, (q.y >> 8) & 255u);
+    uint extra = f ? 1u : 0u;
+    float2 local = float2(uint2(corner & 1, corner >> 1) * (size + uint2(0, extra)));
+    local.y -= float(extra);
+    float2 p = local + float2(x, int(y) - int(offset));
+    float2 xy = fma(p, float2(2.0f, -2.0f) / float2(v.width, v.height), float2(-1, 1));
+    half3 rgb = half3(as_type<uchar4>(s.colors[q.x >> 26]).zyx) / 255.0h;
+    bool rowEnd = !x && size.x == v.width && (y + size.y) % 96u == 0;
+    return {float4(xy, 0, 1), local, rgb, half(float(f) / 65536.0f), uv, size.y,
+            mask ? 0u : rowEnd ? 2u : 1u};
+}
+
+struct SpanScene {
+    uint colors[64];
+    ushort prefix[36];
+    uint2 quads[4000];
+};
+static_assert(sizeof(SpanScene) == 32328, "incompatible span layout");
+
+struct SpanVaryings {
+    float4 position [[position]];
+    float2 uv;
+    half3 front [[flat]];
+    half3 back [[flat]];
+    half fraction [[flat]];
+    uint mask [[flat]];
+};
+
+vertex SpanVaryings spanVertex(constant Viewport &v [[buffer(0)]],
+                               device const SpanScene &s [[buffer(1)]],
+                               uint corner [[vertex_id]], uint id [[instance_id]]) {
+    uint offset = v.offset & 65535u;
+    half f = half(float(v.offset >> 16) / 65536.0f);
+    uint index = uint(s.prefix[offset / 96u]) + id;
+    uint end = s.prefix[32];
+    bool wrap = index >= end;
+    uint2 q = s.quads[wrap ? index - end : index];
+    uint mask = q.y >> 31;
+    int y = int((q.x >> 14) & 4095u) + (wrap ? 3072 : 0) - int(offset);
+    uint2 size = mask ? uint2(((q.y >> 15) & 15u) + 1, ((q.y >> 19) & 31u) + 2)
+                      : uint2(q.y & 65535u, (q.y >> 16) & 127u);
+    float2 local = float2(uint2(corner & 1, corner >> 1) * size);
+    local.y -= float(mask);
+    float2 p = local + float2(q.x & 16383u, y);
+    float2 xy = fma(p, float2(2.0f, -2.0f) / float2(v.width, v.height), float2(-1, 1));
+    half3 a = half3(as_type<uchar4>(s.colors[q.x >> 26]).zyx) / 255.0h;
+    // The baseline premultiplies with half precision. Its destination
+    // is a normalized byte from tile memory. Convert that through float
+    // so it rounds the same way before the final half-precision FMA.
+    half3 b = half3(float3(as_type<uchar4>(s.colors[(q.y >> 24) & 63]).zyx) / 255.0f);
+    half coverage = (q.y & (1u << 30)) ? 1.0h - f : f;
+    half3 edge = fma(b, 1.0h - coverage, a * coverage);
+    bool transition = !mask && (q.y & (1u << 23));
+    float2 uv = local + float2(q.y & 127u, (q.y >> 7) & 255u);
+    return {float4(xy, 0, 1), uv, transition ? edge : a, b, f, mask};
+}
+
+fragment half4 spanFragment(SpanVaryings in [[stage_in]], texture2d<half> atlas [[texture(0)]]) {
+    if (!in.mask) return half4(in.front, 1.0h);
+    constexpr sampler s(coord::pixel, filter::linear, address::clamp_to_zero);
+    half coverage = atlas.sample(s, floor(in.uv) + float2(0.5f, 0.5f + float(in.fraction))).r;
+    return half4(fma(in.back, 1.0h - coverage, in.front * coverage), 1.0h);
+}
+
+// Cached color controls use a single native-size image. Repeat only in
+// the vertical direction. Both kernels sample the same two adjacent rows.
+static inline half4 cachedSample(texture2d<half> strip, uint2 p, uint offset) {
+    constexpr sampler s(coord::normalized, filter::linear, s_address::clamp_to_edge, t_address::repeat);
+    uint y = p.y + (offset & 65535u);
+    float f = float(offset >> 16) / 65536.0f;
+    float2 uv = float2(float(p.x) + 0.5f, float(y) + 0.5f + f);
+    return strip.sample(s, uv / float2(strip.get_width(), strip.get_height()), level(0));
+}
+fragment half4 cacheFragment(BlitVaryings in [[stage_in]], texture2d<half> strip [[texture(0)]]) {
+    return cachedSample(strip, uint2(in.position.xy), in.offset);
+}
+kernel void cacheCompute(constant Viewport &v [[buffer(0)]], texture2d<half> strip [[texture(0)]],
+                         texture2d<half, access::write> output [[texture(1)]],
+                         uint2 p [[thread_position_in_grid]]) {
+    output.write(cachedSample(strip, p, v.offset), p);
+}

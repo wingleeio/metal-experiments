@@ -5,12 +5,32 @@
 #import "Pack.h"
 
 enum { ROW_HEIGHT = 96, COUNT = 32, PERIOD = COUNT * ROW_HEIGHT, QUADS = 80, SLOTS = 3, SCENES = 5 };
-typedef enum { Retained, Rebuild, Baked, Clear, Packed, Trimmed, Glide, GlideTrim, GlideLinear } DrawMode;
+typedef enum {
+    Retained,
+    Rebuild,
+    Baked,
+    Clear,
+    Packed,
+    Trimmed,
+    Glide,
+    GlideTrim,
+    GlideLinear,
+    GlideCompact,
+    GlideSpans,
+    GlideEmpty,
+    GlideCache,
+    GlideCompute
+} DrawMode;
+static inline bool colorCache(DrawMode m) {
+    return m == GlideCache || m == GlideCompute;
+}
 static inline bool fractional(DrawMode m) {
-    return m == Glide || m == GlideTrim || m == GlideLinear;
+    return m == Glide || m == GlideTrim || m == GlideLinear || m == GlideCompact || m == GlideSpans ||
+           m == GlideEmpty || colorCache(m);
 }
 static inline bool foldBackground(DrawMode m) {
-    return m == Packed || m == Trimmed || m == GlideTrim || m == GlideLinear;
+    return m == Packed || m == Trimmed || m == GlideTrim || m == GlideLinear || m == GlideCompact ||
+           m == GlideSpans || m == GlideEmpty;
 }
 
 @interface Renderer : NSObject {
@@ -18,6 +38,7 @@ static inline bool foldBackground(DrawMode m) {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     id<MTLRenderPipelineState> glyphs, blit;
+    id<MTLComputePipelineState> compute;
     id<MTLTexture> atlas, strip;
     id<MTLBuffer> scenes[SCENES], dynamic[SLOTS];
     MTLRenderPassDescriptor *passes[SLOTS];
@@ -29,6 +50,7 @@ static inline bool foldBackground(DrawMode m) {
     MTLClearColor background[SCENES];
     MaskBox boxes[PackCells];
     PackedScene *packed[SCENES];
+    SpanScene *spans[SCENES];
 }
 - (instancetype)initWithWidth:(uint32_t)w
                        height:(uint32_t)h
@@ -52,3 +74,12 @@ static inline bool foldBackground(DrawMode m) {
 - (CGImageRef)copyRows CF_RETURNS_RETAINED;
 - (int)verify:(NSString *)file;
 @end
+
+static inline void configureViewport(Renderer *r, DrawMode mode, unsigned scene, ScrollView *v) {
+    if (mode == Packed)
+        v->rows = packedCount(r->packed[scene], v->offset, v->height);
+    else if (mode == GlideCompact || mode == GlideSpans) {
+        const uint16_t *prefix = mode == GlideCompact ? r->packed[scene]->prefix : r->spans[scene]->prefix;
+        v->rows = fractionalCount(prefix, v->offset, v->height);
+    }
+}

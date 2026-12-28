@@ -18,7 +18,10 @@ static inline size_t address(id obj) {
     uniforms = [device newBufferWithLength:256 * SLOTS options:MTLResourceStorageModeShared];
     if (!commands || !resources || !uniforms) return nil;
     [resources addAllocation:uniforms];
-    [resources addAllocation:base->atlas];
+    if (base->atlas.buffer)
+        [resources addAllocation:base->atlas.buffer];
+    else
+        [resources addAllocation:base->atlas];
     for (unsigned i = 0; i < base->sceneCount; ++i)
         [resources addAllocation:base->scenes[i]];
     [resources commit];
@@ -51,14 +54,17 @@ static inline size_t address(id obj) {
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
     ScrollView v = {base->width, base->height, fractional(base->mode) ? y : y % PERIOD, COUNT};
     if (foldBackground(base->mode)) passes[i].colorAttachments[0].clearColor = base->background[scene];
-    if (base->mode == Packed) v.rows = packedCount(base->packed[scene], v.offset, v.height);
+    configureViewport(base, base->mode, scene, &v);
     *(ScrollView *)((uint8_t *)uniforms.contents + 256 * i) = v;
     [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];
     MTLRenderPassColorAttachmentDescriptor *color = passes[i].colorAttachments[0];
     color.texture = target;
     id<MTL4RenderCommandEncoder> e = [buffers[i] renderCommandEncoderWithDescriptor:passes[i]];
     color.texture = nil;
-    if (e) scroll_encode4(address(e), address(base->glyphs), address(tables[i]), v);
+    if (e && base->mode == GlideEmpty)
+        [e endEncoding];
+    else if (e)
+        scroll_encode4(address(e), address(base->glyphs), address(tables[i]), v);
     [buffers[i] endCommandBuffer];
     return e != nil;
 }

@@ -58,7 +58,8 @@ unsigned packLinearMasks(const uint8_t *r8, MaskBox *boxes, uint8_t *dest) {
 
 // Preserve paint order. Only the first, full, opaque rectangle of a row
 // may fold into the pass clear. Zero-area padding and empty masks disappear.
-bool packScene(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
+static bool buildPacked(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width,
+                        bool subpixel) {
     if (!out || !in || !boxes || width > 16384 || !width) return false;
     unsigned n = 0, colors = 1;
     out->colors[0] = in[0].color;
@@ -67,7 +68,11 @@ bool packScene(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uin
         for (unsigned i = 0; i < PackPerRow; ++i) {
             ScrollQuad q = in[row * PackPerRow + i];
             if (i == 0 && (q.u != UINT16_MAX || q.x || q.y || q.w != width || q.h != PackHeight)) return false;
-            if (!q.w || !q.h || (!i && q.color == out->colors[0])) continue;
+            if (!q.w || !q.h) continue;
+            if (!i && q.color == out->colors[0]) {
+                if (!subpixel) continue;
+                q.h = 1;
+            }
             if ((unsigned)q.x + q.w > width || q.y + q.h > PackHeight) return false;
             uint32_t x = q.x, y = q.y + row * PackHeight;
             uint32_t extent = q.w | ((uint32_t)q.h << 16);
@@ -114,5 +119,118 @@ bool trimScene(ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
         q->u = a.x;
         q->v = a.y;
     }
+    return true;
+}
+
+bool packScene(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
+    return buildPacked(out, in, boxes, width, false);
+}
+bool packFractional(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
+    return buildPacked(out, in, boxes, width, true);
+}
+
+_Static_assert(sizeof(SpanScene) == 32328 && offsetof(SpanScene, quads) == 328, "opaque span ABI");
+static unsigned palette(SpanScene *out, unsigned *colors, uint32_t c) {
+    unsigned i = 0;
+    while (i < *colors && out->colors[i] != c)
+        i++;
+    if (i == *colors && i < 64) out->colors[(*colors)++] = c;
+    return i;
+}
+static bool pushSpan(SpanScene *out, unsigned *n, ColorSpan span) {
+    if (*n == SpanLimit || span.a >= 64 || span.b >= 64 || span.x >= 16384 || span.y >= 4096 || !span.w ||
+        !span.h)
+        return false;
+    uint32_t pos = span.x | ((uint32_t)span.y << 14) | ((uint32_t)span.a << 26);
+    uint32_t extent = ((uint32_t)span.b << 24);
+    if (span.u == SolidSpan) {
+        if (span.h >= 128 || span.v > 2) return false;
+        extent |= span.w | ((uint32_t)span.h << 16) | (span.v ? 1u << 23 : 0u) | (span.v == 2 ? 1u << 30 : 0u);
+    } else {
+        if (span.w > 16 || span.h > 32 || span.u >= 128) return false;
+        extent |= PackedFlag | span.u | ((uint32_t)span.v << 7) | ((uint32_t)(span.w - 1) << 15) |
+                  ((uint32_t)(span.h - 1) << 19);
+    }
+    out->quads[(*n)++] = (PackedQuad){pos, extent};
+    return true;
+}
+
+// Prepare one row at a time. Keep a temporary 8-bit map, never a color
+// image of the whole document. Paint solid interiors in their original
+// order. Resolve each changed scanline as a run of adjacent color pairs.
+// The GPU interpolates a run once per vertex. Only the cropped glyphs
+// need per-fragment coverage. This proof requires a flat, opaque backdrop.
+bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w, uint8_t *scratch,
+               size_t bytes) {
+    if (!out || !in || !scratch || !boxes || !w || w > 16384 || bytes < (PackHeight + 1) * w) return false;
+    unsigned colors = 0, n = 0;
+    for (unsigned row = 0; row < PackRows; row++) {
+        const ScrollQuad *r = in + row * PackPerRow;
+        if (r[0].u != UINT16_MAX || r[0].x || r[0].y || r[0].w != w || r[0].h != PackHeight) return false;
+        if (palette(out, &colors, r[0].color) >= 64) return false;
+    }
+    if (!trimScene(in, boxes, w)) return false;
+    for (unsigned row = 0; row < PackRows; row++) {
+        ScrollQuad *r = in + row * PackPerRow;
+        unsigned y0 = row * PackHeight;
+        out->prefix[row] = n;
+        // trimScene folded the clear-colored background.
+        memset(scratch, 0, w * PackHeight);
+        uint8_t shades[PackPerRow + 1] = {0};
+        shades[PackPerRow] = palette(out, &colors, in[((row + 1) % PackRows) * PackPerRow].color);
+        memset(scratch + w * PackHeight, PackPerRow, w);
+        for (unsigned i = 0; i < PackPerRow; ++i) {
+            ScrollQuad q = r[i];
+            if (!q.w || !q.h) continue;
+            if (q.x + q.w > w || q.y + q.h > PackHeight || (i && !q.y)) return false;
+            if (q.u != UINT16_MAX) continue;
+            unsigned shade = shades[i] = palette(out, &colors, q.color);
+            if (!pushSpan(out, &n, (ColorSpan){q.x, y0 + q.y, q.w, q.h, shade, shade, SolidSpan, 0}))
+                return false;
+            for (unsigned y = q.y; y < q.y + q.h; y++)
+                memset(scratch + y * w + q.x, i, q.w);
+        }
+        for (unsigned y = 0; y < PackHeight; ++y) {
+            const uint8_t *a = scratch + y * w, *b = a + w;
+            if (!memcmp(a, b, w)) continue;
+            for (unsigned x = 0; x < w;) {
+                unsigned start = x++;
+                if (a[start] == b[start]) continue;
+                while (x < w && a[x] == a[start] && b[x] == b[start])
+                    ++x;
+                const bool entering = b[start] > a[start];
+                const unsigned fg = shades[entering ? b[start] : a[start]];
+                const unsigned bg = shades[entering ? a[start] : b[start]];
+                if (!pushSpan(out, &n,
+                              (ColorSpan){start, y0 + y, x - start, 1, fg, bg, SolidSpan, entering ? 1 : 2}))
+                    return false;
+            }
+        }
+        for (unsigned i = 0; i < PackPerRow; ++i) {
+            ScrollQuad q = r[i];
+            if (!q.w || !q.h || q.u == UINT16_MAX) continue;
+            if (!q.y || q.u >= SolidSpan || q.v > 255) return false;
+            // A later fill over a glyph cannot be reordered.
+            for (unsigned j = i + 1; j < PackPerRow; ++j) {
+                ScrollQuad f = r[j];
+                if (f.u == UINT16_MAX && f.w && f.h && f.x < q.x + q.w && f.x + f.w > q.x && f.y <= q.y + q.h &&
+                    f.y + f.h >= q.y)
+                    return false;
+            }
+            unsigned bg = scratch[q.y * w + q.x];
+            if (bg >= PackPerRow) return false;
+            for (unsigned y = q.y - 1; y <= q.y + q.h; ++y) {
+                uint8_t *p = scratch + y * w + q.x;
+                for (unsigned k = 0; k < q.w; ++k)
+                    if (p[k] != bg) return false;
+                if (y < q.y + q.h) memset(p, 255, q.w);
+            }
+            if (!pushSpan(
+                    out, &n,
+                    (ColorSpan){q.x, y0 + q.y, q.w, q.h, palette(out, &colors, q.color), shades[bg], q.u, q.v}))
+                return false;
+        }
+    }
+    out->prefix[PackRows] = n;
     return true;
 }

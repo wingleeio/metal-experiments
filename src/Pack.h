@@ -38,3 +38,31 @@ static inline uint32_t packedCount(const PackedScene *s, uint32_t offset, uint32
     return (last - s->prefix[first]) | PackedFlag;
 }
 bool trimScene(ScrollQuad *in, const MaskBox *boxes, uint32_t width);
+
+// Fractional versions preserve the top transition of a row folded into
+// the render-pass clear. The prefix table indexes only surviving quads.
+bool packFractional(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uint32_t width);
+
+// A specialized static group with opaque fills and small isolated glyphs.
+// A solid span carries the two colors on either side of its vertical edge.
+// A glyph carries its foreground and the flat color behind its whole cell.
+enum { SpanLimit = 4000, SolidSpan = 255 };
+typedef struct {
+    uint16_t x, y, w, h;
+    uint8_t a, b, u, v;
+} ColorSpan;
+typedef struct {
+    uint32_t colors[64];
+    uint16_t prefix[36];
+    PackedQuad quads[SpanLimit];
+} SpanScene;
+
+// Reject unsupported groups during preparation, before publication.
+bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t width, uint8_t *scratch,
+               size_t bytes);
+static inline uint32_t fractionalCount(const uint16_t *prefix, uint32_t packed, uint32_t height) {
+    unsigned y = packed & 65535u, first = y / PackHeight;
+    unsigned end = (y + height + (packed >> 16 ? 1 : 0) + PackHeight - 1) / PackHeight;
+    unsigned last = end <= PackRows ? prefix[end] : prefix[PackRows] + prefix[end - PackRows];
+    return (last - prefix[first]) | PackedFlag;
+}

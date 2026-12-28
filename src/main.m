@@ -6,6 +6,7 @@
 #import "Counters.h"
 #import "Metal4.h"
 #include <sys/resource.h>
+#include <libproc.h>
 #include <mach/mach.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +61,30 @@ static double cpuTime(void) {
     struct rusage r;
     getrusage(RUSAGE_SELF, &r);
     return r.ru_utime.tv_sec + r.ru_stime.tv_sec + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6;
+}
+// Two process snapshots per run. The kernel CPU accounting counter is
+// separate from system-wide GPU rail estimates and Metal GPU times.
+typedef struct {
+    struct rusage_info_v6 ru;
+    bool valid;
+} ProcessUsage;
+static ProcessUsage processUsage(void) {
+    ProcessUsage u = {0};
+    u.valid = proc_pid_rusage(getpid(), RUSAGE_INFO_V6, (rusage_info_t *)&u.ru) == 0;
+    return u;
+}
+static void reportUsage(ProcessUsage a, ProcessUsage b) {
+    if (!a.valid || !b.valid) return;
+#define DELTA(name, field)                                                                                     \
+    if (b.ru.field >= a.ru.field) printf("\"" name "\":%llu,", b.ru.field - a.ru.field)
+    DELTA("instructions", ri_instructions);
+    DELTA("cycles", ri_cycles);
+    DELTA("process_energy_nj", ri_energy_nj);
+    DELTA("interrupt_wakes", ri_interrupt_wkups);
+    DELTA("package_wakes", ri_pkg_idle_wkups);
+    DELTA("pageins", ri_pageins);
+#undef DELTA
+    printf("\"peak_bytes\":%llu,", b.ru.ri_lifetime_max_phys_footprint);
 }
 static uint64_t footprint(void) {
     task_vm_info_data_t info;
@@ -129,6 +154,7 @@ typedef struct {
     atomic_bool sleeping, stopping;
     uint64_t lastDrawn;
     double epoch, startTime, endTime, cpuStart, cpuEnd, wheelOffset, scale;
+    ProcessUsage usageStart, usageEnd;
     uint64_t startBytes, endBytes, startMetal, endMetal;
     BOOL wasVisible, isVisible;
     atomic_bool latestVisibility;
@@ -376,7 +402,7 @@ static void deliver(void *context) {
     layer = [CAMetalLayer layer];
     layer.device = renderer->device;
     layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    layer.framebufferOnly = YES;
+    layer.framebufferOnly = config.mode != GlideCompute;
     layer.presentsWithTransaction = NO;
     layer.displaySyncEnabled = YES;
     layer.maximumDrawableCount = config.drawableCount;
@@ -710,6 +736,7 @@ static void deliver(void *context) {
         if (self->animated) self->caStart = self->animated.presentationLayer.transform.m42;
         self->loadStart = cpuLoad();
         self->wakeStart = atomic_load(&self->wakeCount);
+        self->usageStart = processUsage();
         self->cpuStart = cpuTime();
         self->startTime = now();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, self->config.duration * NSEC_PER_SEC), clockQueue, ^{
@@ -1037,6 +1064,7 @@ static void deliver(void *context) {
 - (void)finish {
     endTime = now();
     cpuEnd = cpuTime();
+    usageEnd = processUsage();
     if (animated) caEnd = animated.presentationLayer.transform.m42;
     wakeEnd = atomic_load(&wakeCount);
     loadEnd = cpuLoad();
@@ -1128,6 +1156,7 @@ static void deliver(void *context) {
     printf("{\"screen\":%d,\"thermal_state\":%ld,\"ca_image_bytes\":%llu,\"ca_start\":%.4f,\"ca_end\":%.4f,",
            config.display, (long)NSProcessInfo.processInfo.thermalState,
            animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
+    reportUsage(usageStart, usageEnd);
     if (stages)
         printf("\"gpu_tick_us\":%.14g,\"cpu_ticks_per_second\":%.14g,", stages.microsecondsPerTick,
                stages.cpuNanosecondsPerSecond);
@@ -1163,7 +1192,10 @@ static void usage(int code) {
         stderr,
         "Dream scroll lab, fixed window on the primary display\n"
         "  --verify [--png FILE]  |  --csv FILE [options]\n"
-        "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
+        "  --mode "
+        "retained|packed|trimmed|glide|glide-trim|glide-linear|glide-compact|glide-spans|glide-empty|glide-"
+        "cache|glide-compute|rebuild|"
+        "baked|clear  --driver "
         "split|main|legacy|ahead|ticket|demand|ca|layer\n"
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
@@ -1288,6 +1320,11 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "glide", Glide)
         PICK("mode", mode, "glide-trim", GlideTrim)
         PICK("mode", mode, "glide-linear", GlideLinear)
+        PICK("mode", mode, "glide-compact", GlideCompact)
+        PICK("mode", mode, "glide-spans", GlideSpans)
+        PICK("mode", mode, "glide-empty", GlideEmpty)
+        PICK("mode", mode, "glide-cache", GlideCache)
+        PICK("mode", mode, "glide-compute", GlideCompute)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
         PICK("mode", mode, "clear", Clear)
@@ -1325,14 +1362,16 @@ static Settings options(int argc, const char **argv) {
     }
     BOOL coastDemand =
         c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
-    if ((c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
+    if ((colorCache(c.mode) && (c.four || c.counters || c.document != None)) ||
+        (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
         ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand) || !c.csv ||
                                     !strcmp(c.csv, c.record ? c.record : c.motion))) ||
         (c.filter != Damped && !fractional(c.mode)) ||
-        (fractional(c.mode) &&
-         ((c.driver != Split && !coastDemand) ||
-          (c.input != Wheel && c.input != Coast && c.input != Flick && c.input != Replay) || c.verify)) ||
+        (fractional(c.mode) && ((c.driver != Split && !coastDemand) ||
+                                (c.input != Wheel && c.input != Coast && c.input != Flick &&
+                                 c.input != Replay && c.input != Static) ||
+                                c.verify)) ||
         ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
@@ -1357,7 +1396,8 @@ static Settings options(int argc, const char **argv) {
         c.warmup < 0 || c.warmup > 30 || c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 ||
         c.stallMS > 100 || c.tapeHz < 10 || c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 ||
         c.lateUS < 0 || c.lateUS > 50000 || c.lateEvery < 1 ||
-        (c.document != None && c.mode != Retained && c.mode != Packed && c.mode != Trimmed) ||
+        (c.document != None && c.mode != Retained && c.mode != Packed && c.mode != Trimmed &&
+         c.mode != GlideLinear && c.mode != GlideCompact && c.mode != GlideSpans) ||
         (c.lean && c.input != ClockMotion && c.input != Tape) || (c.png && !c.verify) ||
         (c.admission && (c.lean || c.driver >= Legacy)))
         usage(2);

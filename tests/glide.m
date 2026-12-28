@@ -26,17 +26,17 @@ static void readback(Renderer *r, id modern, id<MTLTexture> dst, uint32_t y, uin
 static void compare(unsigned w, unsigned h, BOOL cards, DrawMode mode) {
     Renderer *ref = [[Renderer alloc] initWithWidth:w height:h mode:Retained scenes:1 verify:NO cards:cards];
     Renderer *smooth = [[Renderer alloc] initWithWidth:w height:h mode:mode scenes:1 verify:NO cards:cards];
-    assert(ref->resourceBytes >= smooth->resourceBytes);
+    if (!colorCache(mode)) assert(ref->resourceBytes >= smooth->resourceBytes);
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
                                                                                  width:w
                                                                                 height:h
                                                                              mipmapped:NO];
     d.storageMode = MTLStorageModeShared;
-    d.usage = MTLTextureUsageRenderTarget;
+    d.usage = MTLTextureUsageRenderTarget | (mode == GlideCompute ? MTLTextureUsageShaderWrite : 0);
     id<MTLTexture> dst = [ref->device newTextureWithDescriptor:d];
     id modern = nil;
     if (@available(macOS 26.0, *)) {
-        if ([ref->device supportsFamily:MTLGPUFamilyMetal4]) {
+        if (!colorCache(mode) && [ref->device supportsFamily:MTLGPUFamilyMetal4]) {
             modern = [[MetalFour alloc] initWithRenderer:smooth layer:nil];
             assert(modern);
         }
@@ -90,7 +90,7 @@ static void compare(unsigned w, unsigned h, BOOL cards, DrawMode mode) {
 }
 
 int main(void) {
-    DrawMode variants[] = {Glide, GlideTrim, GlideLinear};
+    DrawMode variants[] = {Glide, GlideTrim, GlideLinear, GlideCompact, GlideSpans, GlideCache, GlideCompute};
     for (unsigned i = 0; i < sizeof(variants) / sizeof(*variants); ++i) {
         @autoreleasepool {
             compare(987, 193, NO, variants[i]);
