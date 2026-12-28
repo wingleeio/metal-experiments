@@ -5,19 +5,19 @@ from bisect import bisect_left
 import csv
 import gzip
 import json
-import math
 from pathlib import Path
-from statistics import mean, median
+from statistics import median
 import subprocess as sp
 from score import ROOT, sha, judge
 from analyze import write_table
 
 # Counterbalance the order of the display assignments. The presenter under
-# test is always on display 0. The probe is always in a nonoverlapping corner.
+# test stays on one display. The probe is always in a nonoverlapping corner.
 ORDER = [0,1,1,0,1,0,0,1]
 LAGS = [-127,-83,-47,-23,23,47,83,127]
 
-def run(folder, seconds, single):
+def run(folder, seconds, single, mirror=False):
+    subject=int(mirror)
     folder.mkdir(parents=True, exist_ok=False)
     exe=ROOT/'build/scroll'
     screens=sp.check_output([ROOT/'build/display'],text=True)
@@ -26,17 +26,19 @@ def run(folder, seconds, single):
     screenlist=[s for s in screens.splitlines() if ' maxHz ' in s]
     for s in screenlist[:1 if single else 2]:
         if 'asleep 0' not in s or 'maxHz 120 ' not in s: raise SystemExit('Wake a 120 Hz display first.')
-    if float(screenlist[0].split('size pts ')[1].split()[0])*float(screenlist[0].split(' scale ')[1].split()[0])<2400:
+    if float(screenlist[subject].split('size pts ')[1].split()[0])*float(screenlist[subject].split(' scale ')[1].split()[0])<2400:
         raise SystemExit('Use a wider screen for the two panels.')
-    plan={'order':[0]*4 if single else ORDER,'display':screens,'seconds':seconds,
+    plan={'order':[0]*4 if single else [x ^ subject for x in ORDER],'subject':subject,'list_first':mirror,'display':screens,'seconds':seconds,
           'lag_slots':LAGS,'executable':sha(exe),'shader':sha(exe.with_name('scroll.metallib')),
           'sources':{str(p.relative_to(ROOT)):sha(p) for p in sorted((ROOT/'src').glob('*')) if p.is_file()}}
     (folder/'plan.json').write_text(json.dumps(plan,indent=2)+'\n')
     for i,display in enumerate(plan['order'],1):
         tasks={}
         try:
-            for name,flags in [('probe',['--screen',str(display),'--mode','clear','--left','--width','800','--height','32']),
-                               ('list',['--screen','0','--metal4'])]:
+            pair=[('probe',['--screen',str(display),'--mode','clear','--left','--width','800','--height','32']),
+                  ('list',['--screen',str(subject),'--metal4'])]
+            if mirror: pair.reverse()
+            for name,flags in pair:
                 key=f'{name}-{i:02}'
                 raw=folder/(key+'.csv')
                 args=['--seconds',str(seconds),'--warmup','1','--hz','120',*flags]
@@ -52,7 +54,7 @@ def run(folder, seconds, single):
                 meta.update(label=name,iteration=i,trial=key,args=args,exit_status=proc.returncode,
                         trace_sha256=sha(gz),windowserver_whole_run_pct=None)
                 (folder/(key+'.json')).write_text(json.dumps(meta,indent=2)+'\n')
-                print(key,'screen',display,'positive',meta['positive'],'zero',meta['zero'],flush=True)
+                print(key,'screen',meta['screen'],'positive',meta['positive'],'zero',meta['zero'],flush=True)
                 failed |= proc.returncode != 0
             if failed: raise SystemExit('Invalid diagnostic window')
         finally:
@@ -85,7 +87,7 @@ def analyze(folder,write=True):
         for label in ['probe','list']:
             path=folder/f'{label}-{i:02}.json'
             meta=json.loads(path.read_text())
-            assert meta['screen']==(display if label=='probe' else 0) and meta['hz']==120
+            assert meta['screen']==(display if label=='probe' else plan.get('subject',0)) and meta['hz']==120
             assert meta['label']==label and meta['iteration']==i
             gz=path.with_suffix('.csv.gz')
             assert sha(gz)==meta['trace_sha256']
@@ -117,12 +119,14 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder',type=Path)
     parser.add_argument('--measure',action='store_true')
-    parser.add_argument('--single',action='store_true')
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--single',action='store_true')
+    modes.add_argument('--mirror',action='store_true',help='Put the list on display 1 and launch it first.')
     parser.add_argument('--seconds',type=float,default=8)
     o=parser.parse_args()
     if o.measure:
         if not 5<=o.seconds<=60: parser.error('Choose a duration from 5 to 60 seconds.')
-        run(o.folder,o.seconds,o.single)
+        run(o.folder,o.seconds,o.single,o.mirror)
     results=analyze(o.folder)
     for j in sorted({x['probe_screen'] for x in results}):
         subset=[x for x in results if x['probe_screen']==j]

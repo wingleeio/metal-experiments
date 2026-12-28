@@ -1,0 +1,42 @@
+{
+  "order": [
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1
+  ],
+  "display": "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800\nStudio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800\nMetal Apple M5 Max\n",
+  "seconds": 8,
+  "lag_slots": [
+    -127,
+    -83,
+    -47,
+    -23,
+    23,
+    47,
+    83,
+    127
+  ],
+  "executable": "a2ed1f8675b6f57be5bcc5ca1a5e213837c65b1bc48ec05a85df975e57ca7d0a",
+  "shader": "dd81baaf9aa3396bf3c55c3d794f6a9633732699a949fa6d6a0f9ce30cd046c8",
+  "sources": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "82e4f8595ac5d651fb3f0b62ea810ecf01a3d7cb89012f7de2244ba92f05fd14",
+    "src/Pack.c": "b3121ebc18c491a46bb2dfaff4de91a2a9b75e71cc7ca6f033b4067912bb70b3",
+    "src/Pack.h": "ed3ff3b6bcc00306a2ff41f363b98132a66c9f0a2ceb827181b7914d9f7bbc7a",
+    "src/Renderer.h": "f3662687b8199bce3f6f952436a2e120f0f488e4bb4d3dc59662a91b43550af6",
+    "src/Renderer.m": "f99a935f45b28d5f93247e81476708e36fa23f0944fb2e5646c29794b699d3e1",
+    "src/Trace.h": "f5d34995eb810dd3879411c3e8f8ae4b96dcde7f7c769b111e89839001ea9807",
+    "src/dream.assume": "8b7d73a742e1ab0bd45e91a6ae2d08353edeab622803c14b282b0b5f2f1a1367",
+    "src/main.m": "525f688be32b04cdcfbeb260bf4caa9c49d7ea368e8387dd3530ca54ac530835",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d4baa89ea2cbce0c6a055de80310b9926465e372c8a85cf62b87ca13ca0480a8",
+    "src/scroll.metal": "9a0f35a7b5d1fa8be68044dffc6663e15691fa467350bd7c38f35b63756e3987"
+  }
+}
