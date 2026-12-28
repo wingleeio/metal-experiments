@@ -1,0 +1,7 @@
+label,all_pairs,all_bad,shown_adjacent,shown_adjacent_bad,both_adjacent,both_adjacent_bad
+classicLead,2298,98,2200,78,2122,0
+interpolate,2249,148,2102,127,1977,2
+latest,2225,408,2054,350,1922,218
+lead,2287,109,2179,85,2094,0
+packedLead,2232,164,2069,135,1934,0
+trimLead,2215,181,2034,134,1900,0
