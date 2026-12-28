@@ -119,6 +119,11 @@ def one(m, trace, readings):
         **gpu_full,
         **states(readings, m["start"], m["end"]),
     )
+    if "recolors" in m:
+        row.update(
+            recolors=m["recolors"],
+            paint_template_kib=m["paint_template_bytes"] / 1024,
+        )
     if "graphics_start" in m:
         row.update(
             graphics_start_mib=m["graphics_start"] / 2**20,
@@ -241,14 +246,14 @@ def one(m, trace, readings):
 TOTALS = """submits positive zero unknown changes callbacks missed_calls clean_skips late_calls late_gpu model_changes
 direct_changed onsets onsets_ok first_delta begin_in_warmup stops stops_exact tail_reverse tail_ahead over_one
 over_two tail_steps windows clean shortfall bad_step turns first_correct retires retire_failed retries retry_limit
-published promoted producer_skips first_paint warm_zero warm_positive
+published promoted producer_skips first_paint warm_zero warm_positive recolors
 estimated_opportunities target_gaps target_duplicates target_irregular shown_gaps shown_duplicates
 reversed_shows irregular_shows zero_despite_timely late_callbacks step_errors""".split()
 MEDIANS = """app_cpu_pct cpu_ms cpu_us_per_submit cpu_us_per_positive gpu_ms gpu_us_per_submit gpu_us_per_positive
 gpu_us_p50 gpu_us_p99 cpu_path_us_p99 draw_us_p99 acquire_us_p99 queue_us_p99 instructions_per_submit
 process_mw gpu_mw alt_gpu_mw cpu_mw dram_mw gpu_off_pct gpu_other_pct busy_pct ws_launch_pct
 content_kib ca_mib start_mib end_mib peak_mib device_mib direct_p95_ms turn_ms first_paint_ms
-graphics_start_mib graphics_end_mib gfx_compressed_mib resident_end_mib anon_end_mib
+paint_template_kib graphics_start_mib graphics_end_mib gfx_compressed_mib resident_end_mib anon_end_mib
 main_ms presenter_ms main_us_per_submit presenter_us_per_submit missed_update_pct shown_hz
 allocator_kib slots_touched vertex_us fragment_us stage_span_us vertex_us_p99 fragment_us_p99 stage_span_us_p99""".split()
 MAXIMA = "max_lag worst_step gap_ms settle_ms worst_gap_ms".split()

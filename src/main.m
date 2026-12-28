@@ -1335,6 +1335,8 @@ static void deliver(void *context) {
     reportUsage(usageStart, usageEnd);
     reportMemory("start", startMemory);
     reportMemory("end", endMemory);
+    printf("\"paint_template_bytes\":%lu,\"recolors\":%u,", (unsigned long)renderer->paintStorage.length,
+           atomic_load(&renderer->recolors));
     if (mainEnd != UINT64_MAX && mainEnd >= mainStart) printf("\"main_cpu_us\":%llu,", mainEnd - mainStart);
     if (presenterEnd != UINT64_MAX && presenterEnd >= presenterStart)
         printf("\"presenter_cpu_us\":%llu,", presenterEnd - presenterStart);

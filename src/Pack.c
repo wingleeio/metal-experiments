@@ -111,7 +111,10 @@ bool trimScene(ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
         }
         if (!q->w || !q->h || q->u == UINT16_MAX) continue;
         if (q->w != 16 || q->h != 32 || q->u % 16 || q->v % 32 || q->u >= 256 || q->v >= 192) return false;
+        if ((unsigned)q->x + q->w > width || (unsigned)q->y + q->h > PackHeight) return false;
         MaskBox a = boxes[q->v / 32 * 16 + q->u / 16];
+        if (a.dx + a.w > 16 || a.dy + a.h > 32 || a.x + a.w > MaskWidth || a.y + a.h > MaxMaskHeight)
+            return false;
         q->x += a.dx;
         q->y += a.dy;
         q->w = a.w;
@@ -220,6 +223,18 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
             if (!pushSpan(out, &n, (ColorSpan){q.x, y0 + q.y, q.w, q.h, shade, shade, SolidSpan, 0}))
                 return false;
             unsigned first = lowerEdge(edges, count, q.x), end = lowerEdge(edges, count, q.x + q.w);
+            // Blending two translucent boundary fragments against one
+            // another is not the same as blending their endpoint colors.
+            // An existing transition beneath either edge is ineligible.
+            unsigned bottom = q.y + q.h;
+            uint8_t *top = scratch + q.y * stride + first;
+            uint8_t *base = scratch + bottom * stride + first;
+            if (q.y && memcmp(top, top - stride, end - first)) return false;
+            if (bottom < PackHeight) {
+                if (memcmp(base, base - stride, end - first)) return false;
+            } else if (q.x || q.w != w) {
+                return false; // Only a full-width row end retains full coverage.
+            }
             for (unsigned y = q.y; y < q.y + q.h; y++)
                 memset(scratch + y * stride + first, i, end - first);
         }
@@ -244,16 +259,11 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
             ScrollQuad q = r[i];
             if (!q.w || !q.h || q.u == UINT16_MAX) continue;
             if (!q.y || q.u >= SolidSpan || q.v > 255) return false;
-            // A later fill over a glyph cannot be reordered.
-            for (unsigned j = i + 1; j < PackPerRow; ++j) {
-                ScrollQuad f = r[j];
-                if (f.u == UINT16_MAX && f.w && f.h && f.x < q.x + q.w && f.x + f.w > q.x && f.y <= q.y + q.h &&
-                    f.y + f.h >= q.y)
-                    return false;
-            }
+            // The whole expanded mask must have one earlier owner. A
+            // later solid would have a higher index in at least one cell.
             unsigned first = lowerEdge(edges, count, q.x), end = lowerEdge(edges, count, q.x + q.w);
             unsigned bg = scratch[q.y * stride + first];
-            if (bg >= PackPerRow) return false;
+            if (bg >= i) return false;
             for (unsigned y = q.y - 1; y <= q.y + q.h; ++y) {
                 uint8_t *p = scratch + y * stride + first;
                 for (unsigned k = 0; k < end - first; ++k)
@@ -267,13 +277,15 @@ bool spanScene(SpanScene *out, ScrollQuad *in, const MaskBox *boxes, uint32_t w,
         }
     }
     out->prefix[PackRows] = n;
+    out->prefix[PaletteCount] = colors;
     return true;
 }
 
 _Static_assert(sizeof(BatchScene) == 32400 && offsetof(BatchScene, quads) == 400, "batch scene ABI");
 bool groupSpans(BatchScene *out, const SpanScene *in) {
     if (!out || !in || in->prefix[0] || in->prefix[PackRows] > SpanLimit) return false;
-    memcpy(out->colors, in->colors, sizeof(out->colors));
+    if (in->prefix[PaletteCount] > 64) return false;
+    memcpy(out->colors, in->colors, in->prefix[PaletteCount] * sizeof(*out->colors));
     unsigned total = in->prefix[PackRows], solid = 0, masks = 0;
     for (unsigned row = 0; row < PackRows; ++row) {
         out->fill[row] = solid;
@@ -288,6 +300,7 @@ bool groupSpans(BatchScene *out, const SpanScene *in) {
         }
     }
     out->fill[PackRows] = solid;
+    out->fill[PaletteCount] = in->prefix[PaletteCount];
     out->mask[PackRows] = masks;
     unsigned next = solid;
     for (unsigned i = 0; i < total; i++) {
@@ -295,4 +308,46 @@ bool groupSpans(BatchScene *out, const SpanScene *in) {
         if (q.extent & PackedFlag) out->quads[next++] = q;
     }
     return next == total;
+}
+
+_Static_assert(offsetof(ScrollQuad, color) == 12, "paint template shape length");
+bool captureMap(ColorMap *map, const ScrollQuad *input, const uint32_t *colors, unsigned count) {
+    if (!map || !input || !colors || !count || count > 64) return false;
+    map->count = 0;
+    for (unsigned i = 0; i < PackRows * PackPerRow; i++) {
+        ScrollQuad q = input[i];
+        unsigned j = 0;
+        if (q.w && q.h) {
+            while (j < count && colors[j] != q.color)
+                ++j;
+            if (j == count) return false;
+        }
+        q.color = j;
+        map->shape[i] = q;
+    }
+    map->count = count;
+    return true;
+}
+
+bool recolor(const ColorMap *map, const ScrollQuad *input, uint32_t *colors) {
+    if (!map || !input || !colors || !map->count || map->count > 64) return false;
+    uint64_t seen = 0;
+    uint32_t proposed[64];
+    for (unsigned i = 0; i < PackRows * PackPerRow; i++) {
+        const ScrollQuad *a = &map->shape[i], *b = &input[i];
+        if (memcmp(a, b, offsetof(ScrollQuad, color))) return false;
+        if (!a->w || !a->h) continue;
+        unsigned k = a->color;
+        if (k >= map->count) return false;
+        uint64_t bit = 1ull << k;
+        if (seen & bit) {
+            if (proposed[k] != b->color) return false;
+        } else {
+            proposed[k] = b->color;
+            seen |= bit;
+        }
+    }
+    if (seen != (UINT64_MAX >> (64 - map->count))) return false;
+    memcpy(colors, proposed, map->count * sizeof(*colors));
+    return true;
 }

@@ -92,6 +92,13 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                     compared += bytes;
                 }
             }
+            if (changing && k) {
+                unsigned hits = atomic_load(&candidate->recolors);
+                if (cards)
+                    assert(hits == 1); // Only the first update retains its shape.
+                else
+                    assert(hits == sizeof(phases) / sizeof(*phases));
+            }
             printf("%u,%u,%d,%d,%s,%d,%lu,%llu,0\n", width, height, cards, changing, names[k], modern != nil,
                    (unsigned long)candidate->resourceBytes, compared);
             fflush(stdout);

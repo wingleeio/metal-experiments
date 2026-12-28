@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import "scroll.h"
 #import "Pack.h"
+#include <stdatomic.h>
 
 enum { ROW_HEIGHT = 96, COUNT = 32, PERIOD = COUNT * ROW_HEIGHT, QUADS = 80, SLOTS = 3, SCENES = 5 };
 typedef enum {
@@ -53,6 +54,10 @@ static inline bool foldBackground(DrawMode m) {
     PackedScene *packed[SCENES];
     SpanScene *spans[SCENES];
     BatchScene *batches[SCENES];
+    NSMutableData *paintStorage;
+    ColorMap *paintMap;
+    bool originalShape[SCENES];
+    atomic_uint recolors;
 }
 - (instancetype)initWithWidth:(uint32_t)w
                        height:(uint32_t)h

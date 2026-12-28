@@ -11,7 +11,7 @@ static double cpu(void) {
     return r.ru_utime.tv_sec + r.ru_stime.tv_sec + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) * 1e-6;
 }
 int main(void) {
-    puts("width,cards,path,trial,count,wall_us,cpu_us,max_primitives,resources");
+    puts("width,cards,path,trial,count,wall_us,cpu_us,max_primitives,resources,template_bytes,recolors");
     unsigned widths[] = {1440, 3024, 8192};
     DrawMode modes[] = {GlideLinear, GlideCompact, GlideSpans};
     const char *label[] = {"linear", "compact", "opaque"};
@@ -31,7 +31,7 @@ int main(void) {
                         int m = (trial % 2) ? 2 - k : k;
                         Renderer *s = runs[m];
                         const unsigned count = 101;
-                        unsigned peak = 0;
+                        unsigned peak = 0, beforeHits = atomic_load(&s->recolors);
                         double before = cpu(), start = CACurrentMediaTime();
                         for (unsigned i = 0; i < count; i++) {
                             if (![s prepareScene:0 generation:i]) abort();
@@ -41,8 +41,10 @@ int main(void) {
                             if (n > peak) peak = n;
                         }
                         double wall = CACurrentMediaTime() - start, total = cpu() - before;
-                        printf("%u,%d,%s,%d,%u,%.6f,%.6f,%u,%lu\n", s->width, c, label[m], trial + 1, count,
-                               wall * 1e6 / count, total * 1e6 / count, peak, (unsigned long)s->resourceBytes);
+                        printf("%u,%d,%s,%d,%u,%.6f,%.6f,%u,%lu,%lu,%u\n", s->width, c, label[m], trial + 1,
+                               count, wall * 1e6 / count, total * 1e6 / count, peak,
+                               (unsigned long)s->resourceBytes, (unsigned long)s->paintStorage.length,
+                               atomic_load(&s->recolors) - beforeHits);
                         fflush(stdout);
                     }
             }

@@ -11,6 +11,9 @@ static MaskBox cells[PackCells];
 static PackedScene packed;
 static SpanScene spans;
 static BatchScene batches;
+static ColorMap mapping;
+static SpanScene first;
+static ScrollQuad rawTemplate[N];
 
 static bool build(void) {
     return spanScene(&spans, raw, cells, W, scratch, sizeof(scratch));
@@ -49,10 +52,39 @@ int main(void) {
         for (unsigned gen = 0; gen < 101; gen++) {
             assert((card ? scroll_glide_cards : scroll_rows)(raw, N, W, 0, gen));
             assert(packFractional(&packed, raw, cells, W));
+            if (!gen) memcpy(rawTemplate, raw, sizeof(raw));
+            bool painted = gen && recolor(&mapping, raw, first.colors);
+            if (gen && !card) assert(painted);
+            if (card && gen == 1) assert(!painted);
             assert((packed.quads[0].extent >> 16) == 1);
             assert(!spanScene(&spans, raw, cells, W, scratch, sizeof(scratch) - 1));
             assert(build());
             assert(spans.prefix[32] > 0 && spans.prefix[32] <= SpanLimit);
+            if (!gen) {
+                first = spans;
+                assert(captureMap(&mapping, rawTemplate, first.colors, first.prefix[PaletteCount]));
+                uint32_t unchanged[64];
+                memcpy(unchanged, first.colors, sizeof(unchanged));
+                // A formerly shared color splits. Reject the whole update.
+                rawTemplate[2].color ^= 0x55;
+                assert(!recolor(&mapping, rawTemplate, first.colors));
+                assert(!memcmp(unchanged, first.colors, sizeof(unchanged)));
+                rawTemplate[2].color ^= 0x55;
+                rawTemplate[2].x++;
+                assert(!recolor(&mapping, rawTemplate, first.colors));
+                assert(!memcmp(unchanged, first.colors, sizeof(unchanged)));
+            }
+            if (painted) {
+                assert(!memcmp(first.prefix, spans.prefix, (PackRows + 1) * sizeof(uint16_t)));
+                for (int n = 0; n < spans.prefix[PackRows]; n++) {
+                    PackedQuad a = first.quads[n], b = spans.quads[n];
+                    assert((a.position & 0x3ffffffu) == (b.position & 0x3ffffffu));
+                    assert((a.extent & ~(63u << 24)) == (b.extent & ~(63u << 24)));
+                    assert(first.colors[a.position >> 26] == spans.colors[b.position >> 26]);
+                    if ((a.extent & PackedFlag) || (a.extent & (1u << 23)))
+                        assert(first.colors[(a.extent >> 24) & 63] == spans.colors[(b.extent >> 24) & 63]);
+                }
+            }
             assert(groupSpans(&batches, &spans));
             assert(batches.mask[32] + batches.fill[32] == spans.prefix[32]);
             unsigned fill = 0, mask = batches.fill[32];
@@ -82,6 +114,13 @@ int main(void) {
     assert(scroll_rows(raw, N, W, 0, 0));
     raw[2] = (ScrollQuad){.x = 44, .y = 42, .w = 16, .h = 1, .u = UINT16_MAX, .color = 0xffffff};
     assert(!build()); // The glyph backdrop is not a single color.
+    assert(scroll_rows(raw, N, W, 0, 0));
+    raw[5] = raw[2];
+    raw[5].color = 0xf0f;
+    assert(!build()); // Coincident partially covered edges.
+    assert(scroll_rows(raw, N, W, 0, 0));
+    raw[5] = (ScrollQuad){.x = 0, .y = 93, .w = 8, .h = 3, .u = UINT16_MAX};
+    assert(!build()); // Partial-width fill on the cyclic seam.
     assert(scroll_rows(raw, N, W, 0, 0));
     raw[0].w = 10;
     assert(!build());

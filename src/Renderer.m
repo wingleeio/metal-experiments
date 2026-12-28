@@ -153,6 +153,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     width = w;
     height = h;
     mode = m;
+    atomic_init(&recolors, 0);
     cards = useCards;
     sceneCount = n;
     check(w >= 800 && w <= 16384 && h >= 1 && h <= PERIOD && n >= 1 && n <= SCENES, @"size or scenes", nil);
@@ -200,6 +201,10 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                          m == GlideLinear || m == GlideSpans || m == GlideBatches || m == GlideCompact ||
                              m == GlideEmpty,
                          tight ? used : NULL);
+        if (n > 1 && (m == GlideSpans || m == GlideBatches)) {
+            paintStorage = [NSMutableData dataWithLength:sizeof(ColorMap)];
+            paintMap = paintStorage.mutableBytes;
+        }
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = (m == Packed || m == GlideCompact) ? sizeof(PackedScene)
@@ -268,15 +273,27 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     background[i] = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
     if (mode == Packed) return packScene(packed[i], dst, boxes, width);
     if (mode == GlideCompact) return packFractional(packed[i], dst, boxes, width);
-    if (mode == GlideBatches) {
+    if (mode == GlideBatches || mode == GlideSpans) {
+        uint32_t *colors = batches[i] ? batches[i]->colors : spans[i]->colors;
+        // The producer owns this free slot. Never patch colors in the
+        // active generation or consult a live GPU buffer for shape data.
+        if (paintMap && originalShape[i] && recolor(paintMap, dst, colors)) {
+            atomic_fetch_add_explicit(&recolors, 1, memory_order_relaxed);
+            return YES;
+        }
+        const bool first = paintMap && !i && !generation && !paintMap->count;
+        if (first) memcpy(paintMap->shape, dst, sizeof(paintMap->shape));
+        originalShape[i] = false;
         uint8_t scratch[SpanScratch];
         SpanScene ordered;
-        return spanScene(&ordered, dst, boxes, width, scratch, sizeof(scratch)) &&
-               groupSpans(batches[i], &ordered);
-    }
-    if (mode == GlideSpans) {
-        uint8_t scratch[SpanScratch];
-        return spanScene(spans[i], dst, boxes, width, scratch, sizeof(scratch));
+        SpanScene *sorted = batches[i] ? &ordered : spans[i];
+        if (!spanScene(sorted, dst, boxes, width, scratch, sizeof(scratch))) return NO;
+        if (batches[i] && !groupSpans(batches[i], sorted)) return NO;
+        if (first) captureMap(paintMap, paintMap->shape, colors, sorted->prefix[PaletteCount]);
+        // Initialization publishes the same generation-zero template
+        // into every slot. A geometry change disables reuse for that slot.
+        originalShape[i] = paintMap && paintMap->count && !generation;
+        return YES;
     }
     if (mode == Trimmed) return trimScene(dst, boxes, width);
     if (mode == GlideTrim || mode == GlideLinear || mode == GlideEmpty) {

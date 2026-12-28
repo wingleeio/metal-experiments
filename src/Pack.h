@@ -81,3 +81,14 @@ static inline uint32_t batchCount(const BatchScene *scene, uint32_t packed, uint
     unsigned masks = fractionalCount(scene->mask, packed, height) & ~PackedFlag;
     return fills | (masks << 16);
 }
+
+// A paint-only update can reuse immutable interval geometry if each
+// previous color is replaced consistently and all primitive shapes agree.
+// Keep one CPU-side template only for documents with changing generations.
+typedef struct {
+    ScrollQuad shape[PackRows * PackPerRow];
+    unsigned count;
+} ColorMap;
+enum { PaletteCount = PackRows + 1 };
+bool captureMap(ColorMap *map, const ScrollQuad *input, const uint32_t *palette, unsigned colors);
+bool recolor(const ColorMap *map, const ScrollQuad *input, uint32_t *palette);
