@@ -105,5 +105,45 @@
       "single": "--reuse-first --cap 1",
       "worker": "--driver demand --drawables 2 --retry-final --submit-on-worker --reuse-first"
     }
+  },
+  "drive0": {
+    "rounds": 6,
+    "warmup": 1.5,
+    "seconds": 8.5,
+    "seed": 99574,
+    "base": "--input clock --speed 1375 --filter paced --metal4 --screen 1",
+    "cases": {
+      "original": "--mode glide-linear",
+      "opaque": "--mode glide-spans",
+      "batches": "--mode glide-batches",
+      "empty": "--mode glide-empty"
+    }
+  },
+  "drive1": {
+    "rounds": 6,
+    "warmup": 1.5,
+    "seconds": 8.5,
+    "seed": 99074,
+    "base": "--input clock --speed 1375 --filter paced --metal4 --screen 1 --cards --width 1531 --height 961",
+    "cases": {
+      "original": "--mode glide-linear",
+      "opaque": "--mode glide-spans",
+      "batches": "--mode glide-batches",
+      "empty": "--mode glide-empty"
+    }
+  },
+  "material": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 381572,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --width 1531 --height 961 --screen 1 --confirm-first",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4",
+      "batches": "--mode glide-batches --metal4",
+      "classic": "--mode glide-batches",
+      "worker": "--mode glide-batches --metal4 --driver demand --drawables 2 --submit-on-worker --retry-final"
+    }
   }
 }

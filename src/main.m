@@ -5,6 +5,7 @@
 #import "Trace.h"
 #import "Counters.h"
 #import "Metal4.h"
+#import "Usage.h"
 #include <sys/resource.h>
 #include <libproc.h>
 #include <mach/mach.h>
@@ -86,13 +87,6 @@ static void reportUsage(ProcessUsage a, ProcessUsage b) {
 #undef DELTA
     printf("\"peak_bytes\":%llu,", b.ru.ri_lifetime_max_phys_footprint);
 }
-static uint64_t footprint(void) {
-    task_vm_info_data_t info;
-    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS
-               ? info.phys_footprint
-               : 0;
-}
 static double wrapped(double px) {
     double r = fmod(px, (double)PERIOD);
     return r < 0 ? r + PERIOD : r;
@@ -159,7 +153,10 @@ typedef struct {
     uint64_t lastDrawn;
     double epoch, startTime, endTime, cpuStart, cpuEnd, wheelOffset, scale;
     ProcessUsage usageStart, usageEnd;
-    uint64_t startBytes, endBytes, startMetal, endMetal;
+    MemoryUsage startMemory, endMemory;
+    uint64_t startMetal, endMetal;
+    thread_t mainThread, presenterThread;
+    uint64_t mainStart, mainEnd, presenterStart, presenterEnd;
     BOOL wasVisible, isVisible;
     atomic_bool latestVisibility;
     atomic_uint occlusions;
@@ -447,6 +444,7 @@ static void deliver(void *context) {
     }
 }
 - (void)start {
+    mainThread = pthread_mach_thread_np(pthread_self());
     if ((config.record || config.motion) && !gestureOpen(&gesture)) exit(2);
     if (config.motion && !gestureLoad(&gesture, config.motion, config.duration + config.warmup)) {
         fprintf(stderr, "Motion file is invalid, empty, too large or longer than the run.\n");
@@ -713,6 +711,8 @@ static void deliver(void *context) {
 - (void)runLink {
     @autoreleasepool {
         loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+        if (dedicated(config.driver) && !config.submitOnWorker)
+            presenterThread = pthread_mach_thread_np(pthread_self());
         if (!config.submitOnWorker &&
             (config.input == Static || config.input == Pulse || config.input == Replay)) {
             CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(
@@ -871,7 +871,9 @@ static void deliver(void *context) {
         animated ? dispatch_get_main_queue() : dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, config.warmup * NSEC_PER_SEC), clockQueue, ^{
         self->wasVisible = atomic_load(&self->latestVisibility);
-        self->startBytes = footprint();
+        self->startMemory = memoryUsage();
+        self->mainStart = currentThreadCPU(self->mainThread);
+        self->presenterStart = currentThreadCPU(self->presenterThread);
         self->startMetal = self->renderer->device.currentAllocatedSize;
         if (self->animated) self->caStart = self->animated.presentationLayer.transform.m42;
         self->loadStart = cpuLoad();
@@ -1229,7 +1231,9 @@ static void deliver(void *context) {
     if (animated) caEnd = animated.presentationLayer.transform.m42;
     wakeEnd = atomic_load(&wakeCount);
     loadEnd = cpuLoad();
-    endBytes = footprint();
+    mainEnd = currentThreadCPU(mainThread);
+    presenterEnd = currentThreadCPU(presenterThread);
+    endMemory = memoryUsage();
     endMetal = renderer->device.currentAllocatedSize;
     isVisible = atomic_load(&latestVisibility);
     atomic_store(&stopping, true);
@@ -1329,6 +1333,11 @@ static void deliver(void *context) {
            config.display, (long)NSProcessInfo.processInfo.thermalState,
            animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
     reportUsage(usageStart, usageEnd);
+    reportMemory("start", startMemory);
+    reportMemory("end", endMemory);
+    if (mainEnd != UINT64_MAX && mainEnd >= mainStart) printf("\"main_cpu_us\":%llu,", mainEnd - mainStart);
+    if (presenterEnd != UINT64_MAX && presenterEnd >= presenterStart)
+        printf("\"presenter_cpu_us\":%llu,", presenterEnd - presenterStart);
     if (metal4) {
         if (@available(macOS 26.0, *)) {
             MetalFour *backend = metal4;
@@ -1358,11 +1367,11 @@ static void deliver(void *context) {
            "\"inputs\":%u,\"pauses\":%u,\"wakes\":%u,\"caught_up\":%d,\"last_gpu_us\":%.1f,\"last_queue_us\":%."
            "1f}\n",
            config.width, config.height, screenHz, config.hz, scale, epoch, startTime, endTime,
-           100 * (cpuEnd - cpuStart) / (endTime - startTime), startBytes, endBytes, startMetal, endMetal,
-           (unsigned long)renderer->resourceBytes, wasVisible, isVisible, count, overflow, measured, submitted,
-           shown, zero, unknown, errors, atomic_load(&published), promotions, atomic_load(&docSkipped),
-           atomic_load(&inputs), pauses, wakes, atomic_load(&packet) == lastDrawn, 1e6 * history.tail[3],
-           1e6 * history.tail[2]);
+           100 * (cpuEnd - cpuStart) / (endTime - startTime), startMemory.footprint, endMemory.footprint,
+           startMetal, endMetal, (unsigned long)renderer->resourceBytes, wasVisible, isVisible, count, overflow,
+           measured, submitted, shown, zero, unknown, errors, atomic_load(&published), promotions,
+           atomic_load(&docSkipped), atomic_load(&inputs), pauses, wakes, atomic_load(&packet) == lastDrawn,
+           1e6 * history.tail[3], 1e6 * history.tail[2]);
     fflush(stdout);
     exit(((!count && config.driver != CoreAnimation) || overflow || errors || !wasVisible || !isVisible ||
           atomic_load(&occlusions) ||
@@ -1583,7 +1592,7 @@ static Settings options(int argc, const char **argv) {
         (c.filter != Damped && !fractional(c.mode)) ||
         (fractional(c.mode) && ((c.driver != Split && !coastDemand && !layerControl) ||
                                 (c.input != Wheel && c.input != Coast && c.input != Flick &&
-                                 c.input != Replay && c.input != Static) ||
+                                 c.input != Replay && c.input != Static && c.input != ClockMotion) ||
                                 c.verify)) ||
         ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand &&
          !layerControl) ||
