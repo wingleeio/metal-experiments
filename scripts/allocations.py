@@ -26,7 +26,7 @@ __attribute__((noinline,optnone)) static void heapWindowEnd(void) {
 def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
-def build(temp):
+def build(temp, worker=False):
     # Isolate both the temporary markers and the resulting test binary.
     src=temp/'src'
     shutil.copytree(ROOT/'src',src,ignore=shutil.ignore_patterns('.dream'))
@@ -37,6 +37,8 @@ def build(temp):
     @autoreleasepool {
         [self render:update cad:nil at:arrived];
     }'''
+    if worker:
+        anchor='            [self render:nil cad:nil at:now()];'
     assert text.count(anchor)==1
     text=text.replace(anchor,f'''    if (count == {FIRST}) heapWindowBegin();
 {anchor}
@@ -59,13 +61,15 @@ def allocation_site(line):
     size=int(re.search(r'\[size=(\d+)\]',line)[1])
     return owner,entry,size
 
-def trace(exe,source_hash,case,folder,seconds,automatic):
+def trace(exe,source_hash,case,folder,seconds,automatic, flags=None):
     out=folder/(case+'.csv')
     meta=folder/(case+'.json')
     if out.exists() or meta.exists(): raise RuntimeError('use a fresh output folder')
     work=exe.parent.parent
     events=work/'frames.csv'
-    args=['--warmup','0.25','--seconds',str(seconds),'--input','tape']+CASES[case]
+    args=['--warmup','0.25','--seconds',str(seconds)]
+    args+=(['--input','tape']+CASES[case]) if flags is None else flags
+    owner='Lab fetched]' if 'demand' in args else 'Lab metalDisplayLink:needsUpdate:'
     env=dict(os.environ,MallocStackLoggingNoCompact='1',MallocStackLoggingDirectory=str(work))
     env.pop('MallocStackLogging',None)
     if automatic:
@@ -96,7 +100,7 @@ def trace(exe,source_hash,case,folder,seconds,automatic):
             assert seen==1
             seen=2
             continue
-        if seen!=1 or 'Lab metalDisplayLink:needsUpdate:' not in line:continue
+        if seen!=1 or owner not in line:continue
         key=allocation_site(line)
         stack[(line.split(' ',1)[0],*key)]+=1
     errors=history.stderr.read()
@@ -109,6 +113,11 @@ def trace(exe,source_hash,case,folder,seconds,automatic):
         frames=[r for r in csv.DictReader(f) if FIRST<=int(r['i'])<LAST]
     assert len(frames)==LAST-FIRST and all(int(r['code'])==0 and int(r['completed']) for r in frames)
     assert not report['occlusions'] and not report['errors']
+    if flags is not None:
+        assert all(int(r['event_flags']) & 1 for r in frames)
+        assert sum(int(r['settling']) for r in frames)>=LAST-FIRST-2
+    history.stdout.close()
+    history.stderr.close()
     with out.open('w',newline='') as f:
         w=csv.writer(f)
         w.writerow(['kind','innermost_lab_frame','next_external_frame','block_bytes','events'])

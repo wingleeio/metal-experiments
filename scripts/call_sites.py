@@ -27,6 +27,7 @@ def audit(exe):
     print('scroll_rows includes a thread-local lookup and a first-call path.')
     hot={
         '-[Lab render:cad:at:]', '-[Lab consume:update:]',
+        '-[Lab fetched]', '-[Lab requestDrawable]', '-[Lab slotReturned]',
         '-[Lab metalDisplayLink:needsUpdate:]', '-[Lab tick:]',
         '-[Renderer encode:into:offset:scene:generation:slot:mode:]',
         '-[MetalFour encode:offset:scene:slot:]', '-[MetalFour submit:trace:]',
