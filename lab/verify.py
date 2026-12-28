@@ -20,6 +20,7 @@ SOURCES.update(
     {name: "sources/c222ff8.tar.gz" for name in ["validation", "second", "long", "pair", "mirror"]}
 )
 SOURCES["wake"] = SOURCES["touch"] = "sources/99582dd.tar.gz"
+SOURCES["source"] = "sources/41441d9.tar.gz"
 SOURCES["mixed"] = "sources/88e74bc.tar.gz"
 SOURCES["gap"] = "sources/cb3452d.tar.gz"
 SOURCES["flick"] = "sources/9f69925.tar.gz"
@@ -95,7 +96,7 @@ def verify_matrix(name):
         bins, diagnosis = diagnose.inspect(d, write=False)
         compare(d / "bins.csv", bins)
         compare(d / "diagnosis.csv", diagnosis)
-    if name in ("mixed", "wake", "touch"):
+    if name in ("mixed", "wake", "touch", "source"):
         paths = {
             shlex.split(cmd)[shlex.split(cmd).index("--replay-motion") + 1]
             for cmd in plan["paths"].values()
@@ -103,7 +104,7 @@ def verify_matrix(name):
         check_sources({path: sha(ROOT / path) for path in paths}, SOURCES[name])
         for file, rows in wake.analyze(d, write=False).items():
             compare(d / file, rows)
-    if name == "mixed":
+    if name in ("mixed", "source"):
         for file, rows in mixed.evaluate(d, write=False).items():
             compare(d / file, rows)
     if name in ("coast", "tail", "flick", "gap"):

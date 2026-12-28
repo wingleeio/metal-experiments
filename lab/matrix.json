@@ -207,5 +207,22 @@
       "classic1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --driver demand --retry-final --drawables 2",
       "classicSplit1": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --screen 1 --drawables 2"
     }
+  },
+  "sustained": {
+    "rounds": 4,
+    "seconds": 13,
+    "warmup": 2,
+    "energy": true,
+    "seed": 37159,
+    "paths": {
+      "split0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --cards --width 1531 --height 961",
+      "demand0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final --cards --width 1531 --height 961",
+      "demandTwo0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --metal4 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "classic0": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 0 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "split1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --cards --width 1531 --height 961",
+      "demand1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final --cards --width 1531 --height 961",
+      "demandTwo1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --metal4 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961",
+      "classic1": "--input replay --replay-motion lab/fixtures/continuous.csv --mode glide-linear --filter paced --screen 1 --driver demand --retry-final --drawables 2 --cards --width 1531 --height 961"
+    }
   }
 }

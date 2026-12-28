@@ -11,7 +11,7 @@ from collections import defaultdict
 import gesture
 from score import ROOT, sha, displacement, q
 from analyze import positive, write_table
-from fixture import fixture
+from fixture import files
 
 
 def score_run(meta, trace, events):
@@ -120,14 +120,21 @@ def summarize(runs):
 
 
 def evaluate(folder, write=True):
-    path = ROOT / "lab/fixtures/mixed.csv"
-    assert path.read_text() == fixture()
+    fixtures = {
+        m["args"][m["args"].index("--replay-motion") + 1]
+        for m in (json.loads(log.read_text()) for log in folder.glob("*-*.json"))
+    }
+    if len(fixtures) != 1 or not fixtures <= {"lab/fixtures/mixed.csv", "lab/fixtures/continuous.csv"}:
+        raise ValueError("Supply the complete mixed or continuous fixture matrix.")
+    rel = next(iter(fixtures))
+    path = ROOT / rel
+    assert path.read_text() == files()[path.name]
     events = gesture.packets(path)
     costs = []
     legs = []
     for log in sorted(folder.glob("*-*.json")):
         m = json.loads(log.read_text())
-        assert m["args"][m["args"].index("--replay-motion") + 1] == "lab/fixtures/mixed.csv"
+        assert m["args"][m["args"].index("--replay-motion") + 1] == rel
         zipped = log.with_suffix(".csv.gz")
         assert sha(zipped) == m["trace_sha256"]
         with gzip.open(zipped, "rt") as f:

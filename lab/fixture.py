@@ -75,9 +75,62 @@ CUES = {"bare": None, "contact": 0, "cue16": 16, "cue33": 33, "cue67": 67, "cue1
 
 
 def files():
-    out = {"mixed.csv": fixture()}
+    out = {"mixed.csv": fixture(), "continuous.csv": long_flicks()}
     out.update({k + ".csv": cues(v) for k, v in CUES.items()})
     return out
+
+
+def long_flicks():
+    """Synthetic constant contact followed by a quantized exponential deceleration."""
+    from math import expm1
+
+    rng = Random(783684)
+    out = ["delivery_us,event_us,offset_q16,flags"]
+    position = 0
+    previous = -1
+
+    def send(when, delta, flag):
+        nonlocal previous, position
+        assert when > previous
+        position = (position + delta) % 3072
+        delivery = when + rng.randrange(250, 1601)
+        out.append(f"{delivery},{when},{position * 65536},{flag}")
+        previous = when
+
+    # Keep warmup independent of the scored starts. Alternate delivery
+    # rates, signs, contact warning and quantization. The short positive
+    # stroke is caught in progress by a negative direct gesture.
+    for first, rate, delta, lead, distance, quantum, interrupt in [
+        (100000, 120, 6, 24000, 108, 2, False),
+        (2400000, 120, 10, 0, 216, 2, False),
+        (5450000, 240, 4, 33500, 192, 1, False),
+        (8500000, 120, 8, 14500, 168, 2, True),
+        (9275000, 120, -6, 0, 132, 2, False),
+        (12325000, 240, -7, 46300, 294, 1, False),
+    ]:
+        if lead:
+            send(first - lead, 0, 10)
+        count = 42 if interrupt else (rate if first > 2_000_000 else 30)
+        for j in range(count):
+            send(first + round(1e6 * j / rate), delta, 10 if not (lead or j) else 2)
+        last = first + round(1e6 * (count - 1) / rate)
+        tau = distance / (rate * abs(delta))
+        consumed = 0
+        for j in range(1, 241):
+            when = last + round(j * 1e6 / 120)
+            if interrupt and when >= 9_272_000:
+                break
+            # Round cumulative travel to whole input quanta. Delay nothing
+            # beyond the last rounded movement and send no synthetic zeros.
+            offset = quantum * round(-distance * expm1(-j / (120 * tau)) / quantum)
+            if offset > consumed:
+                direction = 1 if delta > 0 else -1
+                send(when, direction * (offset - consumed), 7 if offset == distance else 3)
+                consumed = offset
+                if consumed == distance:
+                    break
+        assert (consumed == distance) != interrupt
+    return "\n".join(out) + "\n"
 
 
 if __name__ == "__main__":

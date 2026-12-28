@@ -76,7 +76,7 @@ def judge(m, rows, events):
                 resumes=m["wakes"],
             )
         )
-    assert len(result) == 4
+    assert len(result) == (5 if "lab/fixtures/continuous.csv" in m["args"] else 4)
     return result
 
 

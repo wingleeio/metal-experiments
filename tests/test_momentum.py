@@ -13,6 +13,7 @@ import gesture
 import view
 import mixed
 import wake
+import continuous
 
 
 class MomentumTests(unittest.TestCase):
@@ -43,6 +44,43 @@ class MomentumTests(unittest.TestCase):
             list(wake.starts([(2000000, 2000000, 0, 7), (2120000, 2120000, 6 * 65536, 10)])),
             [(2120000, 2120000, 2120000, 0)],
         )
+
+    def test_sustained_source(self):
+        path = ROOT / "lab/fixtures/continuous.csv"
+        self.assertEqual(fixture.long_flicks(), path.read_text())
+        events = gesture.packets(path)
+        self.assertEqual(len(events), 1129)
+        starts = list(wake.starts(events))
+        self.assertEqual(len(starts), 5)
+        self.assertEqual(len(list(gesture.windows(events))), 4)
+        self.assertTrue(all(a[0] < b[0] and a[1] < b[1] for a, b in zip(events, events[1:])))
+        self.assertEqual(starts[3][2], 9275000)
+        meta = dict(epoch=1.0, hz=120, inputs=len(events), trial="test", label="test")
+        empty = continuous.sustained(meta, [], events)
+        self.assertEqual(sum(r["shortfall"] for r in empty), 384)
+        self.assertFalse(any(r["clean"] for r in empty))
+        rows = [
+            dict(
+                actual=3.526 + i / 120,
+                visual_offset=10 * i,
+                measured=1,
+                commit=1,
+                shown=1,
+                event_flags=2,
+            )
+            for i in range(96)
+        ]
+        perfect = continuous.sustained(meta, rows, events)[0]
+        self.assertTrue(perfect["clean"])
+        rows[55]["actual"] = 0
+        missed = continuous.sustained(meta, rows, events)[0]
+        self.assertFalse(missed["clean"])
+        self.assertEqual((missed["bad_step"], missed["shortfall"], missed["irregular"]), (1, 1, 1))
+        rows[55]["actual"] = 3.526 + 55 / 120
+        rows[55]["visual_offset"] = 540
+        frozen = continuous.sustained(meta, rows, events)[0]
+        self.assertFalse(frozen["clean"])
+        self.assertEqual((frozen["bad_step"], frozen["shortfall"], frozen["repeated"]), (2, 0, 1))
 
     def test_interruptions(self):
         # Retouch before settling and an absent momentum end both disqualify a stop.
