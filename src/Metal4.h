@@ -14,11 +14,12 @@ API_AVAILABLE(macos(26.0))
     MTL4CommitFeedbackHandler feedback[SLOTS];
     id<MTL4ArgumentTable> tables[SLOTS];
     MTL4RenderPassDescriptor *passes[SLOTS];
-    id<MTLResidencySet> resources;
+    id<MTLResidencySet> resources, surfaces;
     id<MTLBuffer> uniforms;
     Renderer *base;
 }
 - (instancetype)initWithRenderer:(Renderer *)source layer:(CAMetalLayer *)layer;
+- (id<MTL4CommandQueue>)newPresentationQueue;
 - (BOOL)encode:(id<MTLTexture>)target offset:(unsigned)y scene:(unsigned)scene slot:(unsigned)i;
 - (void)submit:(id<CAMetalDrawable>)drawable trace:(Frame *)t;
 - (BOOL)testInto:(id<MTLTexture>)t offset:(unsigned)y slot:(unsigned)i;

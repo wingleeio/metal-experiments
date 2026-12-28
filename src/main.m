@@ -24,7 +24,7 @@ enum Rest { Pause, Hold, Detach, Renew, Redraw };
 
 typedef struct {
     int width, height, hz, latency, cap, drawableCount, display;
-    int stallMS, documentHz, tapeHz, lateUS, lateEvery;
+    int stallMS, documentHz, tapeHz, lateUS, lateEvery, retireMS;
     double duration, warmup, speed, delayMS, leadMS;
     DrawMode mode;
     TailFilter filter;
@@ -140,7 +140,10 @@ typedef struct {
     double fetchBegan, fetchEnded;
     CADisplayLink *legacy;
     CAMetalDisplayLink *link;
-    dispatch_source_t documentSource, tapeSource;
+    dispatch_source_t documentSource, tapeSource, coldTimer;
+    atomic_uintptr_t availableQueue;
+    _Atomic(Frame *) lastWork;
+    atomic_uint retirements, retireFailed;
     Frame *frames;
     MTLDrawablePresentedHandler __strong *shownHandlers;
     Slot slots[SLOTS];
@@ -282,6 +285,82 @@ static void deliver(void *context) {
     [self requestDrawable];
 }
 
+// Cold-idle experiment. The queue mailbox contains a +1 strong reference.
+// Only the serial presenter can take it. The utility worker can replace a
+// nonempty mailbox with a ready queue, never take it or leave it empty.
+// The owner is the process-lifetime Lab. No slot or frame pointer is reused.
+- (void)armColdTimer:(double)seconds {
+    dispatch_source_set_timer(coldTimer,
+                              dispatch_time(DISPATCH_TIME_NOW, (int64_t)(fmax(0., seconds) * NSEC_PER_SEC)),
+                              DISPATCH_TIME_FOREVER, 1000000);
+}
+- (void)checkCold {
+    if (atomic_load(&stopping)) return;
+    Frame *t = atomic_load(&lastWork);
+    if (!t) return;
+    double remaining = t->callback + config.retireMS * .001 - now();
+    if (remaining > 0) {
+        [self armColdTimer:remaining];
+        return;
+    }
+    // Disarm once per quiet interval. A racing submission either re-arms
+    // the timer itself or changes the pointer and we arrange the next check.
+    if (!atomic_compare_exchange_strong(&lastWork, &t, NULL)) {
+        if (t) [self armColdTimer:t->callback + config.retireMS * .001 - now()];
+        return;
+    }
+    if (!atomic_load_explicit(&t->shown, memory_order_acquire) || t->actual <= 0 ||
+        !atomic_load_explicit(&t->completed, memory_order_acquire) ||
+        t->status != MTLCommandBufferStatusCompleted)
+        return;
+    for (unsigned i = 0; i < SLOTS; i++)
+        if (atomic_load(&slots[i].state) != Available) return;
+    uintptr_t old = atomic_load(&availableQueue);
+    if (!old) return;
+    id replacement = nil;
+    if (metal4) {
+        if (@available(macOS 26.0, *)) replacement = [(MetalFour *)metal4 newPresentationQueue];
+    } else {
+        replacement = [renderer->device newCommandQueueWithMaxCommandBufferCount:8];
+    }
+    if (!replacement) {
+        atomic_fetch_add(&retireFailed, 1);
+        return;
+    }
+    uintptr_t next = (uintptr_t)(__bridge_retained void *)replacement;
+    if (atomic_load(&stopping) || atomic_load(&lastWork) ||
+        !atomic_compare_exchange_strong(&availableQueue, &old, next)) {
+        CFRelease((CFTypeRef)next);
+        return;
+    }
+    CFRelease((CFTypeRef)old);
+    atomic_fetch_add(&retirements, 1);
+}
+- (void)enableCold {
+    id q = renderer->queue;
+    if (metal4) {
+        if (@available(macOS 26.0, *)) {
+            MetalFour *backend = metal4;
+            q = backend->commands;
+            backend->commands = nil;
+        }
+    } else
+        renderer->queue = nil;
+    if (!q) abort();
+    atomic_init(&availableQueue, (uintptr_t)(__bridge_retained void *)q);
+    atomic_init(&lastWork, NULL);
+    atomic_init(&retirements, 0);
+    atomic_init(&retireFailed, 0);
+    dispatch_queue_t worker = dispatch_queue_create(
+        "dream.cold", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    coldTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, worker);
+    dispatch_source_set_event_handler(coldTimer, ^{
+        @autoreleasepool {
+            [self checkCold];
+        }
+    });
+    dispatch_activate(coldTimer);
+}
 - (void)prepareSamples {
     double traceRate = fmax(160, config.hz * 1.25);
     if (config.driver == Demand && (config.input == Tape || config.input == Wheel))
@@ -438,6 +517,7 @@ static void deliver(void *context) {
             exit(2);
         }
     }
+    if (config.retireMS) [self enableCold];
     view.layer = layer;
     view.wantsLayer = YES;
     window.contentView = view;
@@ -848,7 +928,26 @@ static void deliver(void *context) {
             return;
         }
     }
+    if (!config.retireMS) {
+        [self consume:t update:update];
+        return;
+    }
+    uintptr_t ptr = atomic_exchange(&availableQueue, 0);
+    if (!ptr) abort();
+    // Keep the +1 in ptr throughout the synchronous encoding call.
+    id q = (__bridge id)(void *)ptr;
+    if (metal4) {
+        if (@available(macOS 26.0, *)) ((MetalFour *)metal4)->commands = q;
+    } else
+        renderer->queue = q;
     [self consume:t update:update];
+    if (metal4) {
+        if (@available(macOS 26.0, *)) ((MetalFour *)metal4)->commands = nil;
+    } else
+        renderer->queue = nil;
+    BOOL arm = t->commit && !atomic_exchange(&lastWork, t);
+    atomic_store(&availableQueue, ptr);
+    if (arm) [self armColdTimer:config.retireMS * .001];
 }
 - (void)consume:(Frame *)t update:(CAMetalDisplayLinkUpdate *)update {
     unsigned index = (unsigned)(t - frames);
@@ -1072,6 +1171,7 @@ static void deliver(void *context) {
     endMetal = renderer->device.currentAllocatedSize;
     isVisible = atomic_load(&latestVisibility);
     atomic_store(&stopping, true);
+    if (coldTimer) dispatch_source_cancel(coldTimer);
     if (documentSource) dispatch_source_cancel(documentSource);
     if (tapeSource) dispatch_source_cancel(tapeSource);
     CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, ^{
@@ -1157,6 +1257,9 @@ static void deliver(void *context) {
            config.display, (long)NSProcessInfo.processInfo.thermalState,
            animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
     reportUsage(usageStart, usageEnd);
+    if (config.retireMS)
+        printf("\"retirements\":%u,\"retire_failed\":%u,", atomic_load(&retirements),
+               atomic_load(&retireFailed));
     if (stages)
         printf("\"gpu_tick_us\":%.14g,\"cpu_ticks_per_second\":%.14g,", stages.microsecondsPerTick,
                stages.cpuNanosecondsPerSecond);
@@ -1200,6 +1303,7 @@ static void usage(int code) {
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
         "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
+        "  --retire-ms N (replace the queue after confirmed idle, 100 to 60000 ms)\n"
         "  --document none|main|worker --stall MS --doc-hz N\n"
         "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
         "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
@@ -1291,6 +1395,7 @@ static Settings options(int argc, const char **argv) {
         INT("cap", cap)
         INT("drawables", drawableCount)
         INT("stall", stallMS)
+        INT("retire-ms", retireMS)
         INT("doc-hz", documentHz)
         INT("tape-hz", tapeHz)
         OPT("speed", speed)
@@ -1362,7 +1467,10 @@ static Settings options(int argc, const char **argv) {
     }
     BOOL coastDemand =
         c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
-    if ((colorCache(c.mode) && (c.four || c.counters || c.document != None)) ||
+    if ((c.retireMS &&
+         (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
+          (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
+        (colorCache(c.mode) && (c.four || c.counters || c.document != None)) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
         ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand) || !c.csv ||

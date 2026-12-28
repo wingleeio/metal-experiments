@@ -5,18 +5,23 @@ static inline size_t address(id obj) {
 }
 
 @implementation MetalFour
+- (id<MTL4CommandQueue>)newPresentationQueue {
+    id<MTL4CommandQueue> q = [base->device newMTL4CommandQueue];
+    [q addResidencySet:resources];
+    if (surfaces) [q addResidencySet:surfaces];
+    return q;
+}
 - (instancetype)initWithRenderer:(Renderer *)source layer:(CAMetalLayer *)layer {
     self = [super init];
     if (!self) return nil;
     base = source;
     id<MTLDevice> device = source->device;
     if (![device supportsFamily:MTLGPUFamilyMetal4]) return nil;
-    commands = [device newMTL4CommandQueue];
     MTLResidencySetDescriptor *d = [MTLResidencySetDescriptor new];
     NSError *err = nil;
     resources = [device newResidencySetWithDescriptor:d error:&err];
     uniforms = [device newBufferWithLength:256 * SLOTS options:MTLResourceStorageModeShared];
-    if (!commands || !resources || !uniforms) return nil;
+    if (!resources || !uniforms) return nil;
     [resources addAllocation:uniforms];
     if (base->atlas.buffer)
         [resources addAllocation:base->atlas.buffer];
@@ -25,8 +30,9 @@ static inline size_t address(id obj) {
     for (unsigned i = 0; i < base->sceneCount; ++i)
         [resources addAllocation:base->scenes[i]];
     [resources commit];
-    [commands addResidencySet:resources];
-    if (layer) [commands addResidencySet:layer.residencySet];
+    if (layer) surfaces = layer.residencySet;
+    commands = [self newPresentationQueue];
+    if (!commands) return nil;
     MTL4ArgumentTableDescriptor *a = [MTL4ArgumentTableDescriptor new];
     a.maxBufferBindCount = 2;
     a.maxTextureBindCount = 1;

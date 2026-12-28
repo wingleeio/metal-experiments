@@ -32,7 +32,7 @@ def screen(name, folder):
         sys.argv.extend(["--" + option, str(plan[option])])
     meter = ROOT / "build/energy"
     with energy.open("x") as stream:
-        p = sp.Popen([meter], stdout=stream)
+        p = sp.Popen([meter, "--residency"], stdout=stream)
     try:
         measure.main()
     finally:
