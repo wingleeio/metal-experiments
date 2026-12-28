@@ -1,0 +1,108 @@
+{
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "display": [
+    "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Studio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Metal Apple M5 Max",
+    "Renderer Metal4 1"
+  ],
+  "energy_sha256": "168e96007e285b8baee0d9e890603397cb2e452ba09ac6b17e3d9694a4675196",
+  "executable": "c0b8349896ee202e8f5a36ba7bb4553f3f8acc3070c699ca9b65005bc17e7f80",
+  "macos": "26.4",
+  "meter_sha256": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+  "meter_status": 0,
+  "plan": {
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced",
+    "cases": {
+      "layer": "--mode glide-linear --driver layer",
+      "opaque": "--mode glide-spans --metal4",
+      "original": "--mode glide-linear --metal4",
+      "serial": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialClassic": "--mode glide-spans --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialEmpty": "--mode glide-empty --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialMin": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker --present minimum",
+      "serialPlain": "--mode glide-linear --metal4 --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serialThree": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 3 --submit-on-worker",
+      "worker": "--mode glide-spans --metal4 --driver demand --retry-final --drawables 2"
+    },
+    "rounds": 4,
+    "seconds": 8.5,
+    "seed": 180311,
+    "warmup": 1.7
+  },
+  "schedule": [
+    [
+      "opaque",
+      "original",
+      "serial",
+      "worker",
+      "serialThree",
+      "serialMin",
+      "serialClassic",
+      "serialEmpty",
+      "layer",
+      "serialPlain"
+    ],
+    [
+      "serialPlain",
+      "layer",
+      "serialEmpty",
+      "serialClassic",
+      "serialMin",
+      "serialThree",
+      "worker",
+      "serial",
+      "original",
+      "opaque"
+    ],
+    [
+      "original",
+      "serial",
+      "serialEmpty",
+      "opaque",
+      "serialClassic",
+      "worker",
+      "serialPlain",
+      "layer",
+      "serialMin",
+      "serialThree"
+    ],
+    [
+      "serialThree",
+      "serialMin",
+      "layer",
+      "serialPlain",
+      "worker",
+      "serialClassic",
+      "opaque",
+      "serialEmpty",
+      "serial",
+      "original"
+    ]
+  ],
+  "sdk": "26.5",
+  "seed": 180311,
+  "shaders": "63bb916fce6dcccb67d0ddcb57c69b9c4721e7315922935aee45b390259e144c",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "86370f37313b8ef9b1cad9472db4ad40d6e1ad32a9ccc7b53da97d469cc96b99",
+    "src/Metal4.m": "bde7be87383498d3682abe56dd72a59eae5d6d0d347ca791c2f6ad20ff0e1411",
+    "src/Pack.c": "39845ec66dfc03713257798eb4904a664412f01cd30228196ac87eceebac0a1f",
+    "src/Pack.h": "2929847e9dda4abc2d58cd3fa6fa0b4bca5eb95adfa4830bb5089284b33303a8",
+    "src/Renderer.h": "f2af8c0c6e2978c7251a80529128b81f962d6599b38626a0c754da775e41b93d",
+    "src/Renderer.m": "25b8e7bca6a592cc2eba6e0214daf538262cce8bde4b67b5f37d8ad645998e7d",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/dream.assume": "5cd17f48b94da75cca08002fbf33788aebdcbca97386f6a44de9c4c5a17913ae",
+    "src/main.m": "3908063cdad69a2a6876199b4377e4efc3e4980e79f0e7ebb4329cdd1b0b3f52",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "b1899d89e69cddb2ef942a16b08c6ea913d2e0877e9d23fe13ce123a9a07fa00",
+    "src/scroll.metal": "b8510cd948a13fd6b5873d191f138670b12b937a80d61e7bc5cd81f65f25dc24"
+  },
+  "suite": "front"
+}
