@@ -72,8 +72,8 @@ def report(summary, meta, zipped):
     return "\n".join(lines) + "\n"
 
 
-def measure(folder, exe, source, label, flags):
-    trial = label + "-01"
+def measure(folder, exe, source, label, flags, iteration=1):
+    trial = f"{label}-{iteration:02d}"
     path = folder / (trial + ".csv")
     seconds = float(analyze.arg(flags, "--seconds", 30))
     if "--replay-motion" in flags:
@@ -98,7 +98,7 @@ def measure(folder, exe, source, label, flags):
         suite=source,
         trial=trial,
         label=label,
-        iteration=1,
+        iteration=iteration,
         args=flags,
         exit_status=r.returncode,
         windowserver_whole_run_pct=None,
