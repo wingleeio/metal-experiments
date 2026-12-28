@@ -1,0 +1,30 @@
+{
+  "arguments": [
+    "--warmup",
+    "0.25",
+    "--seconds",
+    "7",
+    "--input",
+    "replay",
+    "--replay-motion",
+    "coast.csv",
+    "--mode",
+    "glide-linear",
+    "--filter",
+    "paced",
+    "--driver",
+    "demand",
+    "--drawables",
+    "2",
+    "--retry-final"
+  ],
+  "begin": 60,
+  "bytes": 182400,
+  "csv_sha256": "09f2ca6d8a679ea9395c6eb6b95f8862ddf2ef3cb818f081791dc653723c43e3",
+  "end_exclusive": 180,
+  "events": 1440,
+  "instrumented_binary_sha256": "c60da085b6584179a1033c20b887e34c9c5a19df8d7ccaa9fcc2577f33dc5199",
+  "source_sha256": "3c686e07bd068062fa2a41bbab4f0afaf39f250f3f7fdbb90a8cd68d647cdb6d",
+  "submissions": 120,
+  "test": "worker3-04"
+}

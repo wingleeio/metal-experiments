@@ -6,7 +6,7 @@ import argparse, csv, gzip, hashlib, json, shlex, tarfile
 from tempfile import TemporaryDirectory
 from score import ROOT, score, sha
 from analyze import process, write_table
-import diagnose, motion, pair, throughput, coast, mixed, wake, continuous, finish
+import diagnose, motion, pair, throughput, coast, mixed, wake, continuous, finish, heap
 
 DATA = ROOT / "lab/data"
 MATRICES = json.loads((ROOT / "lab/matrix.json").read_text())
@@ -157,6 +157,18 @@ def verify_extra(name):
             sum(int(r["batches"]) * int(r["passes"]) for r in rows),
             "offscreen passes",
         )
+    elif name == "heap":
+        manifest = json.loads((d / "manifest.json").read_text())
+        check_sources(manifest["files"], "sources/99d1ebd.tar.gz")
+        rows = heap.analyze(d)
+        compare(d / "summary.csv", rows)
+        print(
+            name,
+            len(rows),
+            "diagnostic launches",
+            sum(r["submissions"] for r in rows),
+            "profiled submissions",
+        )
     elif name in ["pair", "mirror"]:
         plan = json.loads((d / "plan.json").read_text())
         check_sources(plan["sources"], SOURCES.get(name))
@@ -177,7 +189,15 @@ if __name__ == "__main__":
     parser.add_argument("suites", nargs="*")
     args = parser.parse_args()
     confirm_negative()
-    for name in args.suites or [*MATRICES, "pair", "mirror", "throughput", "trim", "fractional"]:
+    for name in args.suites or [
+        *MATRICES,
+        "pair",
+        "mirror",
+        "throughput",
+        "trim",
+        "fractional",
+        "heap",
+    ]:
         if name in MATRICES:
             verify_matrix(name)
         else:

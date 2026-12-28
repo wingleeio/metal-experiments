@@ -1,0 +1,25 @@
+kind,innermost_lab_frame,next_external_frame,block_bytes,events
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable waitOnCommandQueue:],32,360
+ALLOC,-[MetalFour encode:offset:scene:slot:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer_mtlnext renderCommandEncoderWithDescriptor:options:],224,120
+ALLOC,-[MetalFour encode:offset:scene:slot:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer_mtlnext renderCommandEncoderWithDescriptor:options:],40,120
+ALLOC,-[Lab consume:update:],(com.apple.QuartzCore) -[CAMetalDrawable addPresentedHandler:],16,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.Metal) -[MTL4CommitOptions addFeedbackHandler:],32,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.Metal) -[_MTL4CommitFeedbackDispatch addFeedbackHandler:],8,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable waitOnCommandQueue:],720,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable waitOnCommandQueue:],160,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable waitOnCommandQueue:],48,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable waitOnCommandQueue:],16,120
+ALLOC,-[MetalFour submit:trace:],"(com.apple.IOGPU) _waitForEvent(IOGPUMetal4CommandQueue*, id<MTLEvent>, unsigned long long, unsigned int, NSError**)",64,120
+ALLOC,-[MetalFour submit:trace:],"(com.apple.IOGPU) _waitForEvent(IOGPUMetal4CommandQueue*, id<MTLEvent>, unsigned long long, unsigned int, NSError**)",56,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue_mtlnext commit:count:options:],80,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue_mtlnext commit:count:options:],48,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue_mtlnext commit:count:options:],96,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue_mtlnext commit:count:options:],85,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue_mtlnext commit:count:options:],64,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable signalOnCommandQueue:],64,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable signalOnCommandQueue:],52,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable signalOnCommandQueue:],32,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable present],64,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable present],56,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable present],48,120
+ALLOC,-[MetalFour submit:trace:],(com.apple.QuartzCore) -[CAMetalDrawable present],60,120

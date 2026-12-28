@@ -1,0 +1,27 @@
+{
+  "files": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "08465410e9afbd890ba861ab4d618e876c378ec6ac7e0e9ef397d40fe8bbc90a",
+    "src/Pack.c": "e2d9348329e4767ffc41835b646ddec0ae30ba340caf612b6651325e393c26b0",
+    "src/Pack.h": "f9d13f78c260539d3d2f16a550c2cc85a4b7e11937dd7e64fdd54f94a179f45f",
+    "src/Renderer.h": "3f0b8462542294c82bbba3ce955329f215e3d32d014121625ebfe2fa8a974037",
+    "src/Renderer.m": "af6804ce54300ca14ffc74d8dadba2e598c51170bfdc82f84d9d3b6452cd19a0",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/dream.assume": "0f6180173c2b7cdcfd9ea3be37f59b0878efd1b15f7cc00b285fdda8f04bb25b",
+    "src/main.m": "62ec04f9e4b0e8154ccb2714959a240cfaf926aaceb7878b9feb9d1bf2b225e8",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "08f5368c273e26b92eb3175484943a89303f9cc3b0818100633a751e7070e1f3",
+    "src/scroll.metal": "2485349cb7d6d18402fdb8a6e080eced5175be69dcfc8aa88c610f52c7d63814",
+    "scripts/allocations.py": "ff70b7fc6238238531e10dfd24310a834c77398c7fda1cdf9e7ff5049076249f",
+    "scripts/call_sites.py": "797d425c90882954c825590d0960adad6f48ae15cb5d9049bfb7b8ac0f3a0e39",
+    "build.sh": "80c8e3dee9d42a14451b06c20813e98a614cf72d33bc3b5ea16ffd475b731a76",
+    "lab/heap.py": "ec60232cc123bf7b5bc4f62a110024024d9944b37ed81caefa17c9799f71450e"
+  },
+  "exe": "df89b125767aa969173ca395d2480e10452f15c1861166beca499329a776b3f5",
+  "calls": "beca89e1c4b792bfd02348333e16fda7d17e7b093020058d6109550319a0b7b8"
+}

@@ -99,14 +99,20 @@ def analyze(folder):
         assert len(rows) > 0 and sum(int(r["events"]) for r in rows) == m["events"]
         assert sum(int(r["events"]) * int(r["block_bytes"]) for r in rows) == m["bytes"]
         assert any("CAMetalDrawable" in r["next_external_frame"] for r in rows)
+        assert all(r["kind"] in ("ALLOC", "VM_ALLOC") for r in rows)
+        vm = [r for r in rows if r["kind"] == "VM_ALLOC"]
+        virtual = sum(int(r["events"]) * int(r["block_bytes"]) for r in vm)
+        pages = sum(int(r["events"]) for r in vm)
         records.append(
             dict(
                 case=key,
                 submissions=120,
                 records=m["events"],
                 bytes=m["bytes"],
-                events_per_frame=m["events"] / 120,
-                bytes_per_frame=m["bytes"] / 120,
+                heap_events_per_frame=(m["events"] - pages) / 120,
+                heap_bytes_per_frame=(m["bytes"] - virtual) / 120,
+                vm_events=pages,
+                vm_bytes=virtual,
             )
         )
     return records
