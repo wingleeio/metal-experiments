@@ -13,6 +13,7 @@ from statistics import median
 import sys
 
 from work import ROOT, meter, states
+import trajectory
 
 sys.path.insert(0, str(ROOT / "lab"))
 from score import displacement, power, q, sha
@@ -287,7 +288,7 @@ def process(folder):
         names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
     assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
     readings = meter(folder)
-    trials, starts, tails, strokes = [], [], [], []
+    trials, starts, tails, strokes, motion = [], [], [], [], []
     rng = random.Random(spec["seed"])
     last = 0
     for i, block in enumerate(env["schedule"], 1):
@@ -319,6 +320,8 @@ def process(folder):
             with gzip.open(path, "rt") as stream:
                 trace = [{k: float(v) for k, v in x.items()} for x in csv.DictReader(stream)]
             row, a, b, c = one(m, trace, readings)
+            if "--replay-motion" in args:
+                motion.append(trajectory.classify(m, trace, row["driver"]))
             trials.append(row)
             starts.extend(a)
             tails.extend(b)
@@ -331,6 +334,7 @@ def process(folder):
             "starts.csv": starts,
             "tails.csv": tails,
             "contact.csv": strokes,
+            "motion.csv": motion,
             "summary.csv": summary(trials, starts),
         }.items()
         if r
