@@ -39,6 +39,14 @@ pub foreign struct ScrollQuad {
     color: u32
 }
 
+// The high bit marks a precomputed visible primitive count. No allocation
+// and no scene traversal on either Metal encoder path.
+fn active_instances(params: ScrollView) -> usize {
+    if params.rows >= 2147483648 { return (params.rows - 2147483648) as usize }
+    let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
+    count * 80
+}
+
 pub foreign fn scroll_encode(
     encoder: usize,
     pipeline: usize,
@@ -56,8 +64,7 @@ pub foreign fn scroll_encode(
         e.drawPrimitives(3, 0, 3, 1)
     } else {
         e.setVertexBuffer(int_to_ptr<MTLBuffer>(geometry).peek(), 0, 1)
-        let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
-        e.drawPrimitives(4, 0, 4, count * 80)
+        e.drawPrimitives(4, 0, 4, active_instances(params))
     }
     e.endEncoding()
 }
@@ -227,8 +234,7 @@ pub foreign fn scroll_encode4(encoder: usize, pipeline: usize, table: usize, par
     let e = int_to_ptr<MTL4RenderCommandEncoder>(encoder).peek()
     e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(pipeline).peek())
     e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek(), 3)
-    let count = (params.height as usize + params.offset as usize % 96 + 95) / 96
-    e.drawPrimitives(4, 0, 4, count * 80)
+    e.drawPrimitives(4, 0, 4, active_instances(params))
     e.endEncoding()
 }
 

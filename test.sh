@@ -11,6 +11,9 @@ if ! test -x "$OUT/scroll"; then echo "Run ./build.sh first" >&2; exit 1; fi
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/policy.c "$OUT/libscroll.a" \
   -framework Foundation -framework Metal -o "$OUT/policy"
 "$OUT/policy"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/pack.c src/Pack.c "$OUT/libscroll.a" \
+  -framework Foundation -framework Metal -o "$OUT/pack"
+"$OUT/pack"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561

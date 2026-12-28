@@ -16,5 +16,30 @@
       "ticketAt": "--driver ticket --present target",
       "ticketMin": "--driver ticket --present minimum"
     }
+  },
+  "render": {
+    "rounds": 6,
+    "seconds": 6,
+    "warmup": 1.25,
+    "energy": true,
+    "paths": {
+      "static": "--input static",
+      "clear": "--mode clear",
+      "retained": "",
+      "packed": "--mode packed",
+      "baked": "--mode baked",
+      "metal4": "--metal4",
+      "packed4": "--mode packed --metal4"
+    }
+  },
+  "counters": {
+    "rounds": 3,
+    "seconds": 5,
+    "paths": {
+      "clear": "--counters --mode clear",
+      "retained": "--counters --mode retained",
+      "packed": "--counters --mode packed",
+      "baked": "--counters --mode baked"
+    }
   }
 }

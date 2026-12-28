@@ -21,9 +21,12 @@ typedef struct {
 // A negative value denotes a minimum duration, positive an absolute target.
 static inline void showDrawable(id<MTLDrawable> drawable, const Frame *frame) {
     double t = frame->displayRequest;
-    if (t > 0) [drawable presentAtTime:t];
-    else if (t < 0) [drawable presentAfterMinimumDuration:-t];
-    else [drawable present];
+    if (t > 0)
+        [drawable presentAtTime:t];
+    else if (t < 0)
+        [drawable presentAfterMinimumDuration:-t];
+    else
+        [drawable present];
 }
 #endif
 

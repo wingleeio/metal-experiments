@@ -50,6 +50,13 @@ static inline size_t address(id obj) {
     [allocators[i] reset];
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
     ScrollView v = {base->width, base->height, y % PERIOD, COUNT};
+    if (base->mode == Packed) {
+        PackedScene *data = base->packed[scene];
+        v.rows = packedCount(data, v.offset, v.height);
+        uint32_t c = data->colors[0];
+        passes[i].colorAttachments[0].clearColor =
+            MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
+    }
     *(ScrollView *)((uint8_t *)uniforms.contents + 256 * i) = v;
     [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];
     MTLRenderPassColorAttachmentDescriptor *color = passes[i].colorAttachments[0];

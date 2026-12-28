@@ -9,4 +9,4 @@ mkdir -p "$OUT"
 xcrun metal -std=metal3.0 -O3 -o "$OUT/scroll.metallib" src/scroll.metal
 xcrun clang -Wall -Wextra -Werror -std=gnu11 -O3 -fobjc-arc -mmacosx-version-min=14.0 \
   -I"$OUT" -Isrc -framework CoreText -framework AppKit -framework Metal -framework QuartzCore \
-  src/main.m src/Counters.m src/Renderer.m src/Metal4.m "$OUT/libscroll.a" -o "$OUT/scroll"
+  src/main.m src/Pack.c src/Counters.m src/Renderer.m src/Metal4.m "$OUT/libscroll.a" -o "$OUT/scroll"

@@ -37,8 +37,8 @@ static id<MTLRenderPipelineState> makePipeline(id<MTLDevice> device, id<MTLLibra
     return result;
 }
 
-static id<MTLTexture> coverage(id<MTLDevice> device) {
-    const size_t w = 16 * 16, h = 6 * 32;
+static id<MTLTexture> coverage(id<MTLDevice> device, MaskBox *mapping) {
+    size_t w = 16 * 16, h = 6 * 32;
     CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
     CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);
     CGColorSpaceRelease(gray);
@@ -55,6 +55,14 @@ static id<MTLTexture> coverage(id<MTLDevice> device) {
         CTFontDrawGlyphs(font, &glyph, &at, 1, ctx);
     }
     CFRelease(font);
+    const uint8_t *pixels = CGBitmapContextGetData(ctx);
+    uint8_t scratch[MaskWidth * MaxMaskHeight];
+    if (mapping) {
+        h = packMasks(pixels, mapping, scratch);
+        check(h > 0, @"packed mask bounds", nil);
+        w = MaskWidth;
+        pixels = scratch;
+    }
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
                                                                                  width:w
                                                                                 height:h
@@ -63,10 +71,7 @@ static id<MTLTexture> coverage(id<MTLDevice> device) {
     d.storageMode = MTLStorageModeShared;
     id<MTLTexture> t = [device newTextureWithDescriptor:d];
     check(t != nil, @"R8 texture", nil);
-    [t replaceRegion:MTLRegionMake2D(0, 0, w, h)
-         mipmapLevel:0
-           withBytes:CGBitmapContextGetData(ctx)
-         bytesPerRow:w];
+    [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:pixels bytesPerRow:w];
     CGContextRelease(ctx);
     return t;
 }
@@ -134,12 +139,13 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         NSError *err = nil;
         id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
         check(lib != nil, @"scroll.metallib", err);
-        glyphs = makePipeline(device, lib, @"glyph", YES);
-        atlas = coverage(device);
+        glyphs = makePipeline(device, lib, m == Packed ? @"packed" : @"glyph", YES);
+        atlas = coverage(device, m == Packed ? boxes : NULL);
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
-                scenes[i] = [device newBufferWithLength:COUNT * QUADS * sizeof(ScrollQuad)
-                                                options:MTLResourceStorageModeShared];
+                NSUInteger length = m == Packed ? sizeof(PackedScene) : COUNT * QUADS * sizeof(ScrollQuad);
+                scenes[i] = [device newBufferWithLength:length options:MTLResourceStorageModeShared];
+                if (m == Packed) packed[i] = scenes[i].contents;
                 check(scenes[i] != nil && [self prepareScene:i generation:0], @"geometry", nil);
             }
         }
@@ -176,7 +182,13 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     return self;
 }
 - (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
-    return i < sceneCount && scenes[i] && scroll_rows(scenes[i].contents, COUNT * QUADS, width, 0, generation);
+    if (i >= sceneCount || !scenes[i]) return NO;
+    if (mode == Packed) {
+        ScrollQuad rows[COUNT * QUADS];
+        return scroll_rows(rows, COUNT * QUADS, width, 0, generation) &&
+               packScene(packed[i], rows, boxes, width);
+    }
+    return scroll_rows(scenes[i].contents, COUNT * QUADS, width, 0, generation);
 }
 - (BOOL)encode:(id<MTLCommandBuffer>)cmd
           into:(id<MTLTexture>)target
@@ -201,6 +213,12 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     // The glyph pass blends. Clear avoids undefined destination values.
     a.loadAction = kind == Baked ? MTLLoadActionDontCare : MTLLoadActionClear;
     a.clearColor = MTLClearColorMake(0.08, 0.10 + (offset % 256) / 8192., 0.14, 1.0);
+    if (kind == Packed) {
+        PackedScene *data = packed[scene];
+        v.rows = packedCount(data, v.offset, v.height);
+        uint32_t c = data->colors[0];
+        a.clearColor = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
+    }
     id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
     a.texture = nil; // Never pin a drawable between display link callbacks.
     if (!e) return NO;
@@ -242,31 +260,36 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     id<MTLTexture> t = targetTexture(device, width, height, YES);
     unsigned offsets[] = {0,           1,          31,     50,          95, 96, 97, PERIOD - height,
                           PERIOD - 97, PERIOD - 1, PERIOD, PERIOD + 113};
-    id modern = nil;
+    Renderer *compact = [[Renderer alloc] initWithWidth:width height:height mode:Packed scenes:1 verify:NO];
+    id modern = nil, compact4 = nil;
     if (@available(macOS 26.0, *)) {
         if ([device supportsFamily:MTLGPUFamilyMetal4]) {
             modern = [[MetalFour alloc] initWithRenderer:self layer:nil];
-            check(modern != nil, @"Metal 4 verification", nil);
+            compact4 = [[MetalFour alloc] initWithRenderer:compact layer:nil];
+            check(modern != nil && compact4 != nil, @"Metal 4 verification", nil);
         }
     }
     unsigned long long compared = 0, wrong = 0;
     for (unsigned k = 0; k < sizeof(offsets) / sizeof(*offsets); ++k) {
-        for (int index = 0; index < (modern ? 4 : 3); ++index)
+        for (int index = 0; index < (modern ? 6 : 4); ++index)
             @autoreleasepool {
-                if (index == 3) {
+                Renderer *source = (index == 3 || index == 5) ? compact : self;
+                if (index >= 4) {
                     if (@available(macOS 26.0, *)) {
-                        check([(MetalFour *)modern testInto:t offset:offsets[k] slot:k % SLOTS],
+                        check([(MetalFour *)(index == 4 ? modern : compact4) testInto:t
+                                                                               offset:offsets[k]
+                                                                                 slot:k % SLOTS],
                               @"Metal 4 pixel validation", nil);
                     }
                 } else {
-                    id<MTLCommandBuffer> cb = [queue commandBuffer];
-                    check([self encode:cb
+                    id<MTLCommandBuffer> cb = [source->queue commandBuffer];
+                    check([source encode:cb
                                     into:t
                                   offset:offsets[k]
                                    scene:0
                               generation:0
                                     slot:k % SLOTS
-                                    mode:(DrawMode)index],
+                                    mode:index == 3 ? Packed : (DrawMode)index],
                           @"offscreen pass", nil);
                     [cb commit];
                     [cb waitUntilCompleted];
@@ -295,14 +318,19 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                     }
                 } else {
                     for (size_t i = 0; i < bytes; ++i)
-                        wrong += test[i] != reference[i];
+                        if (test[i] != reference[i]) {
+                            if (!wrong)
+                                fprintf(stderr, "Mismatch %dx%d, offset %u, path %d, byte %zu %u != %u\n",
+                                        width, height, offsets[k], index, i, test[i], reference[i]);
+                            ++wrong;
+                        }
                     compared += bytes;
                 }
             }
     }
     free(reference);
     free(test);
-    printf("Compared %llu bytes across 12 offsets and %d paths. %llu mismatches.\n", compared, modern ? 4 : 3,
+    printf("Compared %llu bytes across 12 offsets and %d paths. %llu mismatches.\n", compared, modern ? 6 : 4,
            wrong);
     return wrong ? 1 : 0;
 }

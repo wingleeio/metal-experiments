@@ -2,9 +2,10 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import "scroll.h"
+#import "Pack.h"
 
 enum { ROW_HEIGHT = 96, COUNT = 32, PERIOD = COUNT * ROW_HEIGHT, QUADS = 80, SLOTS = 3, SCENES = 5 };
-typedef enum { Retained, Rebuild, Baked, Clear } DrawMode;
+typedef enum { Retained, Rebuild, Baked, Clear, Packed } DrawMode;
 
 @interface Renderer : NSObject {
   @public
@@ -18,6 +19,8 @@ typedef enum { Retained, Rebuild, Baked, Clear } DrawMode;
     NSUInteger sceneCount;
     NSUInteger resourceBytes;
     DrawMode mode;
+    MaskBox boxes[PackCells];
+    PackedScene *packed[SCENES];
 }
 - (instancetype)initWithWidth:(uint32_t)w
                        height:(uint32_t)h
