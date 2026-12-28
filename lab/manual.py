@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test trackpad momentum on the local display. Results stay on this Mac."""
 
+from contextlib import contextmanager
 import argparse
 import csv
 import datetime
@@ -61,11 +62,15 @@ def report(summary, meta, zipped):
         lines.append(
             f"Direct input age at reported presentation    P95 {analyze.quantile(ages, 0.95):.2f} ms"
         )
+    if "demand" in meta["args"]:
+        lines.append(f"Worker drawable acquisition P99 {fmt('fetch_us_99', 0.001, 3)} ms")
     lines.extend(
         [
             f"Submission P99 {fmt('critical_us_99', 1, 0)} µs    GPU work P99 {fmt('gpu_us_99', 0.001, 3)} ms",
             f"App CPU {fmt('cpu_pct_median')}% of one core    Footprint {fmt('phys_mib_median', 1, 1)} MiB",
-            "The display link pauses between gestures. Gaps can include idle time and changes in refresh rate.",
+            "Worker acquisition has no presentation deadline. Gaps can include time waiting for a drawable."
+            if "demand" in meta["args"]
+            else "The display link pauses between gestures. Gaps can include idle time and changes in refresh rate.",
             "These are drawable reports. Physical display latency is unmeasured.",
         ]
     )
@@ -136,6 +141,14 @@ def main():
         action="store_true",
         help="Repeat a synthetic two-pixel coast instead of reading gestures.",
     )
+    p.add_argument(
+        "--on-demand",
+        type=int,
+        nargs="?",
+        const=2,
+        choices=[2, 3],
+        help="Pace a 120 Hz coast by worker acquisition with 2 or 3 drawables. In comparisons add a separate worker launch.",
+    )
     p.add_argument("--screen", type=int, default=0)
     p.add_argument("--hz", type=int)
     p.add_argument("--seconds", type=float)
@@ -171,11 +184,21 @@ def main():
         raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
     out = ROOT / "results" if (ROOT / "REVISION").exists() else ROOT / "build/gestures"
     out.mkdir(parents=True, exist_ok=True)
-    lock = (out / ".lock").open("a")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Another Glide test is running.")
+    with trial_lock(out):
+        execute(p, opts, personal, seconds, exe, display, out)
+
+
+@contextmanager
+def trial_lock(out):
+    with (out / ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("Another scroll test is running.")
+        yield
+
+
+def execute(p, opts, personal, seconds, exe, display, out):
     info = sp.check_output([display], text=True)
     screens = [x for x in info.splitlines() if " maxHz " in x]
     if not 0 <= opts.screen < len(screens):
@@ -190,6 +213,15 @@ def main():
         p.error(f"Choose a display rate between 30 and {min(maximum, 240)} Hz.")
     source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
     labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
+    if opts.on_demand:
+        if hz != 120 or opts.filter != "paced" or opts.raw:
+            p.error(
+                "--on-demand is a 120 Hz experiment with the paced filter. Use --compare for the raw control."
+            )
+        if personal or opts.compare:
+            labels.append("worker")
+        else:
+            labels = ["worker"]
     if opts.record_compare:
         labels.insert(0, "capture")
     label = "local" if personal else "compare" if opts.compare else labels[0]
@@ -224,8 +256,14 @@ def main():
     save(folder / "environment.json", env)
     print(f"{source.upper()}   {hz} Hz requested   {api}   {seconds:g} s per trial after warmup")
     print("Keep the lower-right window visible. Leave screen capture off.")
+    if opts.on_demand:
+        print(
+            f"The worker path uses {opts.on_demand} drawables and assumes 120 Hz. A variable panel can change cadence."
+        )
+    if opts.compare or personal:
+        print("Launch order    " + " → ".join(labels))
     if opts.record_compare:
-        print("Record once, then take your hands off the trackpad for the two automatic replays.")
+        print("Record once, then take your hands off the trackpad for the automatic replays.")
         print("Only this view’s relative timing, vertical positions and phases go into motion.csv.")
     if source == "wheel" or opts.record_compare:
         print(
@@ -241,7 +279,7 @@ def main():
         input_type = "replay" if replay else "wheel" if label == "capture" else source
         flags = [
             "--driver",
-            "split",
+            "demand" if label == "worker" else "split",
             "--input",
             input_type,
             "--mode",
@@ -255,6 +293,8 @@ def main():
             "--hz",
             str(hz),
         ]
+        if label == "worker":
+            flags += ["--drawables", str(opts.on_demand), "--retry-final"]
         if replay:
             flags += ["--replay-motion", str(motion)]
         if label == "capture":
@@ -270,7 +310,7 @@ def main():
                 raise SystemExit(
                     "No scroll input received. Move the pointer over the test and flick after warmup."
                 )
-            print("Recording complete. The next two windows replay it automatically.", flush=True)
+            print("Recording complete. The remaining windows replay it automatically.", flush=True)
     summaries = {x["label"]: x for x in analyze.process(folder)}
     lines = []
     trials = []
@@ -278,6 +318,10 @@ def main():
         lines.append(meta["label"].upper())
         lines.append(report(summaries[meta["label"]], meta, zipped))
         trials.append(folder / (meta["trial"] + ".json"))
+    if opts.on_demand:
+        lines.append(
+            f"Worker requested {opts.on_demand} drawables. Read CPU submission separately from drawable acquisition. The response assumes a fixed 120 Hz display."
+        )
     if opts.compare:
         from coast import evaluate
 

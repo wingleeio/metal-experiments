@@ -56,6 +56,8 @@ def read_trial(path):
                     phase=int(r.get("event_flags", 0)),
                     cpu=elapsed(r, "callback", "finish", 1e6),
                     gpu=elapsed(r, "gpu_start", "gpu_end", 1e6),
+                    fetch=elapsed(r, "fetch", "ready", 1e3) if "fetch" in r and "ready" in r else None,
+                    presented_ms=ms(r["actual"]) if presented else None,
                     age=elapsed(r, "input", "actual", 1e3) if presented else None,
                     dt=round((r["actual"] - last_shown[0]) * 1000, 3)
                     if presented and last_shown
@@ -81,6 +83,7 @@ def read_trial(path):
         raise ValueError("Summary and frame counts disagree.")
     return dict(
         title=m["suite"] + " / " + m["trial"],
+        worker="demand" in m["args"],
         width=m["width"],
         height=m["height"],
         hz=m["hz"],

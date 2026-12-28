@@ -43,7 +43,7 @@ dt{font-size:12px;color:var(--mute);margin-bottom:5px}dd{font:500 clamp(15px,1.5
 <div class="row strap"><span id="profile"></span><span id="totals"></span></div>
 <div class="row bar">
 <div class="legend"><span id="sourceKey"><i></i>Sampled position</span><span><i class="shown"></i>Presented position</span><span><i class="zero"></i>Zero time</span></div>
-<select aria-label="Visible window" id="span"><option value="250">250 ms</option><option value="500">500 ms</option><option value="1000" selected>1 second</option><option value="2000">2 seconds</option><option value="0">Whole run</option></select>
+<select aria-label="Visible window" id="span"><option value="250">250 ms</option><option value="500" selected>500 ms</option><option value="1000">1 second</option><option value="2000">2 seconds</option><option value="0">Whole run</option></select>
 </div>
 <canvas id="plot" aria-label="Sampled and presented scroll position, with the distance between successive positive reports. Select a callback below."></canvas>
 <input aria-label="Measured callback" type="range" id="seek" min="0" value="0">
@@ -51,7 +51,7 @@ dt{font-size:12px;color:var(--mute);margin-bottom:5px}dd{font:500 clamp(15px,1.5
 <div class="controls"><button id="prev" aria-label="Previous callback">←</button><button id="next" aria-label="Next callback">→</button><button id="nextCoast">Next coast</button><button id="nextZero">Next zero</button></div></div>
 <dl id="values"></dl>
 <div class="guide">
-<p><b>Read left to right.</b> Select a point or use the arrow keys. The horizontal axis uses callback time. Positions are relative to the first submitted sample. Bars measure movement between successive positive reports, including any gap.</p>
+<p><b>Read left to right.</b> Select a point or use the arrow keys. The horizontal axis uses callback time. Positions are relative to the first submitted sample. The selected row also gives the reported display time when available. Bars measure movement between successive positive reports, including any gap.</p>
 <p><b>Interpret gaps carefully.</b> A red mark means the drawable reported a presentation time of zero. A quiet stretch may be a pause between gestures. Input age includes held packets while settling. Measuring physical display latency requires separate equipment.</p>
 </div>
 </main>
@@ -66,7 +66,7 @@ const codes={1:'Busy slots',2:'Budget',3:'No drawable',4:'Encoder',5:'Unchanged'
 function selectRun(){
   const anchor=rows&&rows[index].t;
   run=runs[+$('trial').value];rows=run.frames;
-  $('profile').textContent=run.api+' · '+run.width+' × '+run.height+' px · '+run.hz+' Hz requested';
+  $('profile').textContent=run.api+' · '+run.width+' × '+run.height+' px · '+run.hz+(run.worker?' Hz assumed · Worker':' Hz requested');
   $('totals').textContent=run.positive+' / '+run.count+' positive  ·  '+run.zero+' zero  ·  '+run.unknown+' unknown';
   $('sourceKey').style.display=run.has_source?'':'none';
   $('seek').max=rows.length-1;
@@ -86,8 +86,8 @@ function move(n,center=false){
   const phase=row.phase&1?' · coast':row.phase&2?' · direct':'';
   $('state').textContent=row.s==='skip'?codes[row.code]||'Skipped':labels[row.s];
   $('state').classList.toggle('alert',row.s==='zero'||row.s==='unknown');
-  $('when').textContent='#'+row.i+' · '+(row.t/1000).toFixed(4)+' s'+phase;
-  const cards=[['Step',row.dy,'px',2],['Shown interval',row.dt,'ms',2],['Input age',row.age,'ms',2],['CPU path',row.cpu,'µs',0],['GPU work',row.gpu,'µs',0],['Deadline left',row.margin,'ms',2]];
+  $('when').textContent='#'+row.i+' · '+(row.t/1000).toFixed(4)+' s'+phase+(row.presented_ms!=null?' · shown at '+(row.presented_ms/1000).toFixed(4)+' s':'');
+  const cards=[['Step',row.dy,'px',2],['Shown interval',row.dt,'ms',2],['Input age',row.age,'ms',2],['CPU path',row.cpu,'µs',0],['GPU work',row.gpu,'µs',0],run.worker?['Acquisition',row.fetch,'ms',2]:['Deadline left',row.margin,'ms',2]];
   $('values').replaceChildren(...cards.map(([name,value,unit,precision])=>{
       const group=document.createElement('div'), dt=document.createElement('dt'),dd=document.createElement('dd');
       dt.textContent=name;dd.textContent=value==null?'—':value.toFixed(precision);

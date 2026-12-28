@@ -2,10 +2,9 @@
 
 import argparse
 import datetime
-import fcntl
 from pathlib import Path
 import re, subprocess as sp, tempfile
-from manual import ROOT, analyze, measure, save, sha
+from manual import ROOT, analyze, measure, save, sha, trial_lock
 
 
 def describe(summary, is_wheel, inputs):
@@ -81,11 +80,11 @@ def main():
         parser.error("Choose 1 to 120 seconds.")
     results = ROOT / "results" if (ROOT / "REVISION").is_file() else ROOT / "build/gestures"
     results.mkdir(exist_ok=True, parents=True)
-    lock = (results / ".lock").open("a")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Another test is running. Wait for it to finish.")
+    with trial_lock(results):
+        execute(parser, args, wheel, duration, results)
+
+
+def execute(parser, args, wheel, duration, results):
     if not all((ROOT / "build" / k).is_file() for k in ("scroll", "display")):
         raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
     info = sp.check_output([ROOT / "build/display"], text=True)

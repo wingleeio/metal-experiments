@@ -125,12 +125,12 @@ def compare(folder, records, source):
     events = packets(source)
     digest = sha(source)
     lines = [
-        f"Both replays use the same {len(events)} local packets.",
+        f"All replays use the same {len(events)} local packets.",
         "Each slow tail starts at most 250 ms before its last movement. Only complete, uninterrupted momentum endings after warmup are graded.",
     ]
     rows = []
     for meta, zipped in records:
-        if meta["label"] not in ("raw", "glide"):
+        if meta["label"] not in ("raw", "glide", "worker"):
             continue
         if meta["motion_sha256"] != digest:
             raise ValueError("Motion changed during the comparison.")
