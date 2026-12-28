@@ -130,7 +130,7 @@ def compare(folder, records, source):
     ]
     rows = []
     for meta, zipped in records:
-        if meta["label"] not in ("raw", "glide", "worker"):
+        if meta["label"] not in ("raw", "glide", "floor", "worker"):
             continue
         if meta["motion_sha256"] != digest:
             raise ValueError("Motion changed during the comparison.")

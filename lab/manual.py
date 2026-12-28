@@ -45,6 +45,33 @@ def report(summary, meta, zipped):
         f"Positive reports during direct precise input  {len(direct)}",
         f"Positive momentum reports  {len(coast)}    Fractional positions  {subpixel}",
     ]
+    seconds = meta["end"] - meta["start"]
+    calls = [r for r in rows if r["measured"] and r["commit"]]
+    if visible:
+        cpu = meta["cpu_pct"] * 1e4 * seconds
+        gpu = sum(r["gpu_end"] - r["gpu_start"] for r in calls) * 1e6
+        lines.append(
+            f"Cost per positive report including unsuccessful work    App CPU {cpu / len(visible):.1f} µs    GPU {gpu / len(visible):.1f} µs"
+        )
+    if meta.get("peak_bytes"):
+        lines.append(
+            f"Process peak {meta['peak_bytes'] / 2**20:.1f} MiB    End {meta['phys_end'] / 2**20:.1f} MiB    Scene resources {meta['content_resources'] / 1024:.2f} KiB"
+        )
+    if "retirements" in meta:
+        lines.append(
+            f"Idle queue replacements {meta['retirements']}    Failures {meta['retire_failed']}"
+        )
+    if meta.get("power"):
+        power = meta["power"]
+        info = "    ".join(
+            f"{name} {power[key]:.0f} mW"
+            for key, name in (("gpu_mw", "GPU"), ("cpu_mw", "CPU"), ("dram_mw", "DRAM"))
+            if key in power
+        )
+        lines.append(f"Whole-device models    {info}    Sample coverage {power['energy_coverage']:.1%}")
+        lines.append("Power includes other apps and WindowServer. It cannot isolate the renderer.")
+    elif "power" in meta:
+        lines.append("Power unavailable or insufficient sample coverage. Timing results are retained.")
     if lag:
         lines.append(
             f"Distance from the sampled position    P95 {analyze.quantile(lag, 0.95):.2f} px    Max {max(lag):.2f} px"
@@ -117,16 +144,74 @@ def measure(folder, exe, source, label, flags, iteration=1):
     return meta, zipped
 
 
+def measured_trial(folder, exe, source, label, flags, use_meter):
+    if not use_meter:
+        return measure(folder, exe, source, label, flags)
+    from score import power
+
+    path = folder / (label + ".energy.csv")
+    meter = ROOT / "build/energy"
+    if not meter.is_file():
+        raise SystemExit("Build the optional meter with ./lab/build-tools.sh or the kit's ./link.sh.")
+    with path.open("x") as out:
+        sampler = sp.Popen([meter], stdout=out)
+        try:
+            m, zipped = measure(folder, exe, source, label, flags)
+        finally:
+            sampler.terminate()
+            status = sampler.wait(timeout=8)
+    m["power"] = {}
+    m["meter_status"] = status
+    m["meter_sha256"] = sha(meter)
+    m["energy_sha256"] = sha(path)
+    if not status:
+        try:
+            with path.open() as stream:
+                readings = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(stream)]
+            result = power(readings, m["start"], m["end"])
+            if "gpu_mw" in result:
+                m["power"] = result
+        except (ValueError, KeyError):
+            pass
+    save(folder / (m["trial"] + ".json"), m)
+    return m, zipped
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--raw", action="store_true", help="Use the original integer position for comparison."
     )
+    p.add_argument("--floor", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument(
+        "--power",
+        action="store_true",
+        help="Sample whole-device models locally using an optional, undocumented macOS interface.",
+    )
+    p.add_argument("--cards", action="store_true", help="Use the denser card layout.")
+    p.add_argument(
+        "--retire-ms",
+        type=int,
+        help="Replace the queue after confirmed idle for this many milliseconds.",
+    )
+    p.add_argument(
+        "--submit-on-worker",
+        action="store_true",
+        help="Encode on the same worker that acquires a drawable. Requires --on-demand.",
+    )
+    p.add_argument(
+        "--reuse-first", action="store_true", help="Prefer the first free allocator in Metal 4."
+    )
     kind = p.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--bench",
+        action="store_true",
+        help="Replay a bundled sequence with steady contact, momentum and reversal.",
+    )
     kind.add_argument(
         "--record-compare",
         action="store_true",
-        help="Record this window’s vertical motion locally, then replay the same input raw and filtered.",
+        help="Record vertical motion here, then replay the same input for both paths.",
     )
     kind.add_argument(
         "--replay", type=Path, help="Repeat both renderers using an existing local motion.csv."
@@ -134,7 +219,7 @@ def main():
     kind.add_argument(
         "--compare",
         action="store_true",
-        help="Compare raw and filtered AppKit flicks in two automated runs.",
+        help="Compare the reference and candidate with scripted AppKit flicks.",
     )
     kind.add_argument(
         "--scripted",
@@ -160,8 +245,7 @@ def main():
     )
     p.add_argument(
         "--mode",
-        choices=["glide", "glide-trim", "glide-linear"],
-        default="glide-linear",
+        choices=["glide", "glide-trim", "glide-linear", "glide-compact", "glide-spans"],
         help="Fractional-pixel shader variant.",
     )
     backend = p.add_mutually_exclusive_group()
@@ -170,6 +254,20 @@ def main():
         "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
     )
     opts = p.parse_args()
+    if opts.bench and opts.seconds is None:
+        opts.seconds = 12.5
+    if opts.floor and opts.raw:
+        p.error("Floor compares against paced Glide. Use Glide.command --raw for integer positions.")
+    if opts.retire_ms is not None and not 100 <= opts.retire_ms <= 60000:
+        p.error("Choose an idle timeout from 100 to 60000 ms.")
+    if opts.submit_on_worker and not opts.on_demand:
+        p.error("--submit-on-worker requires --on-demand.")
+    if opts.reuse_first and opts.raw:
+        p.error("--reuse-first needs a fractional renderer.")
+    if opts.mode is None:
+        opts.mode = "glide-spans" if opts.floor else "glide-linear"
+    if opts.bench:
+        opts.replay = ROOT / "lab/fixtures/continuous.csv"
     personal = opts.record_compare or bool(opts.replay)
     seconds = (
         opts.seconds
@@ -213,6 +311,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
         p.error(f"Choose a display rate between 30 and {min(maximum, 240)} Hz.")
     source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
     labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
+    if opts.floor:
+        labels = ["glide", "floor"] if opts.compare or personal else ["floor"]
     if opts.on_demand:
         if hz != 120 or opts.filter != "paced" or opts.raw:
             p.error(
@@ -230,6 +330,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
     if opts.compare and seconds < 2:
         p.error("Use at least 2 seconds per comparison.")
     metal4 = opts.metal4 or (not opts.classic and "Renderer Metal4 1" in info)
+    if opts.reuse_first and not metal4:
+        p.error("--reuse-first requires a Metal 4 device.")
     api = "Metal 4" if metal4 else "Classic Metal"
     folder = Path(
         tempfile.mkdtemp(
@@ -274,7 +376,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
     print("Saving to", folder, flush=True)
     records = []
     for label in labels:
-        mode = "retained" if label == "raw" else opts.mode
+        candidate = (not opts.floor and label != "raw") or label in ("floor", "capture", "worker")
+        mode = "retained" if label == "raw" else opts.mode if candidate else "glide-linear"
         replay = personal and label != "capture"
         input_type = "replay" if replay else "wheel" if label == "capture" else source
         flags = [
@@ -295,6 +398,17 @@ def execute(p, opts, personal, seconds, exe, display, out):
         ]
         if label == "worker":
             flags += ["--drawables", str(opts.on_demand), "--retry-final"]
+            if opts.submit_on_worker:
+                flags.append("--submit-on-worker")
+        if opts.cards:
+            flags.append("--cards")
+        if candidate:
+            if opts.floor:
+                flags.append("--confirm-first")
+            if opts.retire_ms:
+                flags += ["--retire-ms", str(opts.retire_ms)]
+            if opts.reuse_first:
+                flags.append("--reuse-first")
         if replay:
             flags += ["--replay-motion", str(motion)]
         if label == "capture":
@@ -304,7 +418,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
         if label != "raw":
             flags += ["--filter", opts.filter]
         print(f"Running {label}   {mode}" + (f"   {opts.filter}" if label != "raw" else ""), flush=True)
-        records.append(measure(folder, exe, source, label, flags))
+        records.append(measured_trial(folder, exe, source, label, flags, opts.power))
         if label == "capture":
             if not records[-1][0]["inputs"]:
                 raise SystemExit(
@@ -343,6 +457,35 @@ def execute(p, opts, personal, seconds, exe, display, out):
         )
     if personal:
         lines.extend(gesture.compare(folder, records, motion))
+    if opts.bench and hz == 120:
+        import continuous
+        import wake
+
+        events = gesture.packets(motion)
+        windows, starts, turns = [], [], []
+        for meta, zipped in records:
+            with gzip.open(zipped, "rt") as f:
+                rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
+            strokes = continuous.sustained(meta, rows, events)
+            launches = wake.judge(meta, rows, events)
+            turn = continuous.turn(meta, rows, events)
+            windows.extend(strokes)
+            starts.extend(launches)
+            turns.append(turn)
+            times = [v["move_ms"] for v in launches if v["success"]]
+            lines.append(
+                f"{meta['label'].upper()}    Clean fixed 120 Hz contact windows {sum(x['clean'] for x in strokes)}/{len(strokes)}    Shortfall {sum(x['shortfall'] for x in strokes)}    Step errors over 1 px {sum(x['bad_step'] for x in strokes)}"
+            )
+            turn_ms = f"{turn['turn_ms']:.1f} ms" if turn["observed"] else "unconfirmed"
+            delay = f"{max(times):.1f} ms" if times else "unconfirmed"
+            lines.append(
+                f"Starts observed {len(times)}/{len(launches)}    Slowest {delay}    Reversal {turn_ms}"
+            )
+        lines.append(
+            "These contact scores assume fixed 120 Hz. A variable refresh panel can change cadence."
+        )
+        for name, data in [("contact", windows), ("starts", starts), ("turns", turns)]:
+            analyze.write_table(folder / (name + ".csv"), data)
     text = "\n".join(lines) + "\n"
     (folder / "Report.txt").write_text(text)
     print("\n" + text)
