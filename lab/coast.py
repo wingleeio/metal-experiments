@@ -18,12 +18,15 @@ def coast_trial(meta, trace):
     # stays in its original window. Include the predecessor for the first step.
     start, end = meta["start"] - epoch, meta["end"] - epoch
     groups = []
+    flick = "--input" in meta["args"] and meta["args"][meta["args"].index("--input")+1]=="flick"
+    if flick:
+        assert all((r["event_flags"] and r["input"] > epoch) for r in trace if r["commit"] and r["measured"] and r["sampled"]-epoch >= 0.20)
     for k in range(math.floor(start / 2), math.ceil(end / 2)):
         begin = epoch + 2 * k
         if begin + .8 < meta["start"] or begin + 1.8 > meta["end"]:
             continue
         direction = -1 if k % 2 else 1
-        dest = 0 if k % 2 else 480
+        dest = 0 if k % 2 else (105 * meta["scale"] if flick else 480)
         submitted = [r for r in trace if r["commit"] and r["measured"] and begin <= r["callback"] < begin + 2]
         tail = [r for r in submitted if begin + .80 <= r["callback"] < begin + 1.80]
         shown = positive(tail)
@@ -34,8 +37,32 @@ def coast_trial(meta, trace):
         lag = [direction * displacement(r["source_offset"],r["visual_offset"]) for r in shown]
         arrived = [r for r in shown if r["source_offset"] == dest and r["visual_offset"] == dest]
         assert all(int(r["event_flags"])&1 for r in tail)
+        # A movement separated from its successor by >1.5 nominal display
+        # intervals contributes a transition through rest. This model is
+        # conditional on a fixed refresh period. Keep all positive reports,
+        # including the jumps that followed a reported presentation gap.
+        profile = [0.]
+        pauses=0
+        for d,t in zip(steps,gaps):
+            if t > 1500/meta["hz"]:
+                profile.append(0.)
+                pauses+=1
+            profile.append(d)
+        profile.append(0.)
+        travel=sum(map(abs,steps))
+        variation=sum(abs(a-b) for a,b in zip(profile,profile[1:]))
+        direct = [r for r in positive(submitted) if int(r["event_flags"])&2 and not int(r["event_flags"])&1]
+        if flick:
+            assert abs(dest-round(dest))<1e-5
+            assert all(r["event_flags"] in (2,3,7,10) for r in submitted)
+            assert all(r["source_offset"]==r["visual_offset"] for r in direct)
+        exact_feedback = [r for r in arrived if int(r["event_flags"])&4] if flick else arrived
         groups.append(dict(
             trial=meta["trial"], label=meta["label"], leg=k, direction=direction,
+            pattern=("irregular" if (k//2)%2 else "regular") if flick else "exponential",
+            direct=len(direct), direct_lag_px=max((abs(displacement(r["visual_offset"],r["source_offset"])) for r in direct),default=None),
+            pauses=pauses, travel=travel, variation_per_px=variation/travel if travel else None,
+            end_packet_shown=int(bool(exact_feedback)) if flick else None,
             submitted=len(tail), positive=len(shown), zero=sum(r["shown"] and r["actual"]==0 for r in tail),
             unknown=sum(not r["shown"] for r in tail), predecessor=bool(prev),
             fractional=sum(abs(r["visual_offset"]-round(r["visual_offset"]))>1/65536 for r in shown),
