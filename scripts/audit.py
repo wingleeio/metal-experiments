@@ -15,6 +15,7 @@ from pacing import report as pacing_report
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/'results'
 OLD={
+    'stream':'stream-sources.tar.gz',
     'paths':'base-sources.tar.gz','motion':'base-sources.tar.gz',
     'interrupted-input':'base-sources.tar.gz',
     **{suite:'scoped-sources.tar.gz' for suite in ('stages','verify_pulse','idle','latency','soak')},

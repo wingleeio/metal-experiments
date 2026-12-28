@@ -10,11 +10,22 @@
 typedef struct {
     double callback, deadline, target, acquired, decision, sampled, input, content;
     double begin, encoded, commit, returned, present, presentedCallEnd, gpuStart, gpuEnd, actual, feedback;
-    double cpuFit, totalFit, fetch, ready;
+    double cpuFit, totalFit, fetch, ready, displayRequest;
     uint64_t packet;
     unsigned offset, generation, scene, slot, busy, code, status;
     atomic_bool called, completed, shown;
 } Frame;
+
+#ifdef __OBJC__
+// The caller has scheduled all writes before requesting presentation.
+// A negative value denotes a minimum duration, positive an absolute target.
+static inline void showDrawable(id<MTLDrawable> drawable, const Frame *frame) {
+    double t = frame->displayRequest;
+    if (t > 0) [drawable presentAtTime:t];
+    else if (t < 0) [drawable presentAfterMinimumDuration:-t];
+    else [drawable present];
+}
+#endif
 
 // A callback is the only writer of CostHistory. Collect an older sample only
 // after both the GPU completion and present handler published their timestamps.

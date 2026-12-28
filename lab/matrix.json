@@ -1,0 +1,17 @@
+{
+  "scheduling": {
+    "rounds": 4, "seconds": 5,
+    "paths": {
+      "classic": "",
+      "classic2": "--latency 2",
+      "classicAt": "--present target",
+      "classicMin": "--present minimum",
+      "classicCap": "--cap 1",
+      "classicPair": "--drawables 2",
+      "modern": "--metal4",
+      "modern2": "--metal4 --latency 2",
+      "modernAt": "--metal4 --present target",
+      "modernMin": "--metal4 --present minimum"
+    }
+  }
+}

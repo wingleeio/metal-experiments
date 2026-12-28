@@ -15,12 +15,15 @@ static BOOL dedicated(enum Driver d) {
 }
 enum Input { ClockMotion, Tape, Static, Pulse, Wheel };
 enum Document { None, OnMain, Worker };
+enum Timing { Immediate, Target, Minimum };
 
 typedef struct {
     int width, height, hz, latency, cap, drawableCount, display;
     int stallMS, documentHz, tapeHz, lateUS, lateEvery;
     double duration, warmup, speed, delayMS, leadMS;
     DrawMode mode;
+    enum Timing timing;
+    BOOL wave;
     enum Driver driver;
     enum Input input;
     enum Document document;
@@ -256,7 +259,7 @@ static void deliver(void *context) {
             Frame *t = s->sample;
             id<CAMetalDrawable> d = s->drawable;
             t->present = now();
-            [d present];
+            showDrawable(d, t);
             t->presentedCallEnd = now();
             s->drawable = nil;
             atomic_store_explicit(&t->called, true, memory_order_release);
@@ -571,7 +574,15 @@ static void deliver(void *context) {
             if (self->config.input == Pulse &&
                 t - self->epoch > self->config.warmup + self->config.duration - 0.12)
                 return;
-            [self inputAt:t offset:wrapped((t - self->epoch) * self->config.speed)];
+            double x = t - self->epoch;
+            if (self->config.wave) {
+                // Only the source knows the motion path. Two smooth lobes and
+                // two 200 ms stops per cycle, with a direction reversal.
+                double u = fmod(x, 2.0);
+                double v = u < 1 ? fmin(0.8, u) : fmax(0., 0.8 - (u - 1));
+                x = (0.8 / M_PI) * (1 - cos(M_PI * v / 0.8));
+            }
+            [self inputAt:t offset:wrapped(x * self->config.speed)];
         });
         dispatch_activate(tapeSource);
     }
@@ -660,6 +671,8 @@ static void deliver(void *context) {
     t->target = update ? update.targetPresentationTimestamp : cad.targetTimestamp;
     // CADisplayLink doesn't provide a Metal present deadline.
     t->deadline = update ? update.targetTimestamp : 0;
+    if (config.timing == Target) t->displayRequest = t->target;
+    if (config.timing == Minimum) t->displayRequest = -1.0 / config.hz;
     if (config.lateUS && index % config.lateEvery == (unsigned)config.lateEvery - 1) {
         // Fault injection ONLY. Never used for pacing.
         usleep(config.lateUS);
@@ -991,6 +1004,7 @@ static void usage(int code) {
             "  --document none|main|worker --stall MS --doc-hz N\n"
             "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
+            "  --present asap|target|minimum (split) --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
             "  --early-pause (negative control for static or pulse input)\n"
             "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
@@ -1025,6 +1039,10 @@ static Settings options(int argc, const char **argv) {
         }
         if (!strcmp(a, "--helper")) {
             c.helper = YES;
+            continue;
+        }
+        if (!strcmp(a, "--wave")) {
+            c.wave = YES;
             continue;
         }
         if (!strcmp(a, "--counters")) {
@@ -1076,6 +1094,9 @@ static Settings options(int argc, const char **argv) {
 #undef OPT
 #undef INT
 #define PICK(name, member, value, id) if (!strcmp(a, "--" name) && !strcmp(s, value)) { c.member=id; continue; }
+        PICK("present", timing, "asap", Immediate)
+        PICK("present", timing, "target", Target)
+        PICK("present", timing, "minimum", Minimum)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
@@ -1105,7 +1126,9 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.retryFinal && c.driver != Demand) ||
+    if ((c.timing != Immediate && (c.driver != Split || c.helper || c.lean || c.verify)) ||
+        (c.wave && c.input != Tape) ||
+        (c.retryFinal && c.driver != Demand) ||
         (c.driver == LayerMotion &&
          (c.document != None || (c.input != Tape && c.input != ClockMotion) || c.mode != Retained ||
           c.speed <= 0 || c.four || c.counters || c.helper || c.lean || c.lateUS)) ||

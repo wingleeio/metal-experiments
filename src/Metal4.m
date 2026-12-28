@@ -72,7 +72,7 @@ static inline size_t address(id obj) {
     t->returned = CACurrentMediaTime();
     [commands signalDrawable:drawable];
     t->present = CACurrentMediaTime();
-    [drawable present];
+    showDrawable(drawable, t);
     t->presentedCallEnd = CACurrentMediaTime();
     atomic_store_explicit(&t->called, true, memory_order_release);
 }
