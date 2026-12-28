@@ -41,5 +41,17 @@
       "packed": "--counters --mode packed",
       "baked": "--counters --mode baked"
     }
+  },
+  "sampling": {
+    "rounds": 4,
+    "seconds": 5,
+    "paths": {
+      "latest": "--input tape --metal4",
+      "interpolate": "--input tape --metal4 --delay-ms 4.666667",
+      "lead": "--input tape --metal4 --delay-ms 2.583333 --lead-ms 2.083333",
+      "classicLead": "--input tape --delay-ms 2.583333 --lead-ms 2.083333",
+      "trimLead": "--input tape --mode trimmed --metal4 --delay-ms 2.583333 --lead-ms 2.083333",
+      "packedLead": "--input tape --mode packed --metal4 --delay-ms 2.583333 --lead-ms 2.083333"
+    }
   }
 }

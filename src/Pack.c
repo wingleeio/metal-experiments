@@ -81,3 +81,28 @@ bool packScene(PackedScene *out, const ScrollQuad *in, const MaskBox *boxes, uin
     out->prefix[PackRows] = n;
     return true;
 }
+
+// Same input and transforms as the packed variant, retaining the original
+// 16-byte geometry stride and shader. This separates crop/clear work from
+// extra unpacking and dependent palette reads on the GPU.
+bool trimScene(ScrollQuad *in, const MaskBox *boxes, uint32_t width) {
+    if (!in || !boxes || !width || width > 16384) return false;
+    uint32_t clear = in[0].color;
+    for (unsigned i = 0; i < PackRows * PackPerRow; ++i) {
+        ScrollQuad *q = in + i;
+        if (!(i % PackPerRow)) {
+            if (q->u != UINT16_MAX || q->x || q->y || q->w != width || q->h != PackHeight) return false;
+            if (q->color == clear) q->w = 0;
+        }
+        if (!q->w || !q->h || q->u == UINT16_MAX) continue;
+        if (q->w != 16 || q->h != 32 || q->u % 16 || q->v % 32 || q->u >= 256 || q->v >= 192) return false;
+        MaskBox a = boxes[q->v / 32 * 16 + q->u / 16];
+        q->x += a.dx;
+        q->y += a.dy;
+        q->w = a.w;
+        q->h = a.h;
+        q->u = a.x;
+        q->v = a.y;
+    }
+    return true;
+}

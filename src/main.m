@@ -23,7 +23,7 @@ typedef struct {
     double duration, warmup, speed, delayMS, leadMS;
     DrawMode mode;
     enum Timing timing;
-    BOOL wave;
+    BOOL wave, cards;
     enum Driver driver;
     enum Input input;
     enum Document document;
@@ -282,7 +282,8 @@ static void deliver(void *context) {
                                         height:config.height
                                           mode:config.mode
                                         scenes:config.document == None ? 1 : SCENES
-                                        verify:NO];
+                                        verify:NO
+                                         cards:config.cards];
     for (unsigned i = 0; i < SCENES; ++i)
         atomic_init(&sceneRefs[i], i == 0 ? 1 : 0);
     if (config.counters) {
@@ -997,18 +998,19 @@ static void deliver(void *context) {
 }
 @end
 static void usage(int code) {
-    fprintf(stderr, "Dream scroll lab, fixed window on the primary display\n"
-                    "  --verify [--png FILE]  |  --csv FILE [options]\n"
-                    "  --mode retained|packed|rebuild|baked|clear  --driver "
-                    "split|main|legacy|ahead|ticket|demand|ca|layer\n"
-                    "  --document none|main|worker --stall MS --doc-hz N\n"
-                    "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
-                    "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
-                    "  --present asap|target|minimum (ahead or ticket) --wave (tape, reversal and stop)\n"
-                    "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
-                    "  --early-pause (negative control for static or pulse input)\n"
-                    "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
-                    "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
+    fprintf(stderr,
+            "Dream scroll lab, fixed window on the primary display\n"
+            "  --verify [--png FILE]  |  --csv FILE [options]\n"
+            "  --mode retained|packed|trimmed|rebuild|baked|clear  --driver "
+            "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+            "  --document none|main|worker --stall MS --doc-hz N\n"
+            "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
+            "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
+            "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
+            "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
+            "  --early-pause (negative control for static or pulse input)\n"
+            "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
+            "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
     exit(code);
 }
 static double number(const char *s) {
@@ -1039,6 +1041,10 @@ static Settings options(int argc, const char **argv) {
         }
         if (!strcmp(a, "--helper")) {
             c.helper = YES;
+            continue;
+        }
+        if (!strcmp(a, "--cards")) {
+            c.cards = YES;
             continue;
         }
         if (!strcmp(a, "--wave")) {
@@ -1099,6 +1105,7 @@ static Settings options(int argc, const char **argv) {
         PICK("present", timing, "minimum", Minimum)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
+        PICK("mode", mode, "trimmed", Trimmed)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
         PICK("mode", mode, "clear", Clear)
@@ -1127,7 +1134,7 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.mode == Packed && c.driver >= CoreAnimation) ||
+    if (((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
          ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||
         (c.wave && c.input != Tape) || (c.retryFinal && c.driver != Demand) ||
@@ -1144,12 +1151,13 @@ static Settings options(int argc, const char **argv) {
         ((c.delayMS || c.leadMS) && (c.driver >= Legacy || c.input != Tape)) ||
         (c.earlyPause && (c.driver == Demand || (c.input != Pulse && c.input != Static))) ||
         ((c.driver == Ahead || c.driver == Ticket) && c.input != Tape && c.input != ClockMotion) ||
-        (c.four && c.mode != Retained && c.mode != Packed) || c.width < 800 || c.width > 8192 || c.height < 1 ||
-        c.height > PERIOD || c.hz < 30 || c.hz > 240 || c.latency < 1 || c.latency > 2 || c.cap < 1 ||
-        c.cap > 2 || c.duration < 0.25 || c.duration > 600 || c.warmup < 0 || c.warmup > 30 ||
-        c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 || c.stallMS > 100 || c.tapeHz < 10 ||
-        c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 || c.lateUS < 0 || c.lateUS > 50000 ||
-        c.lateEvery < 1 || (c.document != None && c.mode != Retained && c.mode != Packed) ||
+        (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed) || c.width < 800 ||
+        c.width > 8192 || c.height < 1 || c.height > PERIOD || c.hz < 30 || c.hz > 240 || c.latency < 1 ||
+        c.latency > 2 || c.cap < 1 || c.cap > 2 || c.duration < 0.25 || c.duration > 600 || c.warmup < 0 ||
+        c.warmup > 30 || c.drawableCount < 2 || c.drawableCount > 3 || c.stallMS < 0 || c.stallMS > 100 ||
+        c.tapeHz < 10 || c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 || c.lateUS < 0 ||
+        c.lateUS > 50000 || c.lateEvery < 1 ||
+        (c.document != None && c.mode != Retained && c.mode != Packed && c.mode != Trimmed) ||
         (c.lean && c.input != ClockMotion && c.input != Tape) || (c.png && !c.verify) ||
         (c.admission && (c.lean || c.driver >= Legacy)))
         usage(2);
@@ -1164,7 +1172,8 @@ int main(int argc, const char **argv) {
                                                    height:cfg.height
                                                      mode:Retained
                                                    scenes:1
-                                                   verify:YES];
+                                                   verify:YES
+                                                    cards:cfg.cards];
             return [r verify:cfg.png ? [NSString stringWithUTF8String:cfg.png] : nil];
         }
         [NSApplication sharedApplication];

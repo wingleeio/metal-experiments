@@ -19,3 +19,5 @@ python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 987 --height 561
 "$OUT/scroll" --verify --width 800 --height 3072
 MTL_DEBUG_LAYER=1 "$OUT/scroll" --verify --width 3024 --height 1964
+"$OUT/scroll" --verify --cards --width 1191 --height 713
+MTL_DEBUG_LAYER=1 "$OUT/scroll" --verify --cards --width 2608 --height 1731

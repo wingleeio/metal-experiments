@@ -1,0 +1,30 @@
+{
+  "schedule": "IRPCBIPBRCIBCPRICRBPI",
+  "seconds": 2.8,
+  "passes": 16,
+  "sources": {
+    "lab/throughput.m": "973d2b800e6aa5ed15fd67aea500e3ecb922aebc0d1e823be2f7d8f25e86e81a",
+    "lab/energy.m": "88fbbc076f09e6159a0bd5c6266232e46143b629736f592b9b5a8b01b70858ef",
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "8ce50b7f0d230e8eb38d94b67dca7572765895cffb0642e04767706ed9376611",
+    "src/Pack.c": "e0e27830044f8d5b0fd0f66b195545abdef5d05f6a89163b9663816a11ffc43d",
+    "src/Pack.h": "ca9994e77c9b2a0d2e650f2a40e99277d9f218daaf04439d48a2bdaae6b6608a",
+    "src/Renderer.h": "a7643b5a8daf8a02a03a3fdc3ed23b835c51da6353b0bccfacd85f9fb87fac93",
+    "src/Renderer.m": "a3addd4b3f75be89f54ba98f66cdcaf78d422d5de0adbd928689e2b3c582beb6",
+    "src/Trace.h": "f5d34995eb810dd3879411c3e8f8ae4b96dcde7f7c769b111e89839001ea9807",
+    "src/dream.assume": "9ed1a17b55341d7d598b283bbaf51445fd2cbf294b8be97cf33431243bda9452",
+    "src/main.m": "40ca5c186916d78c5defc1827cb2eb574a18d269ebace15c2c18c2cba832a142",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "20e4208bd89b6df259ca3a85c0e07cb256d6e4febf59025a2fbdcaae37af6509",
+    "src/scroll.metal": "9a0f35a7b5d1fa8be68044dffc6663e15691fa467350bd7c38f35b63756e3987"
+  },
+  "shader_sha256": "dd81baaf9aa3396bf3c55c3d794f6a9633732699a949fa6d6a0f9ce30cd046c8",
+  "exe_sha256": "f77664fe0b5f64e142937bce147d2e551cda0a2dbda5ac71954f741c2d66603b",
+  "meter_sha256": "57b3a0f0f5ef6460dc4fa5dfe8379ec88cc1c5886415119cb995f5d1f646c5e3",
+  "chip": "Apple M5 Max",
+  "exit_status": 0,
+  "energy_sha256": "1bf2bbefae57f3e42fafede7197045337ab54503b9c70cf3e74d248c39e5876b",
+  "blocks_sha256": "570f9c8b0f9aaadaed1f63f4b4385e6a731c1004cce6cb94b862cb2815196652"
+}

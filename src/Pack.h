@@ -36,3 +36,4 @@ static inline uint32_t packedCount(const PackedScene *s, uint32_t offset, uint32
     unsigned last = end <= PackRows ? s->prefix[end] : s->prefix[PackRows] + s->prefix[end - PackRows];
     return (last - s->prefix[first]) | PackedFlag;
 }
+bool trimScene(ScrollQuad *in, const MaskBox *boxes, uint32_t width);

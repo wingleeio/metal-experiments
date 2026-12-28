@@ -88,7 +88,7 @@ static id<MTLTexture> targetTexture(id<MTLDevice> device, unsigned w, unsigned h
     return t;
 }
 
-// An independent CPU oracle guards against all four GPU paths agreeing on
+// An independent CPU oracle guards against all GPU paths agreeing on
 // a blank image, a shifted row index or an inverted wrap at the list origin.
 static void checkRows(const unsigned char *data, unsigned width, unsigned height, unsigned offset) {
     const uint32_t tints[] = {0xff62dac5, 0xff9daeff, 0xffe7b66f, 0xffe08f97};
@@ -117,11 +117,20 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                          mode:(DrawMode)m
                        scenes:(NSUInteger)n
                        verify:(BOOL)verify {
+    return [self initWithWidth:w height:h mode:m scenes:n verify:verify cards:NO];
+}
+- (instancetype)initWithWidth:(uint32_t)w
+                       height:(uint32_t)h
+                         mode:(DrawMode)m
+                       scenes:(NSUInteger)n
+                       verify:(BOOL)verify
+                        cards:(BOOL)useCards {
     self = [super init];
     if (!self) return nil;
     width = w;
     height = h;
     mode = m;
+    cards = useCards;
     sceneCount = n;
     check(w >= 800 && w <= 16384 && h >= 1 && h <= PERIOD && n >= 1 && n <= SCENES, @"size or scenes", nil);
     device = MTLCreateSystemDefaultDevice();
@@ -140,7 +149,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
         check(lib != nil, @"scroll.metallib", err);
         glyphs = makePipeline(device, lib, m == Packed ? @"packed" : @"glyph", YES);
-        atlas = coverage(device, m == Packed ? boxes : NULL);
+        atlas = coverage(device, (m == Packed || m == Trimmed) ? boxes : NULL);
         if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = m == Packed ? sizeof(PackedScene) : COUNT * QUADS * sizeof(ScrollQuad);
@@ -183,12 +192,14 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
 }
 - (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
     if (i >= sceneCount || !scenes[i]) return NO;
-    if (mode == Packed) {
-        ScrollQuad rows[COUNT * QUADS];
-        return scroll_rows(rows, COUNT * QUADS, width, 0, generation) &&
-               packScene(packed[i], rows, boxes, width);
-    }
-    return scroll_rows(scenes[i].contents, COUNT * QUADS, width, 0, generation);
+    ScrollQuad temp[COUNT * QUADS];
+    ScrollQuad *dst = mode == Packed ? temp : scenes[i].contents;
+    if (!(cards ? scroll_cards : scroll_rows)(dst, COUNT * QUADS, width, 0, generation)) return NO;
+    uint32_t c = dst[0].color;
+    background[i] = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
+    if (mode == Packed) return packScene(packed[i], dst, boxes, width);
+    if (mode == Trimmed) return trimScene(dst, boxes, width);
+    return YES;
 }
 - (BOOL)encode:(id<MTLCommandBuffer>)cmd
           into:(id<MTLTexture>)target
@@ -203,7 +214,8 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         geometry = dynamic[slot];
         v.rows = (v.height + v.offset % ROW_HEIGHT + ROW_HEIGHT - 1) / ROW_HEIGHT;
         if (v.rows * QUADS * sizeof(ScrollQuad) > geometry.length ||
-            !scroll_rows(geometry.contents, v.rows * QUADS, width, v.offset / ROW_HEIGHT, generation))
+            !(cards ? scroll_cards : scroll_rows)(geometry.contents, v.rows * QUADS, width,
+                                                  v.offset / ROW_HEIGHT, generation))
             return NO;
         v.offset %= ROW_HEIGHT;
     }
@@ -213,12 +225,8 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     // The glyph pass blends. Clear avoids undefined destination values.
     a.loadAction = kind == Baked ? MTLLoadActionDontCare : MTLLoadActionClear;
     a.clearColor = MTLClearColorMake(0.08, 0.10 + (offset % 256) / 8192., 0.14, 1.0);
-    if (kind == Packed) {
-        PackedScene *data = packed[scene];
-        v.rows = packedCount(data, v.offset, v.height);
-        uint32_t c = data->colors[0];
-        a.clearColor = MTLClearColorMake((c >> 16 & 255) / 255., (c >> 8 & 255) / 255., (c & 255) / 255., 1.);
-    }
+    if (kind == Packed || kind == Trimmed) a.clearColor = background[scene];
+    if (kind == Packed) v.rows = packedCount(packed[scene], v.offset, v.height);
     id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
     a.texture = nil; // Never pin a drawable between display link callbacks.
     if (!e) return NO;
@@ -260,25 +268,39 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     id<MTLTexture> t = targetTexture(device, width, height, YES);
     unsigned offsets[] = {0,           1,          31,     50,          95, 96, 97, PERIOD - height,
                           PERIOD - 97, PERIOD - 1, PERIOD, PERIOD + 113};
-    Renderer *compact = [[Renderer alloc] initWithWidth:width height:height mode:Packed scenes:1 verify:NO];
-    id modern = nil, compact4 = nil;
+    Renderer *compact = [[Renderer alloc] initWithWidth:width
+                                                 height:height
+                                                   mode:Packed
+                                                 scenes:1
+                                                 verify:NO
+                                                  cards:cards];
+    Renderer *trimmed = [[Renderer alloc] initWithWidth:width
+                                                 height:height
+                                                   mode:Trimmed
+                                                 scenes:1
+                                                 verify:NO
+                                                  cards:cards];
+    id modern = nil, compact4 = nil, trimmed4 = nil;
     if (@available(macOS 26.0, *)) {
         if ([device supportsFamily:MTLGPUFamilyMetal4]) {
             modern = [[MetalFour alloc] initWithRenderer:self layer:nil];
             compact4 = [[MetalFour alloc] initWithRenderer:compact layer:nil];
-            check(modern != nil && compact4 != nil, @"Metal 4 verification", nil);
+            trimmed4 = [[MetalFour alloc] initWithRenderer:trimmed layer:nil];
+            check(modern != nil && compact4 != nil && trimmed4 != nil, @"Metal 4 verification", nil);
         }
     }
     unsigned long long compared = 0, wrong = 0;
     for (unsigned k = 0; k < sizeof(offsets) / sizeof(*offsets); ++k) {
-        for (int index = 0; index < (modern ? 6 : 4); ++index)
+        for (int index = 0; index < (modern ? 8 : 5); ++index)
             @autoreleasepool {
-                Renderer *source = (index == 3 || index == 5) ? compact : self;
-                if (index >= 4) {
+                Renderer *source = index == 3 ? compact : index == 4 ? trimmed : self;
+                if (index >= 5) {
                     if (@available(macOS 26.0, *)) {
-                        check([(MetalFour *)(index == 4 ? modern : compact4) testInto:t
-                                                                               offset:offsets[k]
-                                                                                 slot:k % SLOTS],
+                        check([(MetalFour *)(index == 5   ? modern
+                                             : index == 6 ? compact4
+                                                          : trimmed4) testInto:t
+                                                                        offset:offsets[k]
+                                                                          slot:k % SLOTS],
                               @"Metal 4 pixel validation", nil);
                     }
                 } else {
@@ -289,7 +311,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                                    scene:0
                               generation:0
                                     slot:k % SLOTS
-                                    mode:index == 3 ? Packed : (DrawMode)index],
+                                    mode:index >= 3 ? source->mode : (DrawMode)index],
                           @"offscreen pass", nil);
                     [cb commit];
                     [cb waitUntilCompleted];
@@ -330,7 +352,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     }
     free(reference);
     free(test);
-    printf("Compared %llu bytes across 12 offsets and %d paths. %llu mismatches.\n", compared, modern ? 6 : 4,
+    printf("Compared %llu bytes across 12 offsets and %d paths. %llu mismatches.\n", compared, modern ? 8 : 5,
            wrong);
     return wrong ? 1 : 0;
 }

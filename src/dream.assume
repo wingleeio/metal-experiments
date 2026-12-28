@@ -8,6 +8,7 @@ scroll.objc_MTLRenderCommandEncoder_setFragmentTexture_3_sent: agreed()
 scroll.objc_MTLRenderCommandEncoder_setRenderPipelineState_0_sent: agreed()
 scroll.objc_MTLRenderCommandEncoder_setVertexBuffer_1_sent: agreed()
 scroll.objc_MTLRenderCommandEncoder_setVertexBytes_2_sent: agreed()
+scroll.scroll_cards: C passes what the parameters say
 scroll.scroll_encode: aligned(encoder)
 scroll.scroll_encode: aligned(geometry)
 scroll.scroll_encode: aligned(pipeline)

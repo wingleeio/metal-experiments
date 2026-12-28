@@ -249,3 +249,54 @@ pub foreign fn scroll_sample(
 ) -> MotionPoint {
     sample(a, b, c, d, requested, max_lead, period)
 }
+
+// Held-out document. The same compact interface now carries overlapping
+// filled panels, unequal text runs and many different dynamic coverages.
+// The marker gutter stays identical for the independent CPU pixel oracle.
+pub foreign fn scroll_cards(
+    mut dst: [ScrollQuad],
+    width: u32,
+    start: u32,
+    generation: u32
+) -> bool {
+    if !scroll_rows(mut dst, width, start, generation) { return false }
+    let w = width as u16
+    for i in 0..dst.len / 80 {
+        let k = (start % 32 + i as u32) % 32
+        let r = i * 80
+        let tint = dst[r + 2].color
+        let x = (86 + k % 5 * 6) as u16
+        let length = w - x - 52
+        let c = match k % 3 {
+            0 => 0x243c46u32
+            1 => 0x333049u32
+            _ => 0x304156u32
+        }
+        dst[r + 5] = rect(x + 5, 11, length, 79, 0x10141c)
+        dst[r + 6] = rect(x, 6, length, 79, c)
+        dst[r + 7] = rect(x, 6, 6, 79, tint)
+        dst[r + 8] = rect(x + 25, 64, length - 46, 8, 0x152032)
+        let filled = ((length as u32 - 46) * ((k * 17 + generation % 100) % 101) / 100) as u16
+        dst[r + 9] = rect(x + 25, 64, filled, 8, tint)
+        let caption = match k % 4 {
+            0 => "Layout and typography"
+            1 => "Review"
+            2 => "Reading queue"
+            _ => "Design notes"
+        }
+        var n = label(mut dst, r + 10, x + 25, 19, caption, 0xffffff)
+        let marker = w - 180
+        dst[n] = rect(marker, 17, 108, 36, 0x151c26)
+        n = label(mut dst, n + 1, marker + 12, 19, "Open", tint)
+        for j in 0..8 {
+            let b = (j as u16 * 9) + marker - 98
+            dst[n] = rect(b, 22, 5, 9 + ((k + j as u32 * 3) % 20) as u16, tint)
+            n += 1
+        }
+        while n < r + 80 {
+            dst[n] = rect(0, 0, 0, 0, 0)
+            n += 1
+        }
+    }
+    true
+}
