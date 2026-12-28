@@ -23,6 +23,9 @@ int main(void) {
             return 1;
         }
         printf("Metal %s\n", device.name.UTF8String);
+        BOOL modern = NO;
+        if (@available(macOS 26.0, *)) modern = [device supportsFamily:MTLGPUFamilyMetal4];
+        printf("Renderer Metal4 %d\n", modern);
     }
     return 0;
 }

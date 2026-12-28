@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>Scroll traces · Dream Metal lab</title>
+<style>
+:root{color-scheme:light;--paper:#f6f5ee;--text:#19251f;--mute:#526058;--line:#cdd3c9;--green:#006953;--rust:#b3391b;--mono:'SF Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--text);font:15px/1.44 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{width:min(1120px,92vw);margin:0 auto 60px}header,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header{padding:24px 0 16px;border-bottom:1px solid var(--text);color:var(--mute)}
+header strong,.micro,.kicker{font:500 11px/1.35 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+header strong{display:flex;gap:11px;align-items:center;letter-spacing:.16em;color:var(--text)}
+.mark{display:inline-block;background:repeating-linear-gradient(110deg,var(--green),var(--green) 3px,transparent 3px,transparent 6px);height:14px;width:24px}
+h1{font:400 clamp(38px,5.1vw,67px)/1 Georgia,serif;letter-spacing:-.045em;margin:0}
+.intro{align-items:end;margin:30px 0 20px}
+label{display:grid;gap:5px}label span,.kicker,.micro{color:var(--mute)}
+button,select{cursor:pointer;border-radius:4px;font:inherit;min-height:38px;background:transparent;border:1px solid #b1baae;padding:7px 13px;color:var(--text)}
+select{max-width:100%;font:500 13px var(--mono);background:#fffef9}
+button:enabled:hover,select:hover{background:#e4ece5;border-color:#7b9681}
+button:disabled{opacity:.38;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d48b38;outline-offset:3px}
+#nextZero{background:var(--text);color:var(--paper);border-color:var(--text)}#nextZero:enabled:hover{background:var(--green)}
+.strap{padding:10px 0 16px;border-bottom:1px solid var(--line);font:12px/1.5 var(--mono)}
+#totals{color:var(--mute)}.legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:13px}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{display:inline-block;width:20px;height:0;border-top:2px dashed #888f83}.legend .shown{border:0;background:var(--green);height:3px}.legend .zero{width:9px;height:9px;background:var(--rust);border:0;transform:rotate(45deg)}
+.bar{margin:20px 0 8px}#span{background:transparent;min-height:34px}
+#plot{display:block;width:100%;height:clamp(260px,34vh,408px);cursor:crosshair;touch-action:pan-y}
+input[type=range]{width:100%;accent-color:var(--green);margin:4px 0 20px;cursor:ew-resize}
+.selected{border-top:1px solid var(--text);padding:14px 0 10px;gap:14px}
+#current{font:500 14px var(--mono)}#state{margin-right:6px;color:var(--green)}#state.alert{color:var(--rust)}
+.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.controls button{font:500 13px/1 var(--mono)}
+dl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:8px 0 16px;padding:16px 0;gap:16px;border-block:1px solid var(--line)}
+dt{font-size:12px;color:var(--mute);margin-bottom:5px}dd{font:500 clamp(15px,1.55vw,21px)/1.24 var(--mono);letter-spacing:-.05em;margin:0}small{font-size:12px;font-weight:400;color:var(--mute)}
+.guide{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;margin-top:14px;color:var(--mute);font-size:13px}
+.guide p{margin:0}.guide b{color:var(--text);font-weight:550}
+@media(max-width:800px){dl{grid-template-columns:repeat(3,minmax(0,1fr))}.intro{margin:22px 0 14px}.guide{grid-template-columns:1fr;gap:10px}header{padding-top:18px}}
+@media(max-width:530px){.legend{font-size:12px;gap:12px}header .micro{display:none}label,#trial{width:100%}dt{font-size:11px}.micro{font-size:10px}.strap{gap:4px}#current{font-size:12px}button{min-height:42px}#span{min-height:34px}.controls{gap:5px}dl{gap:14px 6px}small{font-size:10px}.bar{margin-top:10px}}
+</style>
+<main>
+<header><strong><i class="mark"></i> Dream / Metal</strong><span class="micro">Frame inspector &nbsp;·&nbsp; Local file</span></header>
+<section class="row intro"><h1>Scroll traces</h1><label><span class="kicker">Measured run</span><select id="trial"></select></label></section>
+<div class="row strap"><span id="profile"></span><span id="totals"></span></div>
+<div class="row bar">
+<div class="legend"><span id="sourceKey"><i></i>Sampled position</span><span><i class="shown"></i>Presented position</span><span><i class="zero"></i>Zero time</span></div>
+<select aria-label="Visible window" id="span"><option value="250">250 ms</option><option value="500">500 ms</option><option value="1000" selected>1 second</option><option value="2000">2 seconds</option><option value="0">Whole run</option></select>
+</div>
+<canvas id="plot" aria-label="Sampled and presented scroll position, with the distance between successive positive reports. Select a callback below."></canvas>
+<input aria-label="Measured callback" type="range" id="seek" min="0" value="0">
+<div class="row selected"><div id="current" aria-live="polite"><b id="state"></b> <span id="when"></span></div>
+<div class="controls"><button id="prev" aria-label="Previous callback">←</button><button id="next" aria-label="Next callback">→</button><button id="nextCoast">Next coast</button><button id="nextZero">Next zero</button></div></div>
+<dl id="values"></dl>
+<div class="guide">
+<p><b>Read left to right.</b> Select a point or use the arrow keys. The horizontal axis uses callback time. Positions are relative to the first submitted sample. Bars measure movement between successive positive reports, including any gap.</p>
+<p><b>Interpret gaps carefully.</b> A red mark means the drawable reported a presentation time of zero. A quiet stretch may be a pause between gestures. Input age includes held packets while settling. Measuring physical display latency requires separate equipment.</p>
+</div>
+</main>
+<script>
+'use strict';
+const runs=/*TRIALS*/null;
+const $=id=>document.getElementById(id), canvas=$('plot'), c=canvas.getContext('2d');
+let run, rows, index, lo, hi, padding, right, ends;
+const limits=(n,a,b)=>Math.max(a,Math.min(n,b));
+const labels={shown:'Presented',zero:'Zero time',unknown:'No feedback',skip:'Skipped'};
+const codes={1:'Busy slots',2:'Budget',3:'No drawable',4:'Encoder',5:'Unchanged',6:'No buffer',7:'Layer update'};
+function selectRun(){
+  const anchor=rows&&rows[index].t;
+  run=runs[+$('trial').value];rows=run.frames;
+  $('profile').textContent=run.api+' · '+run.width+' × '+run.height+' px · '+run.hz+' Hz requested';
+  $('totals').textContent=run.positive+' / '+run.count+' positive  ·  '+run.zero+' zero  ·  '+run.unknown+' unknown';
+  $('sourceKey').style.display=run.has_source?'':'none';
+  $('seek').max=rows.length-1;
+  $('nextZero').disabled=!run.zero;
+  ends=[];rows.forEach((r,j)=>{if((r.phase&4)&&(!j||!(rows[j-1].phase&4)))ends.push(j)});
+  if(!ends.length)rows.forEach((r,j)=>{if((r.phase&1)&&(!j||!(rows[j-1].phase&1)))ends.push(j)});
+  $('nextCoast').disabled=!ends.length;
+  const start=anchor!==undefined?nearest(anchor):ends.length?ends[0]:Math.max(0,rows.findIndex(r=>r.s==='zero'));
+  move(start,true);
+}
+function nearest(t){let l=0,h=rows.length-1;while(l<h){const m=(l+h)>>1;if(rows[m].t<t)l=m+1;else h=m}return l&&t-rows[l-1].t<rows[l].t-t?l-1:l}
+function move(n,center=false){
+  index=limits(n,0,rows.length-1);const row=rows[index];
+  $('seek').value=index;$('prev').disabled=index===0;$('next').disabled=index===rows.length-1;
+  const span=Math.min(+$('span').value||run.duration,run.duration);
+  if(center||row.t<lo||row.t>hi){lo=limits(row.t-span*.55,0,Math.max(0,run.duration-span));hi=lo+span}
+  const phase=row.phase&1?' · coast':row.phase&2?' · direct':'';
+  $('state').textContent=row.s==='skip'?codes[row.code]||'Skipped':labels[row.s];
+  $('state').classList.toggle('alert',row.s==='zero'||row.s==='unknown');
+  $('when').textContent='#'+row.i+' · '+(row.t/1000).toFixed(4)+' s'+phase;
+  const cards=[['Step',row.dy,'px',2],['Shown interval',row.dt,'ms',2],['Input age',row.age,'ms',2],['CPU path',row.cpu,'µs',0],['GPU work',row.gpu,'µs',0],['Deadline left',row.margin,'ms',2]];
+  $('values').replaceChildren(...cards.map(([name,value,unit,precision])=>{
+      const group=document.createElement('div'), dt=document.createElement('dt'),dd=document.createElement('dd');
+      dt.textContent=name;dd.textContent=value==null?'—':value.toFixed(precision);
+      if(value!=null){const u=document.createElement('small');u.textContent=' '+unit;dd.append(u)}
+      group.append(dt,dd);return group;
+  }));
+  draw();
+}
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+  canvas.width=w*dpr;canvas.height=h*dpr;c.setTransform(dpr,0,0,dpr,0,0);
+  c.font='11px ui-monospace, Menlo, monospace';c.textBaseline='middle';
+  const part=rows.filter(r=>r.t>=lo&&r.t<=hi);
+  const vals=part.flatMap(r=>[r.x,r.y]).filter(x=>x!=null);
+  let low=vals.length?Math.min(...vals):0, high=vals.length?Math.max(...vals):1;
+  if(high-low<1){low-=.5;high+=.5}
+  const max=Math.max(.1,...part.map(r=>Math.abs(r.dy||0)));
+  const top=30,base=h*.62,bBottom=h-26,bTop=base+36;
+  padding=w<540?56:76;right=w-14;
+  const X=t=>padding+(right-padding)*(t-lo)/(hi-lo);
+  const Y=y=>base-(base-top)*(y-low)/(high-low);
+  function line(a,b,x,y,color,size=1){c.strokeStyle=color;c.lineWidth=size;c.beginPath();c.moveTo(a,b);c.lineTo(x,y);c.stroke()}
+  function text(s,x,y,align='left',color='#526058'){c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y)}
+  const stepCount=w<500?3:5;
+  for(let i=0;i<=stepCount;i++){
+    const t=lo+i*(hi-lo)/stepCount,x=X(t);line(x,top-4,x,bBottom,'#e1e4da');
+    text((t/1000).toFixed(hi-lo<1000?3:2)+'s',x,h-8,i===stepCount?'right':i===0?'left':'center');
+  }
+  for(const n of [low,(high+low)/2,high]){
+    line(padding,Y(n),right,Y(n),'#cdd3c9');text(n.toFixed(high-low<10?1:0),padding-8,Y(n),'right');
+  }
+  text('POSITION  /  PX',padding,10);text('STEP SIZE  /  PX',padding,base+21);
+  text(max.toFixed(2),padding-8,bTop,'right');text('0',padding-8,bBottom,'right');
+  line(padding,bBottom,right,bBottom,'#a5b1a4');
+  const dx=limits((right-padding)*1000/run.hz/(hi-lo)*.62,1,16);
+  for(const r of part){
+    const x=X(r.t);
+    if(r.dy!=null){const height=(bBottom-bTop)*Math.abs(r.dy)/max;c.fillStyle=r===rows[index]?'#19251f':'#589c88';c.fillRect(x-dx*.5,bBottom-height,dx,height)}
+    if(r.s==='zero'){line(x,top-5,x,base+1,'#d86a4955');c.fillStyle='#b3391b';c.beginPath();c.moveTo(x,top-13);c.lineTo(x-4,top-9);c.lineTo(x,top-5);c.lineTo(x+4,top-9);c.fill()}
+  }
+  for(const key of run.has_source?['x','y']:['y']){
+    let prev=null;c.setLineDash(key==='x'?[4,3]:[]);
+    for(const r of part){if(r[key]==null)continue;
+      const x=X(r.t),y=Y(r[key]),color=key==='x'?'#818c7e':'#006953';
+      if(prev){
+        line(prev[0],prev[1],x,prev[1],color,key==='x'?1.25:2);
+        line(x,prev[1],x,y,color,key==='x'?1.25:2)
+      }
+      if(key==='y'&&part.length<220){c.fillStyle=color;c.beginPath();c.arc(x,y,2,0,2*Math.PI);c.fill()}
+      prev=[x,y];
+    }
+  }
+  c.setLineDash([]);
+  const r=rows[index],x=X(r.t);line(x,top-3,x,bBottom,r.s==='zero'?'#b3391b':'#19251f',1.1);
+  if(r.y!=null){c.beginPath();c.arc(x,Y(r.y),4,0,Math.PI*2);c.fillStyle='#006953';c.fill();c.lineWidth=1.5;c.strokeStyle='#fffef9';c.stroke()}
+}
+runs.forEach((r,i)=>$('trial').add(new Option(r.title,i)));
+$('trial').onchange=selectRun;$('span').onchange=()=>move(index,true);
+$('prev').onclick=()=>move(index-1);$('next').onclick=()=>move(index+1);
+$('nextZero').onclick=()=>{let j=rows.findIndex((r,i)=>i>index&&r.s==='zero');move(j<0?rows.findIndex(r=>r.s==='zero'):j,true)};
+$('nextCoast').onclick=()=>move(ends.find(j=>j>index)??ends[0],true);
+$('seek').oninput=e=>move(+e.target.value,true);
+canvas.onclick=e=>move(nearest(lo+(hi-lo)*limits((e.offsetX-padding)/(right-padding),0,1)));
+document.addEventListener('keydown',e=>{if(['SELECT','INPUT'].includes(e.target.tagName))return;
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();move(index+(e.key==='ArrowLeft'?-1:1))}});
+window.addEventListener('resize',draw);selectRun();
+</script>
+</html>

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test trackpad momentum on the local display. Results stay on this Mac."""
+
 import argparse
 import csv
 import datetime
@@ -28,7 +29,7 @@ def save(p, v):
 def report(summary, meta, zipped):
     def fmt(key, scale=1, digits=2):
         x = summary.get(key)
-        return "n/a" if x is None else f"{x*scale:.{digits}f}"
+        return "n/a" if x is None else f"{x * scale:.{digits}f}"
 
     with gzip.open(zipped, "rt") as f:
         rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
@@ -45,7 +46,7 @@ def report(summary, meta, zipped):
     ]
     if lag:
         lines.append(
-            f"Momentum distance behind the sampled position    P95 {analyze.quantile(lag,.95):.2f} px    Max {max(lag):.2f} px"
+            f"Distance from the sampled position    P95 {analyze.quantile(lag, 0.95):.2f} px    Max {max(lag):.2f} px"
         )
         if visible[-1] is coast[-1]:
             lines.append(
@@ -54,18 +55,16 @@ def report(summary, meta, zipped):
                 else "Last visible sample was still moving or awaiting an update."
             )
     else:
-        lines.append(
-            "No precise momentum was observed after warmup. Flick with two fingers and lift off."
-        )
+        lines.append("No precise momentum was observed after warmup.")
     if direct:
         ages = [(r["actual"] - r["input"]) * 1000 for r in direct]
         lines.append(
-            f"Direct input age at reported presentation    P95 {analyze.quantile(ages,.95):.2f} ms"
+            f"Direct input age at reported presentation    P95 {analyze.quantile(ages, 0.95):.2f} ms"
         )
     lines.extend(
         [
-            f"Submission P99 {fmt('critical_us_99',1,0)} µs    GPU work P99 {fmt('gpu_us_99',.001,3)} ms",
-            f"App CPU {fmt('cpu_pct_median')}% of one core    Footprint {fmt('phys_mib_median',1,1)} MiB",
+            f"Submission P99 {fmt('critical_us_99', 1, 0)} µs    GPU work P99 {fmt('gpu_us_99', 0.001, 3)} ms",
+            f"App CPU {fmt('cpu_pct_median')}% of one core    Footprint {fmt('phys_mib_median', 1, 1)} MiB",
             "The display link pauses between gestures. Gaps can include idle time and changes in refresh rate.",
             "These are drawable reports. Physical display latency is unmeasured.",
         ]
@@ -73,97 +72,10 @@ def report(summary, meta, zipped):
     return "\n".join(lines) + "\n"
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument(
-        "--raw", action="store_true", help="Use the original integer position for comparison."
-    )
-    p.add_argument(
-        "--scripted",
-        action="store_true",
-        help="Repeat a synthetic two-pixel coast instead of reading gestures.",
-    )
-    p.add_argument("--screen", type=int, default=0)
-    p.add_argument("--hz", type=int)
-    p.add_argument("--seconds", type=float)
-    p.add_argument(
-        "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
-    )
-    opts = p.parse_args()
-    seconds = opts.seconds if opts.seconds is not None else (6 if opts.scripted else 30)
-    if not 1 <= seconds <= 120:
-        p.error("Choose 1 to 120 seconds.")
-    exe = ROOT / "build/scroll"
-    display = ROOT / "build/display"
-    if not exe.is_file() or not display.is_file():
-        raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
-    out = ROOT / "results" if (ROOT / "REVISION").exists() else ROOT / "build/gestures"
-    out.mkdir(parents=True, exist_ok=True)
-    lock = (out / ".lock").open("a")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit("Another Glide test is running.")
-    info = sp.check_output([display], text=True)
-    screens = [x for x in info.splitlines() if " maxHz " in x]
-    if not 0 <= opts.screen < len(screens):
-        p.error("Select a connected screen starting at 0.\n" + info)
-    line = screens[opts.screen]
-    if " asleep 1 " in line:
-        raise SystemExit("Wake the display before testing.")
-    maximum = int(line.split(" maxHz ")[1].split()[0])
-    current = float(line.split(" modeHz ")[1].split()[0])
-    hz = opts.hz if opts.hz is not None else round(current or maximum)
-    if not 30 <= hz <= min(maximum, 240):
-        p.error(f"Choose a display rate between 30 and {min(maximum,240)} Hz.")
-    mode = "retained" if opts.raw else "glide"
-    source = "coast" if opts.scripted else "wheel"
-    label = "raw" if opts.raw else "glide"
+def measure(folder, exe, source, label, flags):
     trial = label + "-01"
-    folder = Path(
-        tempfile.mkdtemp(
-            prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + label + "-", dir=out
-        )
-    )
-    flags = [
-        "--driver",
-        "split",
-        "--input",
-        source,
-        "--mode",
-        mode,
-        "--warmup",
-        "2",
-        "--seconds",
-        str(seconds),
-        "--screen",
-        str(opts.screen),
-        "--hz",
-        str(hz),
-    ]
-    if opts.metal4:
-        flags += ["--metal4"]
-    print(
-        f"{label.upper()}   {source}   {hz} Hz requested   {'Metal 4' if opts.metal4 else 'Classic Metal'}   {seconds:g} s after warmup"
-    )
-    print("Keep the lower-right window visible. Leave screen capture off.")
-    if not opts.scripted:
-        print(
-            "After two seconds, flick over the list and lift your fingers. Let it settle before the next flick."
-        )
-    print("Saving to", folder, flush=True)
-    env = dict(
-        suite=source,
-        schedule=[[label]],
-        displays=info,
-        macos=sp.check_output(["sw_vers", "-productVersion"], text=True).strip(),
-        executable=sha(exe),
-        shaders=sha(ROOT / "build/scroll.metallib"),
-    )
-    if (ROOT / "REVISION").is_file():
-        env["revisions"] = (ROOT / "REVISION").read_text().splitlines()
-    save(folder / "environment.json", env)
     path = folder / (trial + ".csv")
+    seconds = float(analyze.arg(flags, "--seconds", 30))
     r = sp.run([exe, "--csv", path, *flags], capture_output=True, text=True, timeout=seconds + 40)
     if r.stderr:
         print(r.stderr, file=sys.stderr)
@@ -188,11 +100,172 @@ def main():
         raise SystemExit(
             "Incomplete test. Keep the panel on the same desktop and try again. Raw data retained."
         )
-    s = analyze.process(folder)
-    text = report(s[0], meta, zipped)
+    return meta, zipped
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--raw", action="store_true", help="Use the original integer position for comparison."
+    )
+    kind = p.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--compare",
+        action="store_true",
+        help="Compare raw and filtered AppKit flicks in two automated runs.",
+    )
+    kind.add_argument(
+        "--scripted",
+        action="store_true",
+        help="Repeat a synthetic two-pixel coast instead of reading gestures.",
+    )
+    p.add_argument("--screen", type=int, default=0)
+    p.add_argument("--hz", type=int)
+    p.add_argument("--seconds", type=float)
+    p.add_argument(
+        "--filter",
+        choices=["paced", "adaptive", "damped", "four", "seven"],
+        default="paced",
+        help="Motion filter used only during momentum.",
+    )
+    p.add_argument(
+        "--mode",
+        choices=["glide", "glide-trim", "glide-linear"],
+        default="glide-trim",
+        help="Fractional-pixel shader variant.",
+    )
+    backend = p.add_mutually_exclusive_group()
+    backend.add_argument("--classic", action="store_true", help="Use the classic Metal backend.")
+    backend.add_argument(
+        "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
+    )
+    opts = p.parse_args()
+    seconds = (
+        opts.seconds
+        if opts.seconds is not None
+        else (8 if opts.compare else 6 if opts.scripted else 30)
+    )
+    if not 1 <= seconds <= 120:
+        p.error("Choose 1 to 120 seconds.")
+    exe = ROOT / "build/scroll"
+    display = ROOT / "build/display"
+    if not exe.is_file() or not display.is_file():
+        raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
+    out = ROOT / "results" if (ROOT / "REVISION").exists() else ROOT / "build/gestures"
+    out.mkdir(parents=True, exist_ok=True)
+    lock = (out / ".lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("Another Glide test is running.")
+    info = sp.check_output([display], text=True)
+    screens = [x for x in info.splitlines() if " maxHz " in x]
+    if not 0 <= opts.screen < len(screens):
+        p.error("Select a connected screen starting at 0.\n" + info)
+    line = screens[opts.screen]
+    if " asleep 1 " in line:
+        raise SystemExit("Wake the display before testing.")
+    maximum = int(line.split(" maxHz ")[1].split()[0])
+    current = float(line.split(" modeHz ")[1].split()[0])
+    hz = opts.hz if opts.hz is not None else round(current or maximum)
+    if not 30 <= hz <= min(maximum, 240):
+        p.error(f"Choose a display rate between 30 and {min(maximum, 240)} Hz.")
+    source = "flick" if opts.compare else "coast" if opts.scripted else "wheel"
+    labels = ["raw", "glide"] if opts.compare else ["raw" if opts.raw else "glide"]
+    label = "compare" if opts.compare else labels[0]
+    if opts.compare and opts.raw:
+        p.error("--compare already includes a raw trial.")
+    if opts.compare and seconds < 2:
+        p.error("Use at least 2 seconds per comparison.")
+    metal4 = opts.metal4 or (not opts.classic and "Renderer Metal4 1" in info)
+    api = "Metal 4" if metal4 else "Classic Metal"
+    folder = Path(
+        tempfile.mkdtemp(
+            prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + label + "-", dir=out
+        )
+    )
+    env = dict(
+        suite=source,
+        schedule=[labels],
+        displays=info,
+        macos=sp.check_output(["sw_vers", "-productVersion"], text=True).strip(),
+        executable=sha(exe),
+        shaders=sha(ROOT / "build/scroll.metallib"),
+    )
+    if (ROOT / "REVISION").is_file():
+        env["revisions"] = (ROOT / "REVISION").read_text().splitlines()
+    save(folder / "environment.json", env)
+    print(f"{source.upper()}   {hz} Hz requested   {api}   {seconds:g} s per trial after warmup")
+    print("Keep the lower-right window visible. Leave screen capture off.")
+    if source == "wheel":
+        print(
+            "After two seconds, flick over the list and lift your fingers. Let it settle before the next flick."
+        )
+    else:
+        print("The program supplies the motion. No trackpad input is required.")
+    print("Saving to", folder, flush=True)
+    records = []
+    for label in labels:
+        mode = "retained" if label == "raw" else opts.mode
+        flags = [
+            "--driver",
+            "split",
+            "--input",
+            source,
+            "--mode",
+            mode,
+            "--warmup",
+            "2",
+            "--seconds",
+            str(seconds),
+            "--screen",
+            str(opts.screen),
+            "--hz",
+            str(hz),
+        ]
+        if metal4:
+            flags.append("--metal4")
+        if label == "glide":
+            flags += ["--filter", opts.filter]
+        print(
+            f"Running {label}   {mode}" + (f"   {opts.filter}" if label == "glide" else ""), flush=True
+        )
+        records.append(measure(folder, exe, source, label, flags))
+    summaries = {x["label"]: x for x in analyze.process(folder)}
+    lines = []
+    trials = []
+    for meta, zipped in records:
+        lines.append(meta["label"].upper())
+        lines.append(report(summaries[meta["label"]], meta, zipped))
+        trials.append(folder / (meta["trial"] + ".json"))
+    if opts.compare:
+        from coast import evaluate
+
+        legs = evaluate(folder)
+        for label in labels:
+            group = [r for r in legs if r["label"] == label]
+            steps = [r["step_max_px"] for r in group if r["step_max_px"] is not None]
+            settles = [r["stop_ms"] for r in group if r["stop_ms"] is not None]
+            lines.append(
+                f"{label.upper()}    Positive reports in slow tails {sum(r['positive'] for r in group)}    Zero reports {sum(r['zero'] for r in group)}"
+            )
+            lines.append(f"Exact stops {sum(r['at_destination'] for r in group)}/{len(group)}")
+            if steps:
+                lines.append(f"Largest visible tail step {max(steps):.3f} px")
+            if settles:
+                lines.append(f"Longest final packet to exact stop {max(settles):.1f} ms")
+        lines.append(
+            "The comparison uses local scripted AppKit events, with one launch per setting. Repeat for a stable comparison."
+        )
+    text = "\n".join(lines) + "\n"
     (folder / "Report.txt").write_text(text)
     print("\n" + text)
     print("Saved", folder / "Report.txt")
+    if any(m["callbacks"] for m, _ in records):
+        import view
+
+        view.build([p for p, (m, _) in zip(trials, records) if m["callbacks"]], folder / "Trace.html")
+        print("Inspect frames in", folder / "Trace.html")
 
 
 if __name__ == "__main__":
