@@ -1004,7 +1004,7 @@ static void usage(int code) {
             "  --document none|main|worker --stall MS --doc-hz N\n"
             "  --input clock|tape|static|pulse|wheel --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
-            "  --present asap|target|minimum (split) --wave (tape, reversal and stop)\n"
+            "  --present asap|target|minimum (ahead or ticket) --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
             "  --early-pause (negative control for static or pulse input)\n"
             "  --screen N --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
@@ -1126,7 +1126,7 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    if ((c.timing != Immediate && (c.driver != Split || c.helper || c.lean || c.verify)) ||
+    if ((c.timing != Immediate && ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||
         (c.wave && c.input != Tape) ||
         (c.retryFinal && c.driver != Demand) ||
         (c.driver == LayerMotion &&

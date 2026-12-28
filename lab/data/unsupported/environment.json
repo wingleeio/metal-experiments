@@ -1,0 +1,75 @@
+{
+  "macos": "26.4",
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "sdk": "26.5",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Metal4.h": "72d56a13f3a8e07738bedbb3544158b5430dbf2b71a346bc796e919556d31a8a",
+    "src/Metal4.m": "3fc956f407a76916a0a917f815a266247cf431e9777d89c6018d7cbc512fb02d",
+    "src/Renderer.h": "753dcf6595b6e2b9ab4fa815e8c17b99c67ae16f4a1a5fefbd60bbafc7b4b818",
+    "src/Renderer.m": "1120bc4c1913c8f23fc9024f82f209717bb799b41620a2a2577e19c8e576ebfe",
+    "src/Trace.h": "0402cd1d4e268b86dde88a24ebb91f8464b68c617b48f7a98dffb7623d03b050",
+    "src/dream.assume": "9ed1a17b55341d7d598b283bbaf51445fd2cbf294b8be97cf33431243bda9452",
+    "src/main.m": "e0305464a4ad0969a5d3aef48a82a8c30bfb8b2576f46826328b9897e3407de3",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d71d92e0ee6a9679cd98b9c17e09887b73c9871c75263c6d471b49a80a6230ad",
+    "src/scroll.metal": "3a5ecad82313a4b7b2b222054f21ffa93d16b6ed6ade1af08eef2425defaf6f3"
+  },
+  "executable": "1c47cb86a171b619c817e22b0477766d39a19abac941bf6804f291c4539769fa",
+  "shaders": "79a52130ab157f70c9f2d238bf718331bb72b946f26da13e51f746c977785028",
+  "seed": 453927,
+  "schedule": [
+    [
+      "classicCap",
+      "modern",
+      "classic",
+      "classicAt",
+      "classic2",
+      "modernAt",
+      "modernMin",
+      "classicPair",
+      "classicMin",
+      "modern2"
+    ],
+    [
+      "modern2",
+      "classicMin",
+      "classicPair",
+      "modernMin",
+      "modernAt",
+      "classic2",
+      "classicAt",
+      "classic",
+      "modern",
+      "classicCap"
+    ],
+    [
+      "modernMin",
+      "classicCap",
+      "modernAt",
+      "classicMin",
+      "modern",
+      "modern2",
+      "classicAt",
+      "classic",
+      "classic2",
+      "classicPair"
+    ],
+    [
+      "classicPair",
+      "classic2",
+      "classic",
+      "classicAt",
+      "modern2",
+      "modern",
+      "classicMin",
+      "modernAt",
+      "classicCap",
+      "modernMin"
+    ]
+  ],
+  "suite": "scheduling"
+}
