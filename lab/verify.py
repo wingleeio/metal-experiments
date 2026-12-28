@@ -6,7 +6,7 @@ import argparse, csv, gzip, hashlib, json, shlex, tarfile
 from tempfile import TemporaryDirectory
 from score import ROOT, score, sha
 from analyze import process, write_table
-import diagnose, motion, pair, throughput, coast
+import diagnose, motion, pair, throughput, coast, mixed
 
 DATA = ROOT / "lab/data"
 MATRICES = json.loads((ROOT / "lab/matrix.json").read_text())
@@ -19,6 +19,7 @@ SOURCES = {
 SOURCES.update(
     {name: "sources/c222ff8.tar.gz" for name in ["validation", "second", "long", "pair", "mirror"]}
 )
+SOURCES["mixed"] = "sources/88e74bc.tar.gz"
 SOURCES["gap"] = "sources/cb3452d.tar.gz"
 SOURCES["flick"] = "sources/9f69925.tar.gz"
 SOURCES["tail"] = "sources/1b3e4ac.tar.gz"
@@ -93,7 +94,11 @@ def verify_matrix(name):
         bins, diagnosis = diagnose.inspect(d, write=False)
         compare(d / "bins.csv", bins)
         compare(d / "diagnosis.csv", diagnosis)
-    if (d / "coast.csv").exists():
+    if name == "mixed":
+        check_sources({"lab/fixtures/mixed.csv": sha(ROOT / "lab/fixtures/mixed.csv")}, SOURCES[name])
+        for file, rows in mixed.evaluate(d, write=False).items():
+            compare(d / file, rows)
+    if name in ("coast", "tail", "flick", "gap"):
         compare(d / "coast.csv", coast.evaluate(d, write=False))
     if (d / "motion.csv").exists():
         compare(d / "motion.csv", motion.decompose(d, write=False))

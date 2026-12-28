@@ -1,0 +1,99 @@
+from pathlib import Path
+import csv
+import gzip
+import json
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lab"))
+import fixture
+import gesture
+import view
+import mixed
+
+
+class MomentumTests(unittest.TestCase):
+    def test_separate_fixture(self):
+        source = ROOT / "lab/fixtures/mixed.csv"
+        self.assertEqual(fixture.fixture(), source.read_text())
+        packets = gesture.packets(source)
+        self.assertEqual(len(packets), 217)
+        windows = list(gesture.windows(packets))
+        self.assertEqual(len(windows), 4)
+        self.assertTrue(all(t0 >= 2000000 and t0 < t1 for t0, t1, _, _ in windows))
+
+    def test_interruptions(self):
+        # Retouch before settling and an absent momentum end both disqualify a stop.
+        events = [
+            (2500000, 2499999, 0, 2),
+            (2600000, 2599999, 2 << 16, 3),
+            (2620000, 2619999, 4 << 16, 7),
+        ]
+        self.assertEqual(len(list(gesture.windows(events))), 1)
+        self.assertEqual(list(gesture.windows(events + [(2680000, 2679999, 6 << 16, 10)])), [])
+        self.assertEqual(list(gesture.windows(events[:-1])), [])
+
+    def test_corrupt_packets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "motion.csv"
+            for bad in (
+                "0,-1,0,2",
+                "40,20,0,16",
+                "0,10000,0,0",
+                "50,40,201326592,7",
+                "20,junk,1,2",
+                "50,40,2,3\n10,5,2,3",
+            ):
+                p.write_text("delivery_us,event_us,offset_q16,flags\n" + bad + "\n")
+                with self.assertRaises(ValueError):
+                    gesture.packets(p)
+
+    def test_real_frame_order_and_embedded_html(self):
+        p = ROOT / "lab/data/flick/trim-01.json"
+        data = view.read_trial(p)
+        shown = [r for r in data["frames"] if r["s"] == "shown"]
+        self.assertEqual(len(shown), data["positive"])
+        self.assertTrue(any(r["s"] == "zero" for r in data["frames"]))
+        self.assertTrue(
+            all(r["dy"] is None and r["y"] is None for r in data["frames"] if r["s"] != "shown")
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            m = json.loads(p.read_text())
+            m["trial"] = "</script><img src=x>"
+            log = Path(tmp) / "test.json"
+            log.write_text(json.dumps(m))
+            z = log.with_suffix(".csv.gz")
+            z.write_bytes(p.with_suffix(".csv.gz").read_bytes())
+            out = Path(tmp) / "output.html"
+            view.build([log], out)
+            self.assertNotIn(m["trial"], out.read_text())
+            self.assertIn(r"\u003c/script>", out.read_text())
+            z.write_bytes(z.read_bytes() + b"!")
+            with self.assertRaises(ValueError):
+                view.read_trial(log)
+
+    def test_omitting_feedback_cannot_score_a_stop(self):
+        p = ROOT / "lab/data/mixed/linear-01.json"
+        meta = json.loads(p.read_text())
+        with gzip.open(p.with_suffix(".csv.gz"), "rt") as src:
+            trace = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(src)]
+        events = gesture.packets(ROOT / "lab/fixtures/mixed.csv")
+        summary, legs = mixed.score_run(meta, trace, events)
+        self.assertEqual(summary["direct_changed"], 0)
+        self.assertEqual(len(legs), 4)
+        for r in trace:
+            if int(r["event_flags"]) & 4:
+                r["shown"] = 0
+                r["actual"] = 0
+        summary, _ = mixed.score_run(meta, trace, events)
+        self.assertEqual(summary["exact"], 0)
+        self.assertGreater(summary["unknown"], 0)
+        next(r for r in trace if r["commit"] and r["measured"])["source_offset"] += 0.25
+        with self.assertRaises(ValueError):
+            mixed.score_run(meta, trace, events)
+
+
+if __name__ == "__main__":
+    unittest.main()
