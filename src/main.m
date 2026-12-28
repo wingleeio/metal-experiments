@@ -1,6 +1,7 @@
 #import "Renderer.h"
 #import "Glide.h"
 #import "Flick.h"
+#import "Gesture.h"
 #import "Trace.h"
 #import "Counters.h"
 #import "Metal4.h"
@@ -15,7 +16,7 @@ enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMo
 static BOOL dedicated(enum Driver d) {
     return d == Split || d == Ahead || d == Ticket || d == Demand;
 }
-enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast, Flick };
+enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast, Flick, Replay };
 enum Document { None, OnMain, Worker };
 enum Timing { Immediate, Target, Minimum };
 
@@ -31,7 +32,7 @@ typedef struct {
     enum Input input;
     enum Document document;
     BOOL admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
-    const char *csv, *png;
+    const char *csv, *png, *record, *motion;
 } Settings;
 
 static double now(void) {
@@ -139,6 +140,7 @@ typedef struct {
     GlideState glideState;
     TailState tail;
     unsigned wheelFlags, flickCursor;
+    Gesture gesture;
     double coastLast;
 }
 - (void)start;
@@ -284,6 +286,11 @@ static void deliver(void *context) {
     }
 }
 - (void)start {
+    if ((config.record || config.motion) && !gestureOpen(&gesture)) exit(2);
+    if (config.motion && !gestureLoad(&gesture, config.motion, config.duration + config.warmup)) {
+        fprintf(stderr, "Motion file is invalid, empty, too large or longer than the run.\n");
+        exit(2);
+    }
     if (config.driver != CoreAnimation) [self prepareSamples];
     renderer = [[Renderer alloc] initWithWidth:config.width
                                         height:config.height
@@ -391,7 +398,7 @@ static void deliver(void *context) {
         __weak Lab *owner = self;
         view.wheel = ^(NSEvent *e) {
             Lab *l = owner;
-            if (!l) return;
+            if (!l || atomic_load(&l->stopping)) return;
             NSEventPhase momentum = e.momentumPhase;
             BOOL inertial = e.hasPreciseScrollingDeltas && momentum != NSEventPhaseNone &&
                             !(momentum & NSEventPhaseCancelled) &&
@@ -552,6 +559,13 @@ static void deliver(void *context) {
         }
     }
 }
+- (void)armReplay {
+    if (gesture.cursor >= gesture.count) return;
+    double when = epoch + gesture.events[gesture.cursor].deliveryUS * 1e-6;
+    dispatch_source_set_timer(
+        tapeSource, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(fmax(0., when - now()) * NSEC_PER_SEC)),
+        DISPATCH_TIME_FOREVER, 50000);
+}
 - (void)armFlick {
     FlickEvent next = flickEvent(flickCursor);
     double when = epoch + 2. * (flickCursor / FlickCount) + next.us * 1e-6;
@@ -587,6 +601,20 @@ static void deliver(void *context) {
             [self publish];
         });
         dispatch_activate(documentSource);
+    }
+    if (config.input == Replay) {
+        // Reissue the original sampled scroll packets in the app. No
+        // global event injection or access to any other view.
+        tapeSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        dispatch_source_set_event_handler(tapeSource, ^{
+            if (atomic_load(&self->stopping) || self->gesture.cursor >= self->gesture.count) return;
+            GestureEvent g = self->gesture.events[self->gesture.cursor++];
+            self->wheelFlags = g.flags;
+            [self inputAt:self->epoch + g.eventUS * 1e-6 offset:g.yQ16 / 65536.];
+            [self armReplay];
+        });
+        [self armReplay];
+        dispatch_activate(tapeSource);
     }
     if (config.input == Flick) {
         // One-shot timers feed this view directly. No event tap, CGEventPost,
@@ -678,8 +706,9 @@ static void deliver(void *context) {
     uint64_t value = samplePacket(t - epoch, p);
     // The 3072 px document fits in 28 bits at Q16 precision. Publish
     // phase and position together, avoiding a race on finger re-contact.
-    if (config.input == Wheel || config.input == Coast || config.input == Flick)
+    if (config.input == Wheel || config.input == Coast || config.input == Flick || config.input == Replay)
         value |= (uint64_t)(wheelFlags & 15u) << 28;
+    if (config.record) gestureAppend(&gesture, now() - epoch, value);
     // One writer (the main thread). The latest sample is self-contained.
     // Extra history is read only by the resampling experiment.
     if (config.delayMS || config.leadMS) {
@@ -875,7 +904,9 @@ static void deliver(void *context) {
             }
         }
     }
-    if ((config.input == Coast || config.input == Wheel || config.input == Flick) && y >= PERIOD) y -= PERIOD;
+    if ((config.input == Coast || config.input == Wheel || config.input == Flick || config.input == Replay) &&
+        y >= PERIOD)
+        y -= PERIOD;
     t->sourceOffset = y;
     if (fractional(config.mode) && config.filter != Damped) {
         y = tailStep(&tail, config.filter, y, t->input, t->target, 1. / config.hz, PERIOD,
@@ -987,6 +1018,15 @@ static void deliver(void *context) {
     if (stages) [stages resolve:count];
     isVisible = isVisible && (window.occlusionState & NSWindowOcclusionStateVisible) != 0;
     [window orderOut:nil];
+    if (config.record && !gestureSave(&gesture, config.record)) {
+        fprintf(stderr, "Cannot write the motion file or the recording exceeded its fixed capacity.\n");
+        exit(2);
+    }
+    if (config.motion && gesture.cursor != gesture.count) {
+        fprintf(stderr, "Replay ended before the last packet.\n");
+        exit(2);
+    }
+    free(gesture.events);
     FILE *file = config.csv ? fopen(config.csv, "w") : NULL;
     if (config.csv && !file) {
         perror(config.csv);
@@ -1075,9 +1115,10 @@ static void usage(int code) {
             "  --verify [--png FILE]  |  --csv FILE [options]\n"
             "  --mode retained|packed|trimmed|glide|glide-trim|glide-linear|rebuild|baked|clear  --driver "
             "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+            "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
             "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
             "  --document none|main|worker --stall MS --doc-hz N\n"
-            "  --input clock|tape|static|pulse|wheel|coast|flick --tape-hz N --speed PX/S\n"
+            "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
             "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
             "  --present asap|target|minimum (ahead or ticket) --cards --wave (tape, reversal and stop)\n"
             "  --retry-final (demand only) --helper (Metal 3 present helper)\n"
@@ -1212,19 +1253,28 @@ static Settings options(int argc, const char **argv) {
         PICK("input", input, "wheel", Wheel)
         PICK("input", input, "coast", Coast)
         PICK("input", input, "flick", Flick)
+        PICK("input", input, "replay", Replay)
 #undef PICK
         // clang-format on
         if (!strcmp(a, "--csv"))
             c.csv = s;
+        else if (!strcmp(a, "--record-motion"))
+            c.record = s;
+        else if (!strcmp(a, "--replay-motion"))
+            c.motion = s;
         else if (!strcmp(a, "--png"))
             c.png = s;
         else
             usage(2);
     }
-    if ((c.filter != Damped && !fractional(c.mode)) ||
+    if ((c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
+        ((c.record || c.motion) &&
+         (c.verify || c.driver != Split || !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
+        (c.filter != Damped && !fractional(c.mode)) ||
         (fractional(c.mode) &&
-         (c.driver != Split || (c.input != Wheel && c.input != Coast && c.input != Flick) || c.verify)) ||
-        ((c.input == Coast || c.input == Flick) && c.driver != Split) ||
+         (c.driver != Split ||
+          (c.input != Wheel && c.input != Coast && c.input != Flick && c.input != Replay) || c.verify)) ||
+        ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
         (c.timing != Immediate &&
          ((c.driver != Ahead && c.driver != Ticket) || c.helper || c.lean || c.verify)) ||

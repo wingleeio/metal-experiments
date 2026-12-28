@@ -141,5 +141,21 @@
       "linear": "--input flick --mode glide-linear --metal4 --filter paced",
       "seven": "--input flick --mode glide-trim --metal4 --filter seven"
     }
+  },
+  "mixed": {
+    "rounds": 4,
+    "seconds": 8,
+    "warmup": 2,
+    "energy": true,
+    "paths": {
+      "raw": "--input replay --replay-motion lab/fixtures/mixed.csv --metal4",
+      "linear": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4",
+      "classic": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced",
+      "trim": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-trim --filter paced --metal4",
+      "raw60": "--input replay --replay-motion lab/fixtures/mixed.csv --metal4 --hz 60",
+      "linear60": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --hz 60",
+      "rawSecond": "--input replay --replay-motion lab/fixtures/mixed.csv --metal4 --screen 1 --cards --width 1327 --height 797",
+      "linearSecond": "--input replay --replay-motion lab/fixtures/mixed.csv --mode glide-linear --filter paced --metal4 --screen 1 --cards --width 1327 --height 797"
+    }
   }
 }

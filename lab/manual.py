@@ -76,12 +76,21 @@ def measure(folder, exe, source, label, flags):
     trial = label + "-01"
     path = folder / (trial + ".csv")
     seconds = float(analyze.arg(flags, "--seconds", 30))
+    if "--replay-motion" in flags:
+        initial = sha(folder / "motion.csv")
     r = sp.run([exe, "--csv", path, *flags], capture_output=True, text=True, timeout=seconds + 40)
     if r.stderr:
         print(r.stderr, file=sys.stderr)
     if not r.stdout.strip() or not path.exists():
         raise SystemExit(f"Measurement failed with status {r.returncode}. Check the display and GPU.")
     meta = json.loads(r.stdout)
+    if "--record-motion" in flags or "--replay-motion" in flags:
+        if not (folder / "motion.csv").is_file():
+            raise SystemExit("Motion file is unavailable.")
+        meta["motion_sha256"] = sha(folder / "motion.csv")
+        if "--replay-motion" in flags and initial != meta["motion_sha256"]:
+            raise SystemExit("Motion changed while the run was active.")
+        flags = ["motion.csv" if x == str(folder / "motion.csv") else x for x in flags]
     zipped = path.with_suffix(".csv.gz")
     zipped.write_bytes(gzip.compress(path.read_bytes(), compresslevel=4))
     path.unlink()
@@ -110,6 +119,14 @@ def main():
     )
     kind = p.add_mutually_exclusive_group()
     kind.add_argument(
+        "--record-compare",
+        action="store_true",
+        help="Record this window’s vertical motion locally, then replay the same input raw and filtered.",
+    )
+    kind.add_argument(
+        "--replay", type=Path, help="Repeat both renderers using an existing local motion.csv."
+    )
+    kind.add_argument(
         "--compare",
         action="store_true",
         help="Compare raw and filtered AppKit flicks in two automated runs.",
@@ -131,7 +148,7 @@ def main():
     p.add_argument(
         "--mode",
         choices=["glide", "glide-trim", "glide-linear"],
-        default="glide-trim",
+        default="glide-linear",
         help="Fractional-pixel shader variant.",
     )
     backend = p.add_mutually_exclusive_group()
@@ -140,10 +157,11 @@ def main():
         "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
     )
     opts = p.parse_args()
+    personal = opts.record_compare or bool(opts.replay)
     seconds = (
         opts.seconds
         if opts.seconds is not None
-        else (8 if opts.compare else 6 if opts.scripted else 30)
+        else (8 if opts.compare or personal else 6 if opts.scripted else 30)
     )
     if not 1 <= seconds <= 120:
         p.error("Choose 1 to 120 seconds.")
@@ -170,11 +188,13 @@ def main():
     hz = opts.hz if opts.hz is not None else round(current or maximum)
     if not 30 <= hz <= min(maximum, 240):
         p.error(f"Choose a display rate between 30 and {min(maximum, 240)} Hz.")
-    source = "flick" if opts.compare else "coast" if opts.scripted else "wheel"
-    labels = ["raw", "glide"] if opts.compare else ["raw" if opts.raw else "glide"]
-    label = "compare" if opts.compare else labels[0]
-    if opts.compare and opts.raw:
-        p.error("--compare already includes a raw trial.")
+    source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
+    labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
+    if opts.record_compare:
+        labels.insert(0, "capture")
+    label = "local" if personal else "compare" if opts.compare else labels[0]
+    if (opts.compare or personal) and opts.raw:
+        p.error("Comparisons already include a raw trial.")
     if opts.compare and seconds < 2:
         p.error("Use at least 2 seconds per comparison.")
     metal4 = opts.metal4 or (not opts.classic and "Renderer Metal4 1" in info)
@@ -184,6 +204,13 @@ def main():
             prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + label + "-", dir=out
         )
     )
+    motion = folder / "motion.csv"
+    if personal:
+        import gesture
+    if opts.replay:
+        events = gesture.packets(opts.replay)
+        motion.write_bytes(opts.replay.read_bytes())
+        seconds = max(seconds, events[-1][0] * 1e-6 - 2)
     env = dict(
         suite=source,
         schedule=[labels],
@@ -197,7 +224,10 @@ def main():
     save(folder / "environment.json", env)
     print(f"{source.upper()}   {hz} Hz requested   {api}   {seconds:g} s per trial after warmup")
     print("Keep the lower-right window visible. Leave screen capture off.")
-    if source == "wheel":
+    if opts.record_compare:
+        print("Record once, then take your hands off the trackpad for the two automatic replays.")
+        print("Only this view’s relative timing, vertical positions and phases go into motion.csv.")
+    if source == "wheel" or opts.record_compare:
         print(
             "After two seconds, flick over the list and lift your fingers. Let it settle before the next flick."
         )
@@ -207,30 +237,40 @@ def main():
     records = []
     for label in labels:
         mode = "retained" if label == "raw" else opts.mode
+        replay = personal and label != "capture"
+        input_type = "replay" if replay else "wheel" if label == "capture" else source
         flags = [
             "--driver",
             "split",
             "--input",
-            source,
+            input_type,
             "--mode",
             mode,
             "--warmup",
             "2",
             "--seconds",
-            str(seconds),
+            str(seconds + 0.5 if replay else seconds),
             "--screen",
             str(opts.screen),
             "--hz",
             str(hz),
         ]
+        if replay:
+            flags += ["--replay-motion", str(motion)]
+        if label == "capture":
+            flags += ["--record-motion", str(motion)]
         if metal4:
             flags.append("--metal4")
-        if label == "glide":
+        if label != "raw":
             flags += ["--filter", opts.filter]
-        print(
-            f"Running {label}   {mode}" + (f"   {opts.filter}" if label == "glide" else ""), flush=True
-        )
+        print(f"Running {label}   {mode}" + (f"   {opts.filter}" if label != "raw" else ""), flush=True)
         records.append(measure(folder, exe, source, label, flags))
+        if label == "capture":
+            if not records[-1][0]["inputs"]:
+                raise SystemExit(
+                    "No scroll input received. Move the pointer over the test and flick after warmup."
+                )
+            print("Recording complete. The next two windows replay it automatically.", flush=True)
     summaries = {x["label"]: x for x in analyze.process(folder)}
     lines = []
     trials = []
@@ -257,6 +297,8 @@ def main():
         lines.append(
             "The comparison uses local scripted AppKit events, with one launch per setting. Repeat for a stable comparison."
         )
+    if personal:
+        lines.extend(gesture.compare(folder, records, motion))
     text = "\n".join(lines) + "\n"
     (folder / "Report.txt").write_text(text)
     print("\n" + text)
