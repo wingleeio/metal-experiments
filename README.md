@@ -1,10 +1,30 @@
 # Dream Metal scroll lab
 
-A macOS benchmark for measuring what happens between a scroll event and a displayed frame. It includes both classic Metal and Metal 4, a Core Animation comparison, and the [raw traces](results) for 244 trials on an Apple M5 Max.
+A macOS benchmark for measuring what happens between a scroll event and a displayed frame. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
+
+## Test the last few pixels of a flick
+
+A flick can end in two-pixel jumps even when every submitted drawable appears. [The momentum study](lab/REPORT.md) separates position quantization from missed display opportunities, then tests fractional coverage and a bounded response on real Apple GPUs. The [new data](lab/data) and [original 244 trials](results) include the frame logs.
+
+In the 120 Hz primary replay, the raw path had 52 steps larger than a physical pixel across 16 stops. Glide had six. The longest interval between positive reports shrank from 91.67 to 25.00 ms. The slowest stop grew from 35.77 to 111.78 ms. The new path is an experiment with a measurable response cost. [Study and limits](lab/REPORT.md#the-locked-replay)
+
+After [building](#build-on-a-mac), run `./lab/build-tools.sh` and `./check-glide.sh`, then choose a test.
+
+| Command | What happens |
+|---|---|
+| `./Glide.command` | Flick over the lower-right list. Contact uses the latest position. Precise momentum can move in fractions of a physical pixel. |
+| `./Replay.command` | Record this view's vertical wheel packets locally. Replay the same gesture with raw positions, then with Glide. |
+| `./Glide.command --compare` | Run scripted AppKit flicks through both paths without trackpad input. |
+| `./Replay.command --on-demand` | Add a third pass using worker acquisition on a 120 Hz screen. |
+| `./Scroll.command`, `./Compare.command` | Repeat the original integer scroll or 50 ms interference test. |
+
+The Glide and Replay launchers print paths to a text report and an interactive offline frame trace. Use `python3 lab/verify.py` to reconstruct the published results. [Reproduction instructions and portable kit](lab/README.md).
+
+## Original experiments
 
 [Four-page brief](output/pdf/Dream-Metal-brief.pdf) · [Full report](REPORT.md) · [Dream integration plan](DESIGN.md) · [Data and methodology](DATA.md)
 
-## What made scrolling smoother?
+### What made scrolling smoother?
 
 Moving document work off the main thread let AppKit keep delivering input during 50 ms stalls. With a dedicated presenter in both cases, repeated positions fell from **39.32% to 0.04%** of adjacent refreshes. Both variants reported about 116 presentations per second. [Input isolation results](REPORT.md#1-protect-both-clocks)
 
@@ -34,7 +54,7 @@ Dream builds the list, encodes Metal draws, tests budgets and samples timestampe
 
 ## Build on a Mac
 
-Use Apple silicon with a logged-in desktop. Building every path requires Xcode with a macOS 26 SDK and the Metal compiler, Rust with Cargo and Python 3.9 or later. The deployment target is macOS 14. The optional Metal 4 code checks availability at runtime. The measured system used macOS 26.4, SDK 26.5 and Dream 0.3.6-dev. Only that configuration was exercised.
+Use Apple silicon with a logged-in desktop. Building every path requires Xcode with a macOS 26 SDK and the Metal compiler, Rust with Cargo and Python 3.9 or later. The deployment target is macOS 14. The optional Metal 4 code checks availability at runtime. The measured system used macOS 26.4, SDK 26.5 and Dream 0.3.6-dev. The follow-up study also checks the fractional shaders offscreen on an M4 Pro.
 
 From this directory, use a separate Dream source checkout. If one is already available, set `DREAM_REPO` to its absolute path. These commands put a new checkout next to the lab.
 
@@ -66,7 +86,7 @@ build/scroll --seconds 10 --driver demand --input tape --drawables 3 --csv build
 build/scroll --seconds 30 --input wheel --csv build/wheel.csv
 ```
 
-A run writes JSON to stdout. `--csv` additionally saves one row per callback or event-driven draw attempt. The PNG is an offscreen render of the synthetic list. There is no screen capture, network access or input injection in the harness.
+A run writes JSON to stdout. `--csv` additionally saves one row per callback or event-driven draw attempt. The PNG is an offscreen render of the synthetic list. The harness uses no screen capture or network access. Scripted AppKit events are delivered directly to the test view.
 
 | Switch | Meaning |
 |---|---|
@@ -75,9 +95,14 @@ A run writes JSON to stdout. `--csv` additionally saves one row per callback or 
 | `--driver legacy` | Main-loop CADisplayLink and synchronous nextDrawable. A deliberately blocking control. It approximates a scheduling pattern and does not run Dream's entire UI framework. |
 | `--driver ahead` | CADisplayLink on the presentation loop. A worker offers one drawable. Skip when none is ready. |
 | `--driver ticket` | As above, but keep one unfulfilled tick. A worker signal can satisfy it before a newer tick supersedes it. Callback-to-present includes time parked without occupying the thread. |
-| `--driver demand` | No display link. A worker acquires after input or initial paint, then signals the presenter. Further input coalesces while a request is pending. With static, pulse or wheel input, `--retry-final` permits up to three retries on negative feedback for the current packet. A high-rate tape is a separate experimental mode. |
+| `--driver demand` | No display link. A worker acquires after input or initial paint, then signals the presenter. Further input coalesces while a request is pending. A finite 120 Hz coast can request its next step on each available drawable with `--filter paced`. The `--retry-final` option permits up to three retries on negative feedback for a current sparse input. A high-rate tape is a separate experimental mode. |
 | `--driver ca` | Render once to a shared image and run a repeating Core Animation translation. |
 | `--driver layer` | Change the same cached group's transform from an AppKit CADisplayLink, without a Metal submission per change. The two layer strategies expose model and process measurements only. |
+| `--mode glide-linear` | Use cropped R8 coverage, hardware sampling, and a fractional viewport. Select `--filter paced` for the launcher response. |
+| `--mode glide` / `glide-trim` | Use two explicit coverage reads on full or cropped glyph cells. |
+| `--mode packed` / `trimmed` | Compare compact geometry with cropped 16-byte instances. |
+| `--input flick` / `coast` | Run phase-aware local AppKit movements or a synthetic decaying source. |
+| `--input replay --replay-motion FILE` | Deliver a local motion file to the renderer. Build one with the opt-in Replay launcher. |
 | `--mode retained` | Keep 32 rows × 80 packed instances in one buffer. Update a 16-byte viewport. |
 | `--mode rebuild` | Regenerate the visible instance range into three reusable buffers. This is much cheaper than rebuilding a real document. |
 | `--mode baked` | Render once to a 3072 px tall BGRA texture. Sample a scrolling viewport with one triangle. |
@@ -86,7 +111,7 @@ A run writes JSON to stdout. `--csv` additionally saves one row per callback or 
 | `--input tape` | An input producer on the main queue uses the actual time of delivery at a requested rate, 240 Hz by default. It generates a cumulative position at 6000 px/s. It supplies input only. The demand control requests acquisition as input arrives. |
 | `--input static`, `pulse`, `wheel` | One initial paint, one change every 250 ms, or events from the test view. |
 | `--document main\|worker --stall MS` | At a requested 8 Hz, inject a producer stall and publish a freshly generated immutable buffer. |
-| `--metal4` | Use reusable Metal 4 allocators, argument tables and command buffers for the retained path. |
+| `--metal4` | Use reusable Metal 4 allocators, argument tables and command buffers for retained, packed and fractional paths. |
 | `--cap 1\|2`, `--drawables 2\|3`, `--latency 1\|2` | Independently vary the active submission cap, layer pool request and CAMetalDisplayLink latency request. |
 | `--guard` | Enforce the experimental cost model. Off by default. |
 | `--late-us N --late-every K` | Deliberately stall every Kth callback for a fault test. Never use this setting to pace rendering. |
