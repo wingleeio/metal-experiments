@@ -14,6 +14,7 @@ import view
 import mixed
 import wake
 import continuous
+import finish
 
 
 class MomentumTests(unittest.TestCase):
@@ -81,6 +82,44 @@ class MomentumTests(unittest.TestCase):
         frozen = continuous.sustained(meta, rows, events)[0]
         self.assertFalse(frozen["clean"])
         self.assertEqual((frozen["bad_step"], frozen["shortfall"], frozen["repeated"]), (2, 0, 1))
+
+    def test_spacing_and_settled_distance(self):
+        events = [
+            (2000000, 2000000, 0, 2),
+            (2500000, 2500000, 2 << 16, 3),
+            (2600000, 2600000, 4 << 16, 7),
+        ]
+
+        def position(i, t, y):
+            return dict(
+                i=i,
+                sampled=t,
+                actual=t + 0.02,
+                input=min(t, 2.6),
+                event_flags=2 if i == 0 else 3 if i == 1 else 7,
+                measured=1,
+                shown=1,
+                commit=1,
+                visual_offset=y,
+            )
+
+        frames = [
+            position(i, t, y)
+            for i, (t, y) in enumerate(
+                [(2.1, 0), (2.5, 2), (2.6, 3.75), (2.61, 3.4), (2.62, 3.8), (2.63, 4)]
+            )
+        ]
+        row = finish.tail(dict(epoch=0, hz=100, trial="test", label="test"), frames, events)[0]
+        self.assertAlmostEqual(row["quarter_ms"], 40)
+        self.assertAlmostEqual(row["half_ms"], 40)
+        self.assertAlmostEqual(row["pixel_unit_ms"], 50)
+        self.assertEqual(row["interrupted_intervals"], 2)
+        frames[-1]["actual"] = 0
+        self.assertIsNone(
+            finish.tail(dict(epoch=0, hz=100, trial="test", label="test"), frames, events)[0][
+                "pixel_unit_ms"
+            ]
+        )
 
     def test_interruptions(self):
         # Retouch before settling and an absent momentum end both disqualify a stop.

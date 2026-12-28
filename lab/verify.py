@@ -6,7 +6,7 @@ import argparse, csv, gzip, hashlib, json, shlex, tarfile
 from tempfile import TemporaryDirectory
 from score import ROOT, score, sha
 from analyze import process, write_table
-import diagnose, motion, pair, throughput, coast, mixed, wake, continuous
+import diagnose, motion, pair, throughput, coast, mixed, wake, continuous, finish
 
 DATA = ROOT / "lab/data"
 MATRICES = json.loads((ROOT / "lab/matrix.json").read_text())
@@ -109,6 +109,8 @@ def verify_matrix(name):
         for file, rows in continuous.analyze(d, write=False).items():
             compare(d / file, rows)
     if name in ("mixed", "source", "sustained"):
+        for file, rows in finish.analyze(d, write=False).items():
+            compare(d / file, rows)
         for file, rows in mixed.evaluate(d, write=False).items():
             compare(d / file, rows)
     if name in ("coast", "tail", "flick", "gap"):
