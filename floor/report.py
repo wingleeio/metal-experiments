@@ -29,6 +29,56 @@ def rate(a, b):
     return a / b if b else None
 
 
+def grid_requests(meta, trace):
+    # This is an audit of the chosen request. A requested time is not a
+    # display target reported by a link. Verify it even for unseen frames.
+    period = 1 / meta["hz"]
+    latest = set()
+    total = assigned = zero = 0
+    leads, slips = [], []
+    for r in trace:
+        a, t, req = r["anchor"], r["callback"], r["request"]
+        if a != 0 and a not in latest:
+            raise ValueError("Feedback must come from an earlier positive frame")
+        if r["actual"] > 0:
+            latest.add(r["actual"])
+        if req:
+            if not (0 < a <= t + 1e-9 and t - a <= 4 * period + 1e-9):
+                raise ValueError("Invalid grid anchor")
+            lead = req - t + 0.00025
+            n = round((req - a + 0.00025) / period)
+            # Bound comparisons by the CSV nanosecond serialization error.
+            if (
+                not (period - 2e-9 <= lead <= 2 * period + 2e-9)
+                or abs(a + n * period - 0.00025 - req) > 2e-9
+            ):
+                raise ValueError("Incorrect phase or lead")
+        elif a and -1e-9 < t - a < 4 * period - 1e-9:
+            raise ValueError("Unexpected immediate fallback")
+        if not r["commit"] or not r["measured"]:
+            continue
+        total += 1
+        if req:
+            assigned += 1
+            leads.append(1000 * (req - t))
+            if r["actual"]:
+                slips.append((r["actual"] - req - 0.00025) / period)
+            else:
+                zero += int(r["shown"])
+    return dict(
+        trial=meta["trial"],
+        submits=total,
+        requested=assigned,
+        fallback=total - assigned,
+        requested_zero=zero,
+        requested_positive=len(slips),
+        lead_ms=median(leads) if leads else None,
+        outside_late=sum(t > 0.2 for t in slips),
+        outside_early=sum(t < -0.2 for t in slips),
+        within=sum(abs(t) <= 0.2 for t in slips),
+    )
+
+
 def one(m, trace, readings):
     base, samples = analyze.analyze(m, trace)
     args = m["args"]
@@ -293,7 +343,7 @@ def process(folder):
         # original order from the locked schedule in plan.json.
         names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
     assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
-    timing = []
+    timing, grids = [], []
     readings = meter(folder)
     trials, starts, tails, strokes, motion = [], [], [], [], []
     rng = random.Random(spec["seed"])
@@ -326,6 +376,8 @@ def process(folder):
             assert sha(path) == m["trace_sha256"]
             with gzip.open(path, "rt") as stream:
                 trace = [{k: float(v) for k, v in x.items()} for x in csv.DictReader(stream)]
+            if "--present" in args and args[args.index("--present") + 1] == "grid":
+                grids.append(grid_requests(m, trace))
             row, a, b, c = one(m, trace, readings)
             if "--replay-motion" in args:
                 motion.append(trajectory.classify(m, trace, row["driver"]))
@@ -344,6 +396,7 @@ def process(folder):
             "tails.csv": tails,
             "contact.csv": strokes,
             "intervals.csv": timing,
+            "requests.csv": grids,
             "gaps.csv": intervals.totals(timing),
             "motion.csv": motion,
             "summary.csv": summary(trials, starts),

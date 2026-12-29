@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "floor"))
 import deltas
 import intervals
+import report
 import trajectory
 import work
 
@@ -167,6 +168,25 @@ class FloorTests(unittest.TestCase):
         self.assertEqual(count(a, c, b), (1, 0, 0, 0))
         self.assertEqual(count(a, dict(b, input=1.02)), (1, 1, 0, 1))
         self.assertEqual(count(a, dict(b, gpu_end=1.028)), (0, 0, 0, 1))
+
+    def test_feedback_anchor_and_duration_are_auditable(self):
+        meta = dict(hz=120, trial="grid-01")
+        first = dict(entry(0, 1, 0, 0, 1.0), callback=0.98, anchor=0, request=0)
+        more = dict(
+            entry(1, 1, 0, 0, 1 + 2 / 120), callback=1.001, anchor=1.0, request=1 + 2 / 120 - 0.00025
+        )
+        result = report.grid_requests(meta, [first, more])
+        self.assertEqual((result["requested"], result["fallback"], result["within"]), (1, 1, 1))
+        never = dict(more, actual=0)
+        self.assertEqual(report.grid_requests(meta, [first, never])["requested_zero"], 1)
+        for bad in [
+            dict(more, anchor=1.0001),
+            dict(more, request=1.015),
+            dict(more, callback=1.1),
+            dict(more, request=0),
+        ]:
+            with self.assertRaises(ValueError):
+                report.grid_requests(meta, [first, bad])
 
     def test_pixel_gate_rejects_mismatch_or_excluded_shape(self):
         data = audit.records("lookup-m4")
