@@ -310,7 +310,21 @@ def describe_delivery(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="Write a local frame viewer to a new file.")
+    parser.add_argument(
+        "--latest",
+        action="store_true",
+        help="Only the recent offscreen results and performance decisions.",
+    )
     args = parser.parse_args()
+    if args.latest:
+        if args.html:
+            parser.error("Choose --latest or --html.")
+        if not __debug__:
+            parser.error("Enable assertions.")
+        import evidence
+
+        evidence.latest(ROOT / "surface/arrival")
+        raise SystemExit(0)
     results = reconstruct()
     describe(results["results.csv"])
     describe_cache(ROOT / "surface/replica")

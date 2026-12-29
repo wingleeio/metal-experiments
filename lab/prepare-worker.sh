@@ -7,7 +7,7 @@ study="$2"
 case "$study" in
     lane|merge) base=consume;;
     shared) base=ring;;
-    delivery) base=copy;;
+    delivery|mapped) base=copy;;
     *) exit 2;;
 esac
 /usr/bin/python3 -B "engine/$base/package.py" "$dest"
@@ -15,11 +15,15 @@ mkdir "$dest/analysis"
 if test "$base" != ring; then
     files=(engine/lane/{Run.m,DMWindow.h,PLAN.md,build.sh,collect.py,report.py,motion.py,meters.py}
            engine/contact/stalls.py floor/work.py lab/score.py scripts/analyze.py)
-    if test "$study" = merge || test "$study" = delivery; then
+    if test "$base" = copy || test "$study" = merge; then
         files+=(engine/merge/{PLAN.md,prepare.py,build.sh,DMRate.h,measure.py})
     fi
-    if test "$study" = delivery; then
+    if test "$base" = copy; then
         files+=(engine/delivery/{PLAN.md,prepare.py,build.sh,run.py,report.py})
+        if test "$study" = mapped;then
+            files+=(engine/delivery/misses.py engine/shared/{Worker.h,DMDictionary.h}
+                engine/mapped/{PLAN.md,run.py,report.py,build.sh,prepare.py,ClientMapped.h,DMMappedWrite.h,stream.patch})
+        fi
     fi
 else
     files=(engine/shared/{PLAN.md,DMDictionary.h,Worker.h,build.sh,prepare.py,report.py}

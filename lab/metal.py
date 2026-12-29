@@ -3,6 +3,12 @@
 from pathlib import Path
 import argparse, csv, json, statistics as st
 
+
+if __package__:
+    from .recordings import recorded_chips
+else:
+    from recordings import recorded_chips
+
 ROOT = Path(__file__).resolve().parents[1] / "surface/arrival"
 PAIRS = {
     "direct": ("NF", "NX", "ND"),
@@ -12,6 +18,12 @@ PAIRS = {
     "views": ("FV", "DC", "FC"),
     "columns": ("FP", "FL", "FB", "PL", "PB", "LB"),
     "candidate": ("FQ", "TQ", "VQ", "FT", "FV"),
+    "entry": ("QL", "LA", "FQ", "FL", "FA", "QA"),
+    "copy": ("FC", "FH", "FK", "CH", "HK"),
+    "consume": ("FP", "FB", "FT", "PB", "PT", "BT"),
+    "contact": ("FR", "FI", "FL"),
+    "ring": ("FS", "FR", "FD"),
+    "edges": ("FA", "FS", "AS", "FD", "AD"),
     "lean": ("QL", "LA", "FQ", "FL", "FA", "QA"),
     "batch": ("QP", "QB", "FQ", "FP", "FB", "PB"),
 }
@@ -35,12 +47,23 @@ def table(path):
 
 
 def summarize(folder, study):
+    patched = {"edges": "SD", "ring": "SRD", "contact": "RIL"}.get(study, "")
     runs = table(folder / "trials.csv")
     m = json.loads((folder / "environment.json").read_text())
     assert len(runs) == 48 and m["mode"] == "time"
     names = dict(NAMES)
-    if study == "lean":
+    if study in ("lean", "entry"):
         names.update(Q="Staged", L="Direct", A="Early")
+    if study == "copy":
+        names.update(C="Compute", H="Whole blit", K="Dictionary")
+    if study == "consume":
+        names.update(P="Private", B="Ring blit", T="Ring draw")
+    if study == "contact":
+        names.update(R="On callback", I="On input", L="Latter half")
+    if study == "ring":
+        names.update(S="Full page", R="One ring", D="Two rings")
+    if study == "edges":
+        names.update(A="Early", S="One backing", D="Two backings")
     if study == "batch":
         names.update(Q="Current", P="One ahead", B="Two ahead")
     if study == "views":
@@ -68,6 +91,9 @@ def summarize(folder, study):
         groups[k] = cases[:8]
 
         def durations(metric):
+            if metric == "gpu_p99_us" and k in patched:
+                assert all(not r[metric] and not int(r["commands"]) for r in cases)
+                return "n/a"
             values = [float(x[metric]) for x in cases[:8]]
             return f"{st.median(values):.0f}/{max(values):.0f}"
 
@@ -103,6 +129,8 @@ def summarize(folder, study):
             ("submit", "through_submit_p99_us", 300.0),
             ("execution", "gpu_p99_us", 500.0),
         ):
+            if b in patched and metric == "gpu_p99_us":
+                continue
             n = sum(float(x[metric]) >= threshold for x in rows)
             if n:
                 results.append(f"{name} P99 in {n}/8")
@@ -128,9 +156,22 @@ if __name__ == "__main__":
         summarize(opt.folder, opt.study)
     else:
         for study in PAIRS:
-            for chip in ("m4", "m5"):
+            for chip in recorded_chips(study):
                 path = ROOT / study
-                if study in ("component", "views", "columns", "candidate", "batch", "lean"):
+                if study in (
+                    "component",
+                    "views",
+                    "columns",
+                    "candidate",
+                    "batch",
+                    "lean",
+                    "entry",
+                    "edges",
+                    "ring",
+                    "consume",
+                    "contact",
+                    "copy",
+                ):
                     path = ROOT.parents[1] / "engine"
                     if study != "component":
                         path /= study

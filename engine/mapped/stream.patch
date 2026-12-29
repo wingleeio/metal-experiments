@@ -1,0 +1,145 @@
+--- DMRingPage.h
++++ DMRingPage.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "DMDictionary.h"
+ #import <Metal/Metal.h>
+ 
+ NS_ASSUME_NONNULL_BEGIN
+@@ -12,7 +13,7 @@
+ // consumer order. inverted means the original page was painted upside down.
+ // The budget covers backing storage, weights and row data, before opaque
+ // driver metadata. There are height bindings per bank. Reject excess views.
+-- (nullable instancetype)initWithPaint:(id<MTLTexture>)src
++- (nullable instancetype)initWithPaint:(id<MTLTexture>)src stream:(const DMSourceRows *_Nullable)stream
+                                 period:(NSUInteger)period
+                                 height:(NSUInteger)height
+                               inverted:(BOOL)inverted
+--- DMRingPage.m
++++ DMRingPage.m
+@@ -2,17 +2,17 @@
+ #include "DMRing.h"
+ 
+ @implementation DMRingPage {
+-    id<MTLBuffer> _storage[2];
++    id<MTLBuffer> _storage[3];
+     id<MTLTexture> __strong *_views;
+-    id<MTLCommandBuffer> _reader[2];
+-    BOOL _held[2], _inverted;
++    id<MTLCommandBuffer> _reader[3];
++    BOOL _held[3], _inverted;
+     NSUInteger _height, _pitch, _length;
+     uint32_t _cycle, _top;
+-    uint32_t *_memory[2];
++    uint32_t *_memory[3];
+     DMRows _index;
+-    DMRing _bank[2];
++    DMRing _bank[3];
+ }
+-- (instancetype)initWithPaint:(id<MTLTexture>)src
++- (instancetype)initWithPaint:(id<MTLTexture>)src stream:(const DMSourceRows *_Nullable)stream
+                        period:(NSUInteger)period
+                        height:(NSUInteger)height
+                      inverted:(BOOL)flip
+@@ -20,8 +20,8 @@
+                      maxViews:(NSUInteger)limit
+                      maxBytes:(NSUInteger)budget {
+     self = [super init];
+-    if (!self || !src || !count || count > 2 || !period || period > 16384 || !height || height > period ||
+-        height > 8192 || count * height > limit || !src.width || src.width > 16384 || src.height < period ||
++    if (!self || !src || !count || count > 3 || !period || period > 16384 || !height || height > period ||
++        height > 8192 || count * height > limit || !src.width || src.width > 16384 || src.height < (stream ? 2 : period) ||
+         src.pixelFormat != MTLPixelFormatBGRA8Unorm || src.bufferOffset || src.bufferBytesPerRow % 4 ||
+         src.textureType != MTLTextureType2D || !src.device.hasUnifiedMemory)
+         return nil;
+@@ -41,7 +41,7 @@
+     NSUInteger tracking = 3 * height * count * sizeof(uint16_t);
+     NSUInteger storage = 4 * _length * count;
+     if (storage > budget || tracking >= budget - storage || 4 * _length > device.maxBufferLength) return nil;
+-    if (!dmRowsBuild(&_index, input.contents, input.length / 4, (unsigned)width, (unsigned)period,
++    if (!dmRowsBuild(&_index, input.contents, stream, input.length / 4, (unsigned)width, (unsigned)period,
+                      src.bufferBytesPerRow / 4, budget - storage - tracking))
+         return nil;
+     _indexBytes = _index.bytes + tracking;
+@@ -86,6 +86,7 @@
+     }
+     dmRingDrop(_bank);
+     dmRingDrop(_bank + 1);
++    dmRingDrop(_bank + 2);
+     dmRowsDispose(&_index);
+ }
+ - (BOOL)ready:(NSUInteger)i {
+--- DMRows.h
++++ DMRows.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "DMDictionary.h"
+ #include "DMEdges.h"
+ #if defined(__aarch64__) && !defined(DM_SCALAR)
+ #include <arm_neon.h>
+@@ -49,10 +50,10 @@
+ 
+ // The caller keeps the source immutable for both passes. Count before
+ // allocating. Reject dense pages early, without retaining a partial cache.
+-static inline bool dmRowsBuild(DMRows *out, const uint32_t *pixels, size_t length, unsigned w, unsigned p,
++static inline bool dmRowsBuild(DMRows *out, uint32_t *pixels, const DMSourceRows *stream, size_t length, unsigned w, unsigned p,
+                                size_t pitch, size_t cap) {
+     if (!out || out->start || out->colors || out->edges || out->x || out->batches || !pixels || w < 1 ||
+-        w > 16384 || !p || p > 16384 || pitch < w || pitch > length / p ||
++        w > 16384 || !p || p > 16384 || pitch < w || (stream && (p != PackRows * PackHeight || w != stream->width)) || pitch > length / (stream ? 2 : p) ||
+         pitch > SIZE_MAX / sizeof(*pixels) / p)
+         return false;
+     DMRows v = {.width = w, .period = p};
+@@ -62,7 +63,13 @@
+     for (unsigned pass = 0; pass < 2; pass++) {
+         DMRange c = {0};
+         for (unsigned y = 0; y < p; y++) {
+-            const uint32_t *a = pixels + y * pitch, *b = pixels + (y + 1 == p ? 0 : y + 1) * pitch;
++            unsigned next=y+1==p?0:y+1;
++            uint32_t *a=pixels+(stream?(y&1):y)*pitch;
++            uint32_t *b=pixels+(stream?((y+1)&1):next)*pitch;
++            if(stream && ((!y && !dmDecodeRow(stream,0,a,w)) || !dmDecodeRow(stream,next,b,w))) {
++                dmRowsDispose(&v);
++                return false;
++            }
+             v.start[y] = c;
+             // Keep each original row independently addressable.
+             for (unsigned x = 0; x < w;) {
+--- Worker.m
++++ Worker.m
+@@ -162,18 +162,24 @@
+     check(w >= 800 && w <= 16384 && h >= 1 && h <= PERIOD && n >= 1 && n <= SCENES, @"size or scenes", nil);
+     device = MTLCreateSystemDefaultDevice();
+     check(device != nil, @"Metal device", nil);
+-    queue = [device newCommandQueueWithMaxCommandBufferCount:8];
++    extern unsigned workerLimit;
++    extern BOOL skipPipelines;
++    if(!skipPipelines){
++    queue = [device newCommandQueueWithMaxCommandBufferCount:workerLimit];
+     check(queue != nil, @"presentation queue", nil);
+     for (int i = 0; i < SLOTS; ++i) {
+         passes[i] = [MTLRenderPassDescriptor new];
+         passes[i].colorAttachments[0].storeAction = MTLStoreActionStore;
+     }
+     if (m == Clear) return self;
++    }
+     @autoreleasepool {
++        NSError *err=nil;id<MTLLibrary> lib=nil;
++        if(!skipPipelines) {
+         NSURL *url = [NSURL fileURLWithPath:NSProcessInfo.processInfo.arguments[0]];
+         url = [url.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"scroll.metallib"];
+-        NSError *err = nil;
+-        id<MTLLibrary> lib = [device newLibraryWithURL:url error:&err];
++
++        lib = [device newLibraryWithURL:url error:&err];
+         check(lib != nil, @"scroll.metallib", err);
+         NSString *name = colorCache(m)       ? @"glyph"
+                          : m == GlideCompact ? @"compact"
+@@ -197,6 +203,7 @@
+         } else
+             glyphs = makePipeline(device, lib, name, m != GlideSpans && m != GlideBatches);
+         if (m == GlideBatches) fills = makePipeline(device, lib, @"fill", NO);
++        }
+         bool used[PackCells] = {false};
+         bool tight = n == 1 && (indexedScene(m) || m == GlideCompact || m == GlideSpans || m == GlideBatches);
+         if (tight) {

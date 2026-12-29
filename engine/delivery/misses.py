@@ -41,6 +41,8 @@ def inspect(path, expected, rows):
         if slot < 2:
             assert submit and end
             slots[slot] = end
+        elif submit:
+            assert meta["arm"] in "CR" and not (busy or start or end)
         else:
             assert not (submit or start or end)
         if final[tick] != packet:

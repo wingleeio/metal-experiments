@@ -88,7 +88,9 @@ def images(folder, meta, tape, ref, arms=ARMS):
         assert matched == 1215
 
 
-def check_log(path, key, phase, tape, samples, late_rows, stalled, *, method=None, painted=True):
+def check_log(
+    path, key, phase, tape, samples, late_rows, stalled, *, method=None, painted=True, cpu_write=False
+):
     dates, packets, offers = prepare(tape)
     arm = method or key["arm"]
     payload = gzip.decompress(path.read_bytes()).decode()
@@ -147,6 +149,8 @@ def check_log(path, key, phase, tape, samples, late_rows, stalled, *, method=Non
             assert w["source"] == 0 and w["entry"] >= due - EPS
         assert 0 <= w["busy"] <= 2
         assert sum(t > w["decision"] + EPS for t in slots) <= w["busy"]
+        if cpu_write:
+            assert not w["busy"]
         if w["dest"] == 3:
             assert w["slot"] == 2 and not any(
                 w[f] for f in ("submitted", "gpuStart", "gpuEnd", "until")
@@ -160,11 +164,16 @@ def check_log(path, key, phase, tape, samples, late_rows, stalled, *, method=Non
             stamp = w["decision"]
             continue
         k, v = w["slot"], w["dest"]
-        assert 0 <= k < 2 and 0 <= v < 3 and w["busy"] < 2
-        assert slots[k] <= w["decision"] + EPS
-        slots[k] = w["gpuEnd"]
+        assert 0 <= v < 3 and w["busy"] < 2
         assert w["entry"] <= w["decision"] <= w["submitted"] <= m["drain"]
-        assert w["decision"] <= w["gpuStart"] + EPS and w["gpuStart"] < w["gpuEnd"] <= m["drain"] + EPS
+        if cpu_write:
+            assert k == 2 and w["busy"] == w["gpuStart"] == w["gpuEnd"] == 0
+        else:
+            assert 0 <= k < 2 and slots[k] <= w["decision"] + EPS
+            slots[k] = w["gpuEnd"]
+            assert (
+                w["decision"] <= w["gpuStart"] + EPS and w["gpuStart"] < w["gpuEnd"] <= m["drain"] + EPS
+            )
         if prior[v]:
             assert max(prior[v]["until"], prior[v]["gpuEnd"]) <= w["decision"] + EPS
         prior[v] = w
@@ -391,6 +400,9 @@ def summarize(folder, records, stalled, late, write, arms, comparisons):
             ):
                 v = [[r[h] for r in records if r["scenario"] == name and r["arm"] == c] for c in (a, k)]
                 pairs = list(zip(*v))
+                if h == "gpu_ms" and all(x == 0 and y == 0 for x, y in pairs):
+                    # Two CPU-only producers. There is no denominator for a percent change.
+                    continue
                 paired.append(
                     dict(
                         scenario=name,

@@ -3,6 +3,11 @@
 import csv
 from statistics import median
 
+if __package__:
+    from .recordings import recorded_chips
+else:
+    from recordings import recorded_chips
+
 
 def table(file):
     with file.open() as f:
@@ -57,6 +62,12 @@ def final_pass(root):
         ("Component", "component", "FXAP", ("Page", "Packed", "Page API", "Packed API")),
         ("Viewport", "views", "FVDC", ("Page", "Alias", "Draw twice", "Alias+draw")),
         ("Column", "columns", "FPLB", ("Page", "Packed", "Column map", "Strips")),
+        ("Copy", "copy", "FCHK", ("Page draw", "Compute", "Whole blit", "Dictionary")),
+        ("Input", "contact", "FRIL", ("Page draw", "On callback", "On input", "Latter half")),
+        ("Output", "consume", "FPBT", ("Page draw", "Private", "Ring blit", "Ring draw")),
+        ("Ring", "ring", "FSRD", ("Page draw", "Full page", "One ring", "Two rings")),
+        ("Edges", "edges", "FASD", ("Page draw", "Early", "One backing", "Two buffers")),
+        ("Cadence", "entry", "FQLA", ("Page draw", "Staged", "One paint", "Early")),
         ("Paint", "lean", "FQLA", ("Page draw", "Staged", "One paint", "Early")),
         ("Precompute", "batch", "FQPB", ("Page draw", "Current", "One ahead", "Two ahead")),
         ("Ending", "candidate", "FTVQ", ("Page draw", "Page write", "Alias draw", "Alias write")),
@@ -66,8 +77,22 @@ def final_pass(root):
             f"\n  {label:<9} Output         CPU     GPU     mW     End    Peak   Miss/9720  Stress/4860"
         )
         for chip, name in (("m4", "M4 Pro"), ("m5", "M5 Max")):
+            if chip not in recorded_chips(path):
+                continue
             folder = (root.parents[1] / "engine" if path == "component" else root / path) / chip
-            if path in ("views", "columns", "candidate", "batch", "lean"):
+            if path in (
+                "views",
+                "columns",
+                "candidate",
+                "batch",
+                "lean",
+                "entry",
+                "edges",
+                "ring",
+                "consume",
+                "contact",
+                "copy",
+            ):
                 folder = root.parents[1] / "engine" / path / chip
             runs = table(folder / "trials.csv")
             rows = table(folder / "summary.csv")
@@ -110,6 +135,11 @@ def final_pass(root):
     print(
         "Precompute prepares known fractional movement in the current command. Every unused image is charged."
     )
+    print(
+        "Edges paints with Metal once. One backing and Two buffers patch differing pixels on the CPU."
+    )
+    print("Ring keeps the viewport plus its wrap copy. Input measures publication before the callback.")
+    print("Output and Copy charge the final GPU write. Each input miss still counts in this table.")
     print("Each group has separate runs on a shared power meter. All launches are included.")
 
 
@@ -165,7 +195,8 @@ def ending_review(root):
     )
     for r in table(root.parents[1] / "lab/playout/summary.csv"):
         if (
-            r["study"] in ("candidate", "batch", "lean")
+            r["study"]
+            in ("candidate", "batch", "lean", "entry", "edges", "ring", "consume", "contact", "copy")
             and r["width"] == "250"
             and r["budget"] == "period"
             and r["scenario"] == "normal"
@@ -281,7 +312,163 @@ def uninterrupted(root):
         )
 
 
+def latest(root):
+    engine = root.parents[1] / "engine"
+    print(
+        "\nOffscreen checks. Only the earlier window studies measured screen presentation.\nInitial preparation on M5 Max."
+    )
+    page = table(engine / "page/m5/summary.csv")
+    assert {r["arm"] for r in page} == set("GNCD")
+    for r in page:
+        label = {"G": "GPU full", "C": "CPU full", "N": "GPU bands", "D": "CPU bands"}[r["arm"]]
+        print(
+            f"  Retained {label:10}   startup CPU {float(r['cpu_ms']):5.2f} ms   "
+            f"process {float(r['energy_nj']) / 1e6:6.2f} mJ   peak {float(r['peak']) / 2**20:.2f} MiB"
+        )
+    rows = table(engine / "shared/m5/summary.csv")
+    for key, label in (("D", "One GPU paint"), ("T", "Streamed rows")):
+        v = {r["stage"]: r for r in rows if r["method"] == key}
+        print(
+            f"  {label:16}   peak before GPU reader {float(v['ready']['peak_mib']):6.2f} MiB   "
+            f"through reader {float(v['consumed']['peak_mib']):6.2f} MiB"
+        )
+    r = next(
+        r
+        for r in table(engine / "contact/m5/contact.csv")
+        if r["arm"] == "I" and r["scenario"] == "stall"
+    )
+    print(
+        f"  Shared event loop   {r['contact_missed']} misses, {r['recovered']} offered earlier, "
+        f"{r['contact_after_deadline']} packets received after the deadline."
+    )
+    print("\n  Local layer compositor on M5 Max. Times cover the entire replay.")
+    print(
+        "  Method       Missed   Stress     CPU ms    GPU ms    End MiB   Peak MiB   Proc mJ   GPU mW"
+    )
+    comp = engine / "composed/m5"
+    values = {(v["scenario"], v["arm"]): v for v in table(comp / "summary.csv")}
+    assert len(values) == 8
+    for k, label in (("S", "Redraw"), ("G", "GPU full"), ("C", "CPU full"), ("D", "CPU bands")):
+        row = values["normal", k]
+        assert int(row["requests"]) == 9720 and int(values["stress", k]["requests"]) == 4860
+        print(
+            f"  {label:12} {row['missed']:>6} {values['stress', k]['missed']:>8}"
+            + "".join(
+                f"{float(row[f]):10.2f}"
+                for f in ("cpu_ms", "gpu_ms", "end_mib", "peak_mib", "process_mj", "actual_pooled_mw")
+            )
+        )
+    print("  Whole GPU includes other clients. The power check is separate from process energy.")
+    for v in table(comp / "paired.csv"):
+        if v["reference"] == "S":
+            verdict = "passed" if int(v["full_power"]) else "failed"
+            print(
+                f"    S to {v['arm']}    {v['energy_lower']}/8 lower GPU energy    power check {verdict}"
+            )
+    print("\n  Final texture with three targets. Misses out of 9,720 ordinary and 4,860 stalled dates.")
+    print("  Held counts lost momentum changes. Contact is scheduled arrival to local readiness.")
+    print(
+        "  CPU, GPU, peak footprint and device power are from ordinary runs. Reports use synthetic input dates"
+    )
+    print(
+        "  from the fixture on a controlled replay clock. Only the older window tests measured presentation."
+    )
+    series = [
+        (
+            "M5 Max · separate observer",
+            engine / "lane/m5",
+            dict(A="Shared", B="Separate", E="All packets", W="Cutoff"),
+        ),
+        (
+            "M5 Max · adaptive input",
+            engine / "merge/m5",
+            dict(B="On date", E="All packets", W="Cutoff", M="Adaptive"),
+        ),
+    ]
+    for chip in recorded_chips("delivery"):
+        label = {"m4": "M4 Pro", "m5": "M5 Max"}[chip]
+        series.append(
+            (
+                label + " · input and renderer",
+                engine / "delivery" / chip,
+                dict(F="Page date", M="Page adaptive", K="Dict date", D="Dict adaptive"),
+            )
+        )
+    repeat = engine / "delivery/m5-repeat"
+    if repeat.exists():
+        series.append(("M5 Max · separate repeat", repeat, series[-1][2]))
+    for chip in recorded_chips("mapped"):
+        label = {"m4": "M4 Pro", "m5": "M5 Max"}[chip]
+        series.append(
+            (
+                label + " · unified memory, independent copies and read-only views",
+                engine / "mapped" / chip,
+                dict(M="Page adaptive", D="Dict adaptive", R="Leased view", C="CPU copy"),
+            )
+        )
+    for title, folder, names in series:
+        print("\n  " + title)
+        print(
+            "  Method         Miss  Stall Held O/S  Contact ms    CPU ms    GPU ms   Peak MiB    GPU mW"
+        )
+        results = {(r["scenario"], r["arm"]): r for r in table(folder / "summary.csv")}
+        paths = {(r["scenario"], r["arm"]): r for r in table(folder / "motion.csv")}
+        assert len(results) == len(paths) == 8
+        for k, name in names.items():
+            a, b = results["normal", k], results["stall", k]
+            u, v = paths["normal", k], paths["stall", k]
+            assert int(u["changes"]) == 5256 and int(v["changes"]) == 2628
+            assert int(a["missed"]) == int(a["contact_missed"]) + int(a["momentum_missed"])
+            print(
+                f"  {name:14} {a['missed']:>4} {b['missed']:>6} {u['held']:>4}/{v['held']:<3} "
+                f"{float(a['contact_age_ms']):10.3f} {float(a['cpu_ms']):9.2f} {float(a['gpu_ms']):9.2f} "
+                f"{float(a['peak_mib']):10.2f} {float(a['gpu_mw']):9.2f}"
+            )
+        if "D" in names:
+            left, right = ("M", "C") if "C" in names else ("F", "D")
+            if right == "C":
+                print(
+                    "  Views lease a read-only ring. The CPU copy replaces a complete, writable image."
+                )
+                print(
+                    "  No timed application GPU work on these two producers. The display consumer is separate."
+                )
+            primary = next(
+                z for z in table(folder / "verdicts.csv") if z["control"] == left and z["test"] == right
+            )
+            print(
+                f"  {left} to {right}   "
+                + "   ".join(
+                    f"{k} {'pass' if int(primary[k]) else 'fail'}"
+                    for k in ("cost", "motion", "contact", "power", "targets")
+                )
+            )
+            channels = {
+                v["channel"]: v
+                for v in table(folder / "meters.csv")
+                if v["control"] == left and v["test"] == right
+            }
+            assert set(channels) == {"gpu", "alt_gpu"}
+            for key, desc in (("gpu", "Main"), ("alt_gpu", "Secondary")):
+                v = channels[key]
+                if v["lower"] == "":
+                    print(f"  {desc} GPU counter unavailable. Two-counter power saving unproved.")
+                else:
+                    print(
+                        f"  {desc} GPU counter   lower energy in {v['lower']}/8 pairs"
+                        f"   pooled change {float(v['pooled']):+.1f} mW"
+                    )
+        last = next(reversed(names))
+        stalled = results["stall", last]
+        print(
+            f"  {names[last]} under stalls   {stalled['callback_missed']} late callbacks    "
+            f"{stalled['ready_despite_late']} textures still ready    {paths['stall', last]['late']} late stops"
+        )
+    print("  No on-screen or cross-application performance verdict follows from this test.")
+
+
 def describe(root):
+    latest(root)
     uninterrupted(root)
     print("\nWhole-GPU power at matched work, including quiet sections and other GPU clients.")
     print("Groups of four use two copies per method. CPU and GPU are paired changes.")

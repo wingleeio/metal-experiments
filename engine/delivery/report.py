@@ -6,27 +6,37 @@ from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from engine.delivery.run import PARAMS, ARMS, HERE, plan, measure, sha
+from engine.delivery.run import PARAMS, HERE, measure, sha
 from engine.lane import report as base
 from engine.lane.meters import energy
 
 PAIRS = ("FD", "MD", "KD", "FK", "FM", "MK")
 
 
-def verify(folder, ref, write):
-    meta, tapes, samples = measure.bundle(folder, ref, **PARAMS)
+def verify(folder, ref, write, *, params=PARAMS, comparisons=PAIRS):
+    arms = params["arms"]
+    labels = dict(
+        F="Full on date",
+        M="Full adaptive",
+        K="Dict on date",
+        D="Dict adaptive",
+        R="Leased view",
+        C="CPU copy",
+    )
+    leading, candidate = comparisons[0]
+    meta, tapes, samples = measure.bundle(folder, ref, **params)
     late = []
     stalled = []
     records = []
     readings = []
     decisions = []
     prev = 0.0
-    for g, b, phase, k in plan():
+    for g, b, phase, k in params["plan"]():
         key = dict(scenario=g, block=b, arm=k)
         tag = f"{g}-{b}-{k}"
         p = folder / (tag + ".log.gz")
         assert sha(p) == meta["logs"][tag]
-        method = "M" if k in "MD" else "B"
+        method = "M" if k in "MDRC" else "B"
         with gzip.open(p, "rt") as stream:
             h = json.loads(stream.readline())
             assert prev < h["start"]
@@ -48,12 +58,21 @@ def verify(folder, ref, write):
                     )
                 )
         data = base.check_log(
-            p, key, phase, tapes[g], samples, late, stalled, method=method, painted=k in "FM"
+            p,
+            key,
+            phase,
+            tapes[g],
+            samples,
+            late,
+            stalled,
+            method=method,
+            painted=k in "FM",
+            cpu_write=k in "CR",
         )
         records.append({f: round(v, 6) if isinstance(v, float) else v for f, v in data.items()})
-    assert len(stalled) == 22 * 16 and len(decisions) == 24
-    base.summarize(folder, records, stalled, late, write, ARMS, PAIRS)
-    meters = list(energy(readings, PAIRS))
+    assert len(stalled) == 22 * 16 and len(decisions) == 12 * sum(k in "MDRC" for k in arms)
+    base.summarize(folder, records, stalled, late, write, arms, comparisons)
+    meters = list(energy(readings, comparisons))
     for name, rows in (("decisions", decisions), ("meters", meters), ("channels", readings)):
         # Use the same columns if one ancillary channel was unavailable.
         names = sorted({k for r in rows for k in r})
@@ -68,9 +87,13 @@ def verify(folder, ref, write):
     motion = {r["arm"]: r for r in ordinary("motion")}
     pairs = ordinary("paired")
     verdicts = []
-    for a, b in PAIRS:
+    for a, b in comparisons:
         x, y = results[a], results[b]
         delta = {r["metric"]: float(r["percent"]) for r in pairs if (r["control"], r["test"]) == (a, b)}
+        if a in "CR" and b in "CR":
+            assert "gpu_ms" not in delta and float(x["gpu_ms"]) == float(y["gpu_ms"]) == 0
+            # No additional saving from an already idle GPU writer.
+            delta["gpu_ms"] = 0.0
         cheaper = all(
             delta[f] < 0 for f in ("cpu_ms", "gpu_ms", "process_mj", "footprint_mib", "peak_mib")
         )
@@ -102,7 +125,8 @@ def verify(folder, ref, write):
     print(
         "Method            CPU ms   GPU ms   Peak MiB   GPU mW   Contact ms   Missed   Holds   Last 250 ms"
     )
-    for k, name in zip(ARMS, ("Full on date", "Full adaptive", "Dict on date", "Dict adaptive")):
+    for k in arms:
+        name = labels[k]
         x = results[k]
         u = motion[k]
         print(
@@ -111,9 +135,12 @@ def verify(folder, ref, write):
             f" {x['missed']:>8} {u['held']:>7} {u['held_250']:>13}"
         )
     print("The last two columns count held momentum changes. The table covers ordinary runs.")
-    print("Contact includes time to submit and finish on the GPU. Power includes all device clients.")
-    print("\nPaired changes from full on date to dictionary with adaptive timing")
-    primary = {r["metric"]: r for r in pairs if r["control"] == "F" and r["test"] == "D"}
+    print("Contact includes production through local readiness. Power includes all device clients.")
+    if "R" in arms:
+        print("Only the leased view is read-only. Both CPU producers have no timed GPU writes.")
+        print("All four audits used a real GPU. No downstream reader is charged during timing.")
+    print(f"\nPaired changes from {labels[leading]} to {labels[candidate]}")
+    primary = {r["metric"]: r for r in pairs if r["control"] == leading and r["test"] == candidate}
     for field, label in (
         ("cpu_ms", "CPU"),
         ("gpu_ms", "GPU"),
@@ -125,7 +152,7 @@ def verify(folder, ref, write):
     ):
         r = primary[field]
         print(f"  {label:16} {float(r['percent']):+7.2f}%    lower in {r['lower']}/8 pairs")
-    d = results["D"]
+    d = results[candidate]
     print(
         f"Worst ordinary P99  CPU {float(d['p99_cpu_us']):.1f} µs (goal <300)   GPU {float(d['p99_gpu_us']):.1f} µs (goal <500)"
     )
@@ -139,10 +166,10 @@ def verify(folder, ref, write):
     obs = next(
         r
         for r in base.read((folder / "summary.csv").read_text())
-        if r["arm"] == "D" and r["scenario"] == "stall"
+        if r["arm"] == candidate and r["scenario"] == "stall"
     )
     print(
-        f"With observer delays, D missed {obs['missed']} texture deadlines and {obs['callback_missed']} callbacks were late."
+        f"With observer delays, {candidate} missed {obs['missed']} texture deadlines and {obs['callback_missed']} callbacks were late."
     )
     print(
         "A verified run can still fail performance targets. This test ends before screen presentation."

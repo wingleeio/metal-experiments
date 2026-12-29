@@ -1,0 +1,6 @@
+scenario,block,arm,tick,packet,direct,stage,busy,previous_gpu_active,input_us,entry_us,decision_us,return_us,start_us,end_us
+normal,3,D,1639,1093,0,queue,0,0,-2774.042,7928.708,7938.458,7979.417,8975.167,9020.375
+normal,8,M,27,16,1,queue,0,0,1325.375,1326.25,1334.417,1394.292,17881.292,17943.709
+normal,8,M,28,17,1,queue,1,1,-6938.624,-6938.499,-6938.458,-6773.458,9813.376,9871.751
+normal,8,M,30,19,1,slots,2,1,-6783.5,-6783.458,-6783.375,,,
+stall,2,M,1492,839,1,slots,2,1,-3424.749,-3424.708,-3424.666,,,

@@ -9,10 +9,13 @@ case "$mode" in audit|time) ;; *) echo 'Use ./Bench.command audit or ./Bench.com
 test "$#" -le 1 && test "$(uname -s)-$(uname -m)" = Darwin-arm64
 shasum -a 256 -c --quiet Bench.sha256
 study=$(cat Study.txt)
-case "$study" in lane|merge) base=consume;;shared) base=ring;;delivery) base=copy;;*) exit 2;;esac
+case "$study" in lane|merge) base=consume;;shared) base=ring;;delivery|mapped) base=copy;;*) exit 2;;esac
 results=$(mktemp -d "results-$study.XXXXXXXX")
 echo "Running offscreen Metal $study $mode. Results go to $results"
-if test "$study" = delivery; then
+if test "$study" = mapped; then
+    echo "M and D use GPU writes. C copies the full viewport. R lends a read-only view."
+    echo "Output is a local Metal texture. Time mode takes about 15 minutes."
+elif test "$study" = delivery; then
     echo "F and M sample a full page. K and D use a dictionary. M and D group close packets."
     if test "$mode" = time; then
         echo "Allow about 14 minutes. Keep power settings and other GPU activity stable."
@@ -21,12 +24,12 @@ fi
 "$base/Run.command" "$results/reference" audit
 name=$(printf '%s' "$base" | tr '[:lower:]' '[:upper:]')
 cp KIT.sha256 "$name.sha256" "$results/reference/"
-if test "$study" = delivery; then
+if test "$base" = copy; then
     args=(. "$results/data" --reference "$results/reference")
     if test "$mode" = audit; then args+=(--audit-only);fi
-    /usr/bin/python3 -B analysis/engine/delivery/run.py "${args[@]}"
+    /usr/bin/python3 -B "analysis/engine/$study"/run.py "${args[@]}"
     if test "$mode" = time;then
-        /usr/bin/python3 -B analysis/engine/delivery/report.py "$results/data" --reference "$results/reference" --write
+        /usr/bin/python3 -B "analysis/engine/$study"/report.py "$results/data" --reference "$results/reference" --write
     fi
 elif test "$study" = merge; then
     args=(--collect . --reference "$results/reference" "$results/data")

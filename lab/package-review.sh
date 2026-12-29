@@ -7,7 +7,7 @@ if test -e "$out"; then echo "Choose a new output directory." >&2; exit 2; fi
 umask 077
 mkdir -p "$out/lab/fixtures" "$out/scripts" "$out/surface/baseline/data/cards"
 cp Review.command "$out/"
-cp lab/recorded.py lab/evidence.py lab/continuous.py lab/finish.py lab/fixture.py lab/wake.py lab/score.py lab/gesture.py lab/paired_replay.py lab/view.py lab/trace.html "$out/lab/"
+cp lab/recordings.py lab/recorded.py lab/evidence.py lab/continuous.py lab/finish.py lab/fixture.py lab/wake.py lab/score.py lab/gesture.py lab/paired_replay.py lab/view.py lab/trace.html "$out/lab/"
 cp scripts/analyze.py "$out/scripts/"
 cp lab/fixtures/continuous.csv "$out/lab/fixtures/"
 cp surface/baseline/data/cards/* "$out/surface/baseline/data/cards/"
@@ -19,8 +19,30 @@ cp engine/five/data/stops.csv engine/five/data/comparison.csv "$out/engine/five/
 cp engine/finish/handoff/endpoints.csv "$out/engine/finish/handoff/"
 cp engine/finish/data/stops.csv "$out/engine/finish/data/"
 cp engine/finish/shifted/summary.csv "$out/engine/finish/shifted/"
+for study in page shared lane merge contact composed;do
+    mkdir -p "$out/engine/$study/m5"
+    data=summary.csv
+    if test "$study" = contact;then data=contact.csv;fi
+    cp "engine/$study/m5/$data" "$out/engine/$study/m5/"
+done
+for study in lane merge;do
+    cp "engine/$study/m5/motion.csv" "$out/engine/$study/m5/"
+done
+cp engine/composed/m5/paired.csv "$out/engine/composed/m5/"
+for study in delivery mapped;do
+    devices=$(python3 -B lab/recordings.py "$study")
+    if test "$study" = delivery && test -d engine/delivery/m5-repeat; then devices="$devices m5-repeat";fi
+    for device in $devices;do
+        dest="$out/engine/$study/$device"
+        mkdir -p "$dest"
+        for file in summary.csv motion.csv verdicts.csv meters.csv;do
+            cp "engine/$study/$device/$file" "$dest/"
+        done
+    done
+done
 for device in m5 m4; do
-    for study in views columns candidate batch lean; do
+    for study in views columns candidate batch lean entry edges ring consume contact copy; do
+        case " $(python3 -B lab/recordings.py "$study") " in *" $device "*) ;; *) continue ;; esac
         dest="$out/engine/$study/$device"
         mkdir -p "$dest"
         cp "engine/$study/$device/trials.csv" "engine/$study/$device/summary.csv" "$dest/"

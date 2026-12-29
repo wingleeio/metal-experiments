@@ -16,12 +16,19 @@ case "${1-}" in
         for device in $(python3 -B lab/recordings.py delivery); do
             python3 -B engine/delivery/report.py "engine/delivery/$device" --reference "engine/copy/$device"
             python3 -B engine/delivery/context.py "engine/delivery/$device"
+            python3 -B engine/delivery/misses.py "engine/delivery/$device"
         done
         python3 -B engine/delivery/quiet.py
         if test -d engine/delivery/m5-repeat; then
             python3 -B engine/delivery/report.py engine/delivery/m5-repeat --reference engine/copy/m5
             python3 -B engine/delivery/context.py engine/delivery/m5-repeat
+            python3 -B engine/delivery/misses.py engine/delivery/m5-repeat
         fi
+        for device in $(python3 -B lab/recordings.py mapped); do
+            python3 -B engine/mapped/report.py "engine/mapped/$device" --reference "engine/copy/$device"
+            python3 -B engine/delivery/context.py "engine/mapped/$device"
+        done
+        python3 -B engine/mapped/check.py
         echo "Verified the startup, layer and independent scheduling comparisons."
         exit 0;;
     replay)
@@ -31,20 +38,20 @@ case "${1-}" in
         exec python3 -B lab/residency/report.py
         ;;
     --help|-h)
-        echo 'Usage: ./Metal.command [direct|slots|dispatch|component|views|columns|candidate|batch|lean|entry|edges|ring|consume|contact|copy|lane|shared|page|composed|merge|delivery|wake] [audit|probe|time|kit]'
+        echo 'Usage: ./Metal.command [direct|slots|dispatch|component|views|columns|candidate|batch|lean|entry|edges|ring|consume|contact|copy|lane|shared|page|composed|merge|delivery|mapped|wake] [audit|probe|time|kit]'
         echo 'Use ./Metal.command verify to reconstruct saved startup, local compositor and input comparisons.'
         echo 'Use ./Metal.command replay to verify saved motion and power without building or using a GPU.'
         echo 'The default checks all images on the GPU. Probe adds one stress block.'
         echo 'Time adds eight ordinary and four stress blocks. Kit only builds a portable folder.'
         echo 'Wake uses one block for probe and twelve blocks for time. No presentation tests.'
-        echo "Use lane, merge, delivery or shared with audit, time or kit. Shared measures 32 worker startups."
+        echo "Use lane, merge, delivery, mapped or shared with audit, time or kit. Shared measures 32 worker startups."
         echo "Composed measures the local Metal compositor with audit, probe or time."
         echo "Page supports audit or time. Both include 32 startups. Audit checks short clips and time adds the full image set."
         exit 0;;
 esac
 study="${1-direct}"
 mode="${2-audit}"
-case "$study" in direct|slots|dispatch|component|views|columns|candidate|batch|lean|entry|edges|ring|consume|contact|copy|shared|lane|page|composed|merge|delivery|wake) ;; *) echo "Expected direct, slots, dispatch, component, views, columns, candidate, batch, lean, entry, edges, ring, consume, contact, copy, lane, shared, page, composed, merge, delivery or wake." >&2;exit 2;;esac
+case "$study" in direct|slots|dispatch|component|views|columns|candidate|batch|lean|entry|edges|ring|consume|contact|copy|shared|lane|page|composed|merge|delivery|mapped|wake) ;; *) echo "Expected direct, slots, dispatch, component, views, columns, candidate, batch, lean, entry, edges, ring, consume, contact, copy, lane, shared, page, composed, merge, delivery, mapped or wake." >&2;exit 2;;esac
 case "$mode" in audit|probe|time|kit) ;; *) echo 'Expected audit, probe, time or kit.' >&2;exit 2;;esac
 test "$#" -le 2 || exit 2
 test "$(uname -s)-$(uname -m)" = Darwin-arm64 || { echo 'Use an Apple silicon Mac for Metal tests.' >&2;exit 2; }
@@ -87,7 +94,7 @@ fi
 src="surface/arrival/$study"
 case "$study" in component|views|columns|candidate|batch|lean|entry|edges|ring|consume|contact|copy|wake) src=engine;; esac
 case "$study" in
-    shared|lane|merge|delivery)
+    shared|lane|merge|delivery|mapped)
         test "$mode" != probe || { echo "Choose audit, time or kit for these tests." >&2; exit 2; }
         ./engine/build.sh
         ./lab/prepare-worker.sh "$kit" "$study"

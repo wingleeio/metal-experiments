@@ -1,0 +1,13 @@
+scenario,fixture,phase_us,shift_us,gap_ms,leg,arm,tick,hold,change
+continuous-split-hold,continuous,1080,748,50,3,C,1351,0,0.202799
+continuous-split-hold,continuous,1080,748,50,3,K,1351,6,0.202799
+mixed-split-change,mixed,4096,748,10,2,C,602,0,0.156807
+mixed-split-change,mixed,4096,748,10,2,K,601,0,0.176487
+mixed-split-delta,mixed,3665,3257,50,2,C,603,2,0.179309
+mixed-split-delta,mixed,3665,3257,50,2,K,601,0,0.179309
+continuous-linked-hold,continuous,1080,748,50,3,C,1351,0,0.230181
+continuous-linked-hold,continuous,1080,748,50,3,K,1351,6,0.230181
+mixed-linked-change,mixed,7612,3257,50,2,C,607,3,0.137081
+mixed-linked-change,mixed,7612,3257,50,2,K,607,3,0.170763
+mixed-linked-delta,mixed,4096,748,10,2,C,602,0,0.156807
+mixed-linked-delta,mixed,4096,748,10,2,K,601,0,0.176487

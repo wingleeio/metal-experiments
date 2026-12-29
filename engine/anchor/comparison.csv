@@ -1,0 +1,8 @@
+group,model,legs,c_late,k_late,earlier,later,visibly_earlier,visibly_later,added_hold,wide_hold,larger_peak,larger_last,larger_change,new_large,wide_new_large,new_reverse,wide_new_reverse,extra_early,extra_callbacks,extra_installs,changed
+preset,control,8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,-2,0,2
+preset,split,32,1,0,1,0,1,0,0,0,0,0,0,0,0,0,0,8,-7,1,52
+preset,linked,32,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,7,-6,1,4
+preset,before,8,8,8,0,0,0,0,0,0,0,0,0,0,0,0,0,6,-6,0,6
+shifted,control,64,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,15,-15,0,15
+shifted,split,1280,112,91,21,0,21,0,24,24,0,10,5,0,0,0,0,300,-287,13,2926
+shifted,linked,1280,358,357,1,0,1,0,8,7,0,1,4,0,0,0,0,153,-151,2,668

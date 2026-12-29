@@ -4,11 +4,21 @@ This directory contains a reusable renderer for an **app-owned BGRA8 destination
 
 ### Choose the output contract first
 
+For a static page with known paint, the [latest shared-memory comparison](mapped/README.md) keeps three Metal outputs leased through the next refresh. M requires a render target, D submits a compute pass, R lends a read-only view and C replaces the contents of an independent shared texture on the CPU. Each has the same input policy. The choice of which texture a downstream consumer can accept matters to both memory and energy.
+
 When the last consumer can read the source at a vertical offset, the direct page draw below avoids a separate viewport texture. The [column table or strips](columns/README.md) are alternatives for trusted constant spans. When an API instead asks for a viewport-sized texture and can accept a read-only one, [prebuilt views](views/README.md) avoid work on whole pixels. [The compute fallback](candidate/README.md) handles fractional offsets.
 
 A producer that controls the paint can [write the source rows directly into the consumer buffer](lean/README.md). This skips the intermediate page. If new input may arrive, include the cost of preparing and discarding [unneeded positions](batch/README.md). Preparing two extra images raised GPU time on both chips. The [deadline audit](../lab/playout/README.md) tracks visible position at the local handoff, including missed changes before an exact endpoint.
 
 The [terminal rule](finish/README.md) is independent of the encoder and only changes short, isolated endings at 120 Hz. The [idle study](early/README.md) examines a separate decision about when to give up the warm queue.
+
+When the consumer can release a viewport before its next update, [private backing with exact CPU patches](edges/README.md) can eliminate interactive GPU submissions for the producer. Generate the index on a worker. Lease the entire backing until the final GPU reader completes. Dense pages that exceed the index budget take the existing full path. A [compressed page and mirrored ring](ring/README.md) limits each writable bank to two viewport heights. Both interfaces forbid writing through an active GPU reader. The [cadence filter](entry/README.md) applies independently of the output mechanism.
+
+A [streamed startup](shared/README.md) avoids both a page-sized temporary and a GPU paint, using the [Dream dictionary](shared/DMDictionary.h). Peak footprint rises again on the first actual GPU read. If the final consumer writes its own surface, include that operation when comparing [the ring with the last draw](consume/README.md) or [compute with hardware copies](copy/README.md). The standard draw above requires a render attachment. Direct compute requires shader write access.
+
+The [input path](contact/README.md) lets an immediate consumer use the last received contact before a delayed callback. A [separate input clock](lane/README.md) tests the final GPU writes, including the cost of superseded packets. The [retained layer host](page/README.md) only needs the original static surface. Its producer writes an immutable IOSurface once. This applies to the bounded opaque content in the test. Dynamic content needs new publication and safe lifetime tracking.
+
+The [adaptive cutoff](merge/README.md) uses two past source intervals to choose between an immediate write and a single timer. The [combined test](delivery/README.md) charges this decision and the final GPU reader together. If the window can retain a static surface, compare the [complete offscreen layer render](composed/README.md) instead. The local render includes compositor resources. Mixing the two boundaries would give an incorrect cost estimate.
 
 ### Source needed by an application
 

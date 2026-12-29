@@ -6,7 +6,28 @@ For a fresh GPU test use Apple silicon, macOS 26+, the [build prerequisites and 
 
 ## Recompute motion and energy offline
 
+In a full checkout, `./Metal.command verify` rechecks the latest retained page, streaming worker, local compositor and scheduling results from raw captures. It does not launch Metal. Use Python 3.9 or later, a C compiler and `patch`. The timing data come from real GPU runs. The verifier also replays the input owner and makes sure a bad timestamp, image identifier or texture lease cannot silently pass. This check is separate from `./Review.command --latest`, which just reads the small summary files.
+
 In the full checkout, use `./Metal.command replay` with Python 3.9 or later and assertions enabled. It validates the [request-by-request timing](playout/README.md) and the [repeated energy comparison](residency/README.md) without loading Metal or starting a window. The review-only kit has summary tables instead of the raw command logs. Use `./Review.command` there.
+
+## Test input and final texture delivery
+
+Use `./Metal.command lane audit` for the [separate input clock](../engine/lane/README.md) on a real GPU. Change `audit` to `time` for 48 timed processes. The test replays the original workload before checking the new clock. Both the serialized control and the independent producer pay for the final GPU write. The timing endpoint is local texture readiness.
+
+Use `./Metal.command merge audit` to test [adaptive input grouping](../engine/merge/README.md). `./Metal.command delivery audit` checks the [combined encoder and input policy](../engine/delivery/README.md). Both support `time`. The delivery comparison holds the three destination textures and two command slots constant, then switches the scheduling policy and the Metal encoder independently. A delayed observer is still counted as late when a texture is ready.
+
+Use `./Metal.command shared audit` for [row streaming](../engine/shared/README.md), or `./Metal.command shared time` for the 32-process startup comparison. The four worker tests omit `probe` and expect a successful underlying GPU reference audit on the testing Mac.
+
+`./Metal.command mapped audit` checks the [shared-memory writers](../engine/mapped/README.md). It reads the independent copies and leased views with an actual Metal blit. Time mode measures the producer through local readiness. M and D submit GPU commands. R and C use CPU stores on Apple silicon. Keep the output contract in mind before comparing costs.
+
+For the work laptop, build with `./Metal.command mapped kit`. The same kit mode works for delivery, lane, merge and shared. Copy the printed kit directory intact. The testing Mac needs the matching macOS SDK, arm64 compiler and system Python. It needs no Dream checkout. Inside the copied kit run `./Bench.command time`. Each invocation creates a new local folder containing the reference and the new observations. Keep the full folder. No data leaves the machine. The checks stop before a window or display link can be created.
+
+## Check the actual retained surface
+
+`./Metal.command composed audit` runs the [final local compositor](../engine/composed/README.md) with Metal readbacks. `probe` adds one interrupted block. `time` runs all 48 processes. The application draws and the local Core Animation writes use real GPU timestamps. This test needs a complete build checkout. The local layer renderer has a different memory budget and scheduling model from the macOS display server.
+
+
+Use `./Metal.command page audit` for the [retained layer source](../engine/page/README.md). It measures 32 fresh card preparations, checks both list painters, and reads the two interrupted-contact sequences at both scales through an offscreen Metal compositor. `./Metal.command page time` runs the full image comparison, including both input scripts, blocked callbacks, recontact and cancellation. All surfaces remain local. No command in either path opens a window.
 
 ## First check correctness
 
@@ -30,17 +51,29 @@ Use one of the following commands. Each full run takes roughly 13 minutes on the
 ./Metal.command candidate time
 ./Metal.command batch time
 ./Metal.command lean time
+./Metal.command entry time
+./Metal.command edges time
+./Metal.command ring time
+./Metal.command consume time
+./Metal.command contact time
+./Metal.command copy time
 ```
 
 * `direct` compares [the local compositor and three draws](../surface/arrival/direct/README.md) with the same final texture.
 * `slots` compares [queue implementations](../surface/arrival/slots/README.md) on two compact sources. This needs a GPU that supports Metal 4.
 * `dispatch` compares [a draw and a compute dispatch](../surface/arrival/dispatch/README.md) for a full-width page and for a dictionary. A compute kernel needs a shader-writable destination.
 * `component` measures the [reusable draw API](../engine/README.md) and tests concurrent publication and slot reuse.
-* `views` prices an [immutable read-only texture](../engine/views/README.md) and a downstream GPU reader. For this and the next four comparisons a request is late even if its GPU work completed on time but the host returned too late.
+* `views` prices an [immutable read-only texture](../engine/views/README.md) and a downstream GPU reader. For this and all the remaining comparisons a request is late even if its GPU work completed on time but the host returned too late.
 * `columns` tests [instanced strips and a column map](../engine/columns/README.md). Each writes one final image.
 * `candidate` compares a [combined path](../engine/candidate/README.md) against three controls. This is the test for the shorter ending with an app that accepts read-only views. The ordinary and pressure schedules each include all original dates. The input rule is identical across all four arms.
 * `batch` tests [preparing one or two upcoming positions](../engine/batch/README.md) from motion already received. Each unused write is included. `python3 -B lab/playout/report.py` checks the [recorded cadence](playout/README.md) for all five viewport experiments.
 * `lean` compares [a single paint into final storage](../engine/lean/README.md) with the two-stage preparation. It also checks the optional early fraction when the animation can advance without the app.
+* `entry` measures the [revised speed transition](../engine/entry/README.md). All four clients use exactly the same motion.
+* `copy` compares [the final compute and integer copy paths](../engine/copy/README.md) with the full draw and the dictionary.
+* `consume` charges [the final draw or blit](../engine/consume/README.md) through completion on the GPU. Use this if the app has to populate its own destination.
+* `contact` measures [direct-input publication](../engine/contact/README.md). The callback table always retains original misses. Read `contact.csv` separately for positions ready before a late callback.
+* `ring` compares a full draw and one large patched buffer with [one or two viewport rings](../engine/ring/README.md). All three patched methods produce the same bytes. The ring restores only exposed rows from a compressed source. Validation checks every GPU read. The timed consumer releases the texture synchronously.
+* `edges` compares those positions in a full draw, in the GPU-filtered cache and in one or two [privately patched Metal buffers](../engine/edges/README.md). It validates consumer reads with the GPU. The timed portion ends at a sampleable texture. A producer that sends no commands after setup has no GPU execution percentile.
 
 Use `probe` instead of `time` for one stress block after the image checks. This checks the meter and queue handling. It produces no paired score. If GPU energy counters are unavailable, the time and probe modes cannot provide a complete measurement. Do not replace missing energy with zero.
 
@@ -57,7 +90,7 @@ The verifier checks the tapes, source hashes, event order, per-command accountin
 
 ### Copy an extended kit
 
-For `views`, `columns`, `candidate`, `batch` or `lean` run `./Metal.command candidate kit` on the build machine, substituting the intended study. Copy the whole printed kit directory, including both checksum lists. Inside the kit on the other Mac run one command at a time. For example, use a new destination name each time.
+For `views`, `columns`, `candidate`, `batch`, `lean`, `entry`, `edges`, `ring`, `consume`, `contact` or `copy` run `./Metal.command candidate kit` on the build machine, substituting the intended study. Copy the whole printed kit directory, including both checksum lists. Inside the kit on the other Mac run one command at a time. For example, use a new destination name each time.
 
 ```sh
 ./candidate/Run.command pixels audit

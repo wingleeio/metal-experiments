@@ -1,8 +1,8 @@
 """Required saved captures. Missing files in a listed run must still fail verification."""
 
-# The second device disconnected during the next trial. No partial block is
-# a substitute for the complete 48-process experiment on either chip.
-ONE_CHIP = {"ring", "consume", "contact", "copy"}
+# A partial block or an interrupted recording cannot be used as
+# a substitute for a complete 48-process experiment.
+ONE_CHIP = {"page", "composed", "lane", "merge", "shared"}
 
 
 def recorded_chips(study):

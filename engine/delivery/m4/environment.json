@@ -1,0 +1,377 @@
+{
+  "built": {
+    "Client.h": "13338ba938e999c779f9220b9fa0b3f351949e30a3acf79125176a127fcb315e",
+    "Run.m": "4ffb206f72cf92eaf60115e982834d44967bc45c29935c6e65fe90706e0cd261",
+    "direct.metallib": "f535b3d8b881b824373600872dab7a7f84ecce66278472d5eba46521f16224f5",
+    "energy": "4acffd56239c27b2458ecf013a586589b5d24a2493942c52288bcfa0a1a8c9fe",
+    "run": "c52a5303280b7e6569bc710dbfe667d2d7521fa2acf62c337a50e4b007f7a08d",
+    "scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467"
+  },
+  "images": {
+    "D": "8fc7c4f6c8d6b19d4eb161527c255552402d90aecf9ee129d450f15d099695f9",
+    "F": "cad288a504c753e60ec3a88d6dfa459b1693b2bb50a9a1be19bb46a25273b429",
+    "K": "6aaefd54f4b7094dd83e7c4116aeff81a3fa42558683f6020cce202ce7cc796b",
+    "M": "fc066dde35b95221be09eceb0bd9b74e7973d8b5f93c7277c393d7d8e06eceb3"
+  },
+  "logs": {
+    "normal-1-D": "c84edb9d4119bbdb5f41d93d668198de4c79e226e6fc79ef184e2c1d49fe1fa6",
+    "normal-1-F": "e4e36bcb365b5cf580425013b39b88291da45b1337558157d217c9512ba45d8a",
+    "normal-1-K": "badae82b8cc6386851419ea0f99ac56dab4f52177117d4c299fd45c100e50aff",
+    "normal-1-M": "7d9eaf8e07e60771095e17252168fad6f4b28be4aab9fbae85f652ed27b6fbc4",
+    "normal-2-D": "7e2f83b33983fde0b2ef3e40487b2010f296707e27dcd8a5d35fc8ba6238f9f1",
+    "normal-2-F": "edbb3c302768a2795e0d2b2e30378b2f8d87a279cac21be4457b35ab9ec86a62",
+    "normal-2-K": "d6d3f526e7ebdaad32c701077093ba77593f588c17626448afcb44e6e0db9f87",
+    "normal-2-M": "482c26d80f4b0e090c3a60add6e3292423b2fbc57bab193a6873cae1b7b5a15b",
+    "normal-3-D": "cac929ffba50e290122398a66e7c6dc22687616b1e08bc3bec316bc0bb7ca9d3",
+    "normal-3-F": "80571105c5fe71e91e1a36b09fe80bf8cd890628dc7f1bdfd4366055135e9409",
+    "normal-3-K": "27808fdab9a53a100d2a7df41e478541521534554eee1d1a0c9c43c510bcdff1",
+    "normal-3-M": "5f4ad8d78cb5b75f0c6acd8ef67ed1da92cd89ce478fbba613381799eaf49750",
+    "normal-4-D": "d931b101e291f6b9fcd98fceafb06ff087f1eab1b17323ad55e7200ac086698a",
+    "normal-4-F": "863cc045e15a0f28c1c5e7fd49ca58e5f33f8c98ea984aa464e015b91591f52a",
+    "normal-4-K": "fc5669dd20a8dbba773392fe19b4063c7706e54e2886b680ebbed5fbf51eeb6e",
+    "normal-4-M": "a1fb265fad2a383e67b9b129d00a1029dcc9d9c88b62cc88c6df72372c63a05c",
+    "normal-5-D": "16be3219bff6241f768a5722661f148c06abedb8344cec5d243511ab3c090a50",
+    "normal-5-F": "094e566694735093f0d35ba10b7ccaef3b44519913510f6c99a8da6cd5ec41f5",
+    "normal-5-K": "e52a95004987b014786bf7510b10ee54a5a3470c4b27ae32a684ef01ff5529a0",
+    "normal-5-M": "46d54389da0971ddc0576f4855027c8dfba959cee5d53e77edb117c2a4e721c2",
+    "normal-6-D": "e53bf58e1d55d92257f44ac6f18d7b54b26712429aecb7f7581794975e7c8687",
+    "normal-6-F": "ebe45e5418e67ec38a55dc7709f65cc38f3be4310f57dfc159ebc75b1361c501",
+    "normal-6-K": "d738d78213cafc84011694706e8ef1c3e052735bd4d4071ee2318838f1a0f60d",
+    "normal-6-M": "92012099b7a43b5202357eaf1dee48b5c2308d9c1bcccaa0c80fb95bc5613c22",
+    "normal-7-D": "6a3ce710101a42185dab46a12a7dd69c49a0353c3daa26d45fbb71deb26d6991",
+    "normal-7-F": "7874cbfa9cf567f02f37b1d941006b2a891e814a553e9fe1751bd6e314770bd5",
+    "normal-7-K": "729afdab7cf6185c2fc1e847a8318f0cb429ef56c9979f1cedfc1f6cc5f080e7",
+    "normal-7-M": "e719e8842755f38f2cb572d56edb3138d1a34287f921a049978690b4f6ae4bf8",
+    "normal-8-D": "9a52c8abaaf89bc1117d1e7e7a29b2b480919c4cafb9a3259df7ef15ab11f9d2",
+    "normal-8-F": "a3350a5b2758040b833cc44186c843e5da21d86fdbf712bad7b6b3ec8eaed2e7",
+    "normal-8-K": "3032459a583c6150f8f3e0a815b7dd3915094533838d3fda04a56c3c381ff791",
+    "normal-8-M": "c774bc3b517df3defd072f2ec7d3f551b419e38940e5f39da9fa57f8a6ee4c5e",
+    "stall-1-D": "5088504bd4ae6755559d0493561ad120bc70314ec42e130e2a69a81a25210dda",
+    "stall-1-F": "29303e11837ba3ca7d163ce094aeaf5a0f19ad68930e296fedd0e4d2f2dac9b8",
+    "stall-1-K": "8baa365c5911e834459e34fbeef03e66a20331d8f03f3c105a2bfdef9bd5fd74",
+    "stall-1-M": "2ec5a5f12687f3a91bdc8728646545438570e674ab62abdbc327bdb6405945a3",
+    "stall-2-D": "9f8563c8ddb24491fba11bed1376a3744a3cd2fecbbe7ddb907da67ad5bc175e",
+    "stall-2-F": "b0c3c627a1179282da47cd79fe3a95b4ace5154646d9ae3dcf62357642a7ae34",
+    "stall-2-K": "66b467b4405474ac82b5574d6dc65cf970cc759c29a1e0378de11c6534708a4f",
+    "stall-2-M": "cfc11019ffc46f12b69695720bdec77775b0641e66f30612927792b4e24d949d",
+    "stall-3-D": "f073d65ad680fffc4e7abca7073c4c55e76266cc3451bf4f6626e348b77bca89",
+    "stall-3-F": "206f82ce7409131d2e8932ca680943255dea377f6eddbf982e103802e41a2066",
+    "stall-3-K": "e4c3c9ce5e7df512edbc1c7873bb1784aa6da827f585d24a5f35c9bd291358a4",
+    "stall-3-M": "55515a56f0b742453d1a472f4a881a911f00078a23537990528c38170522effe",
+    "stall-4-D": "490e92d6e8c0d92415769531d84e0e592e12de75b6e602cc65acf71f13c62798",
+    "stall-4-F": "a8aa4f6796bde7b758df53af7fb4812ec3634a5ed0cb487a80e70e85b8d826a9",
+    "stall-4-K": "a86d07c1f7f2759550e85ec7cc1c6314b3b5c5926965aa602691c0522b48563e",
+    "stall-4-M": "3bcc30beaea680d061f95aff9655057ecf5fc38019131ecde4622fe5e3eb0f2c"
+  },
+  "machine": "Apple M4 Pro",
+  "manifests": {
+    "COPY.sha256": "59c044df83b32f4cbf5ea0462a1e0a7c805d90d80e764689500b59895f6c742b",
+    "KIT.sha256": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a"
+  },
+  "meter": "584ea60daadcc67f659528588ca3af065468be1b2b3e2af93426e1ae4f95be7c",
+  "os": "27.0.1",
+  "schedule": [
+    [
+      "normal",
+      1,
+      0,
+      "F"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "M"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "D"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "K"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "K"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "D"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "M"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "F"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "M"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "K"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "F"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "D"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "D"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "F"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "K"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "M"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "K"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "D"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "M"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "F"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "F"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "M"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "D"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "K"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "D"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "F"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "K"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "M"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "M"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "K"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "F"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "D"
+    ],
+    [
+      "stall",
+      1,
+      1,
+      "F"
+    ],
+    [
+      "stall",
+      1,
+      1,
+      "M"
+    ],
+    [
+      "stall",
+      1,
+      1,
+      "D"
+    ],
+    [
+      "stall",
+      1,
+      1,
+      "K"
+    ],
+    [
+      "stall",
+      2,
+      3,
+      "M"
+    ],
+    [
+      "stall",
+      2,
+      3,
+      "K"
+    ],
+    [
+      "stall",
+      2,
+      3,
+      "F"
+    ],
+    [
+      "stall",
+      2,
+      3,
+      "D"
+    ],
+    [
+      "stall",
+      3,
+      5,
+      "K"
+    ],
+    [
+      "stall",
+      3,
+      5,
+      "D"
+    ],
+    [
+      "stall",
+      3,
+      5,
+      "M"
+    ],
+    [
+      "stall",
+      3,
+      5,
+      "F"
+    ],
+    [
+      "stall",
+      4,
+      7,
+      "D"
+    ],
+    [
+      "stall",
+      4,
+      7,
+      "F"
+    ],
+    [
+      "stall",
+      4,
+      7,
+      "K"
+    ],
+    [
+      "stall",
+      4,
+      7,
+      "M"
+    ]
+  ],
+  "sources": {
+    "../contact/stalls.py": "7f96b469a96c1dea653c977a6455e60a28e019c8c53ba7812ada8311c3d0fe14",
+    "../lane/DMWindow.h": "b36f40c623e350f026aecd2db7e00d8551426a7ae3d381f6cec349f4e64db561",
+    "../lane/Run.m": "43c517b3b97caffa97e04e8bf643a0615f070593f369cb7a439ca173f0421762",
+    "../lane/collect.py": "bcedf12041df36612952e0bd626089d85fb2cadb0df91038701cba6fe7f803bb",
+    "../merge/DMRate.h": "f0db513b3aafbd1a77879bc752eb2e66837d03a55306f5628d34b6576f6defbd",
+    "../merge/measure.py": "6342b394f925e295bc10831fe985d6e4c956fdd261a2059af74b2c6b024ba576",
+    "../merge/prepare.py": "3b57902dcfbc4bcd8ff13c8149b2716c4ec6b3d2b5273e9f611fd6fe6b21f74c",
+    "PLAN.md": "9c449623ed6040d591989be6647ce40113e84e8239ffd3ec60490ab768837d93",
+    "build.sh": "097a59031f835be3bf9c660568b5b1782ea2b100d5e483b93e0fec8f70f65c84",
+    "prepare.py": "24739a2dc9b9c9e3b9b814cc3a5e41f4352fbe5eef12046a9617b765afce3f69",
+    "run.py": "3a7a184e1e4963910985ee0c8960538ef38390c3d6f10cee7d9dbfb428be80fc"
+  },
+  "status": 0
+}

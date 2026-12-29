@@ -1,0 +1,7 @@
+control,test,cost,motion,contact,power,targets,all_passed
+F,D,0,0,1,0,0,0
+M,D,0,0,1,0,0,0
+K,D,0,0,1,0,0,0
+F,K,1,1,1,0,0,0
+F,M,0,0,1,0,0,0
+M,K,1,1,0,0,0,0

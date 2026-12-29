@@ -11,11 +11,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
+from lab.recordings import recorded_chips
 from surface.arrival.phase.compare import leg_data, table
 from surface.arrival.admission.report import read, PERIOD, Q16
 from surface.bands.run import displacement
 
-STUDIES = dict(views="FVDC", columns="FPLB", candidate="FTVQ", batch="FQPB", lean="FQLA")
+STUDIES = dict(
+    views="FVDC",
+    columns="FPLB",
+    candidate="FTVQ",
+    batch="FQPB",
+    lean="FQLA",
+    entry="FQLA",
+    edges="FASD",
+    ring="FSRD",
+    consume="FPBT",
+    contact="FRIL",
+    copy="FCHK",
+)
 BUDGETS = dict(period=PERIOD, ms4=0.004, ms1=0.001)
 LAST = 1742
 
@@ -251,6 +264,8 @@ def collect(studies):
     legs, issues, rows = [], [], []
     for chip in ("m4", "m5"):
         for study in studies:
+            if chip not in recorded_chips(study):
+                continue
             folder = ROOT / "engine" / study / chip
             env = json.loads((folder / "environment.json").read_bytes())
             assert env["mode"] == "time" and set(env["checks"]) == set(STUDIES[study])
@@ -266,7 +281,7 @@ def collect(studies):
                 )
                 rows.extend(trial(folder, env, r, points[r["arm"]], windows, ident, legs, issues))
     summary = list(group(rows, legs))
-    assert len(summary) == len(studies) * 2 * 4 * 2 * 3 * 2
+    assert len(summary) == sum(len(recorded_chips(s)) for s in studies) * 4 * 2 * 3 * 2
     return {"per_run": rows, "endings": legs, "positions": issues, "summary": summary}
 
 
@@ -289,7 +304,8 @@ def main():
         if (
             r["budget"] == "period"
             and r["width"] == 250
-            and r["study"] in ("candidate", "batch", "lean")
+            and r["study"]
+            in ("candidate", "batch", "lean", "entry", "edges", "ring", "consume", "contact", "copy")
         ):
             print(
                 r["chip"],

@@ -1,6 +1,8 @@
 # Dream Metal scroll lab
 
-A macOS benchmark for measuring what happens between a scroll event and a displayed frame. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
+A macOS benchmark for measuring input, movement, local GPU completion and, in the original window trials, presentation. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
+
+**Start with `./Review.command --latest` to compare both Macs.** For a new hardware run, use `./Metal.command mapped kit` in a [built checkout](#build-on-a-mac). Copy the printed folder to the test Mac and run `./Bench.command time` inside it. The kit includes Dream and Metal build products. It measures 48 fresh launches and checks all four output paths through a GPU read without creating a window. Allow about 15 minutes. [How to interpret the results](engine/mapped/README.md)
 
 ## What improved against Scroll
 
@@ -8,9 +10,34 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 **Use the offline review on a work machine.** WindowServer crashed during a later changing-page trial. The cause is unresolved. [Incident and scope](surface/INCIDENT.md) · [Review-only Mac kit](lab/REVIEW.md)
 
-Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
+Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the original window studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
-## Best measured local result so far
+## Current 120 Hz results
+
+**Use the [cadence filter](engine/entry/README.md) with the [bounded ending](engine/finish/README.md) for the next isolated window test.** The previous response changed a 6, 4, 6 px sequence to 6, 0.5, 9.5. With revised handling, the worst local change in speed fell from 9 to 3 px per tick on M5 Max and from 10 to 4.25 on M4 Pro. The rule leaves slow irregular input alone. It preserved the final 400 ms and exact stop schedule in all 66,672 timing shifts. The [later attempt to shorten a late stop](engine/anchor/README.md) still traded earlier completion for larger steps in some cases.
+
+**The lowest-cost tested producer for an independent input clock and three leased views is [R](engine/mapped/README.md).** It met all 29,160 image deadlines and preserved every one of 15,768 momentum changes across the M4 Pro and M5 Max. The CPU critical path P99 reached 292 and 92 µs respectively. Against a full-page GPU writer it cut paired CPU time 74% and 73%, process energy 58% and 62%, and peak memory 71% and 80%. It submitted no GPU work during the measured handoff. A reader still has to use the texture. Neither Mac met the two-counter power test for R.
+
+Pick the renderer according to who consumes the pixels. All the new measurements use real Metal resources and stop before physical presentation. The same workload can have very different costs at these boundaries.
+
+| Output needed | Measurement and selection |
+|---|---|
+| Cached layer through a local GPU compositor | [Full-width GPU paint once](engine/composed/README.md) met 9,720 of 9,720 ordinary deadlines on M5 Max and held none of 5,256 momentum changes. Against drawing a viewport every time, paired CPU fell 46%, GPU time 32%, process energy 40% and peak memory 35%. Pooled whole-GPU power **rose** from 443 to 468 mW. Worst GPU P99 was 1.39 ms. |
+| Static source ready for a layer | [Direct fill](engine/page/README.md) reproduced the full Metal paint byte for byte and cut startup peak from 154 to 22 MiB. During composition the same process peaked at 227 MiB. |
+| Read-only Metal texture | [One ring](engine/ring/README.md) used about 26 MiB at handoff on both chips. Two rings avoided losing motion during the ordinary momentum sections. Respect the lease on each backing. |
+| Complete writable destination | [Copying the entire viewport on the CPU](engine/mapped/README.md) raised process energy 146–190%. [Charge the last write](engine/consume/README.md). The [compute kernel](engine/copy/README.md) can read a compact dictionary without a full paint. The [combined test](engine/delivery/README.md) includes the input policy, three leased outputs and every superseded write. |
+
+When input still runs, decouple it from a late observer. In [the independent clock test](engine/lane/README.md) the shared thread missed 197 of 4,860 interrupted texture deadlines. On-input rendering missed zero and spent more CPU and GPU time. There were still 184 late observer calls. The [adaptive cutoff](engine/merge/README.md) preserved all momentum changes in that follow-up while avoiding most superseded commands. In the [combined comparison](engine/delivery/README.md), the compact GPU writer shortened median contact readiness to under 1 ms on both Macs. Its GPU-time reduction on the busy M5 Max reversed in the lighter repeat. On M4 Pro its paired GPU time rose 108%. These stalls are injected into a replay. They do not reproduce an unavailable input source.
+
+```sh
+./Review.command --latest
+./Metal.command composed audit
+./Metal.command mapped kit
+```
+
+The first command is a short review of recorded evidence. Use `./Metal.command verify` in a full checkout to reconstruct the latest results with Python, a C compiler and `patch`. The other commands need the [pinned build and Metal toolchain](lab/METAL.md). Copy the entire printed kit to a compatible Mac and run `./Bench.command time` there. The worker opens no window. It first checks the reference and every requested image, then runs the complete measurement and reports which cost, motion and timing targets passed. [Test procedure and counter scope](lab/METAL.md)
+
+## Earlier single-paint comparison
 
 [Paint once and prepare one known step](engine/lean/README.md) met every scheduled image change during the last 250 ms through all 96 stops in this trial, including the delayed cases. It compared the same movement with a full-page draw. Each chip ran eight ordinary and four stress blocks. These results end at the application's texture, before a downstream reader or physical presentation.
 
@@ -21,7 +48,7 @@ Run `./Review.command` for the saved results or `./Review.command --html Trace.h
 
 The same candidate had lower whole-GPU power in five of eight M4 Pro pairs and six of eight M5 Max pairs. The direction changed with launch order on both. M5 Max missed the 500 µs GPU P99 goal in three ordinary runs. Earlier in the gesture the motion rule introduced a 0.5 px then 9.5 px step. The app has no new live pass.
 
-Use `./Metal.command replay` to check [583,200 recorded requests](lab/playout/README.md) and [activity over 24 repeated pairs per GPU](lab/residency/README.md). Use `./Metal.command lean audit` for a fresh pixel check and `./Metal.command lean time` to repeat the experiment. [Mac setup](lab/METAL.md)
+Use `./Metal.command replay` to check [1,283,040 recorded requests](lab/playout/README.md) and [activity over 24 repeated pairs per GPU](lab/residency/README.md). Use `./Metal.command lean audit` for a fresh pixel check and `./Metal.command lean time` to repeat the experiment. [Mac setup](lab/METAL.md)
 
 ## Testing the stop that took 80.88 ms
 
