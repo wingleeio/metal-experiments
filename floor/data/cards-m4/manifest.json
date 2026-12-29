@@ -1,0 +1,48 @@
+{
+  "scene": "cards",
+  "load": "fixed",
+  "schedule": "ILMIMLILMIMLILMIMLILMIMLILMIMLILMIMLI",
+  "executable": "2405c658decc784a92fbc0d8f2ce141d20f5dd1a66d1ef32feea15d9ee264647",
+  "meter": "4acffd56239c27b2458ecf013a586589b5d24a2493942c52288bcfa0a1a8c9fe",
+  "shaders": "ddff6aed0e2887d35ccea6e0ecb4c78518142a915615c3dc9466c41319ae7ddd",
+  "sources": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Metal4.m": "46fb4d4c795ed56056399af044bac2676c2c8225ad271f50e2d3440448505001",
+    "src/Pack.c": "dc598bb9ee701acbecb6c12d6b365f07aafb18e7fdbb8e1f387ea1801c79497b",
+    "src/Pack.h": "5169a9993a04d7bfb261b0befd9f60e5a996db103a26d659e1923dde9709936e",
+    "src/Renderer.h": "372bd37ce0c13a553888fb26211034258f2a740db0233f19a6fb29b05fbf4afe",
+    "src/Renderer.m": "85828bbe27e2d90891670cc8b6d63f5b7392cdecb01b584152698211445f2e1b",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/WheelFields.h": "98802fcf0137ebf1811d3f49d8187ffcdb045030e1e0fb730446931603ede8bc",
+    "src/dream.assume": "292cb559409c3d8c1f609352a8652e24689f2aaf63a49730983e9f13bcf75616",
+    "src/main.m": "727356d71c7157faab7b1b84709d1277808ce0cef6b6cc61f99f2ecfcf083292",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d6d61e1f57de288511fac48253adac49a32b18a8be2257edd4c5529e95863647",
+    "src/scroll.metal": "e9c6b6b07e37bef3270ecc51616d5387771d946f297fe4b6576d1522d57b4b82",
+    "floor/work.m": "a64f8c289b259cba3d0242a7bc0122eedede44eb309b0f88e5d4593bc6c80e57",
+    "floor/build.sh": "3fa302846585fb0340cae515ace9dacddf4a4c970c92f3a0d48a42b14baaa01d",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "build.sh": "90b6be49be32a1cf1ef7371c321b49431f490a3cc7b75aa6d047c85804492c59"
+  },
+  "chip": "Apple M4 Pro",
+  "portable": {
+    "revisions": [
+      "881a9666153831549183eb9fbbd77ba7ca59839d",
+      "66457e52b34f993566084e484c36c31e7373ca37"
+    ],
+    "os": "26A434",
+    "library": "e96de5aba4f3a7af3ba07f7cf4ea096919ccc77573fe2189e45bfcdbfae6c4cc",
+    "header": "62aaec35206e75ef279bc07a70e07c445398182412be3d139e63aef80243fed6",
+    "linker": "8614fef5cf88d65e4004c0c84c99c0e539e48fb3322a5c56b0b01363a8183298"
+  },
+  "exit_status": 0,
+  "meter_status": 0,
+  "energy": "42a8de97d3087f5b4f7dd2d96fffd30ff58f27a986fd02fe2daa5da9aad0ffe2",
+  "blocks": "21a59b011246485fc863abfcd5d6e35d2587f13b15a4fc6feb1f711302ccca82"
+}

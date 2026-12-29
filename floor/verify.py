@@ -14,6 +14,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 import deltas
+import queue_memory
 import report
 import work
 from analyze import write_table
@@ -36,6 +37,7 @@ SOURCES = {
     "80ed969": "list-direct cards-direct cadence0 cadence1",
     "ed2134d": "sync0 sync1",
     "6ddfc3b": "api0 rail0 api1 rail1",
+    "881a966": "list-m4 cards-m4",
 }
 PARTIAL = {"front-occluded": 5, "front-occluded-2": 8}
 
@@ -178,8 +180,21 @@ def offscreen(folder, archive, stats):
         "materials": work.MATERIALS,
         "lookup": work.LOOKUP,
         "direct": work.DIRECT,
+        "m4": work.DIRECT,
     }
     assert m["schedule"] == sequences.get(mode, work.FLAT if mode == "flat" else work.SCHEDULE)
+    if mode == "m4":
+        kit = json.loads((DATA / "paired-kit.json").read_text())
+        original = json.loads((DATA / f"{scene}-direct" / "manifest.json").read_text())
+        assert m["chip"] == "Apple M4 Pro" and original["chip"] == "Apple M5 Max"
+        assert m["shaders"] == original["shaders"] == kit["shaders"]
+        portable = m["portable"]
+        assert portable["linker"] == archive["lab/link-kit.sh"]
+        for key in ("library", "header", "revisions"):
+            assert portable[key] == kit[key]
+        assert portable["os"] == "26A434"
+        for name in kit["sources"]:
+            assert archive[name] == kit["sources"][name]
     reconstructed = work.summarize(folder)
     if mode in sequences:
         ref, new = {
@@ -187,6 +202,7 @@ def offscreen(folder, archive, stats):
             "materials": ("opaque", "batches"),
             "lookup": ("opaque", "lookup"),
             "direct": ("linear", "map"),
+            "m4": ("linear", "map"),
         }[mode]
         reconstructed["deltas.csv"] = deltas.costs(folder, ref, new)
         assert all(x["pairs"] == 12 for x in reconstructed["deltas.csv"])
@@ -311,6 +327,10 @@ def diagnostics():
         "opaque",
         "lookup",
     ]
+    for stem in ("direct-context", "direct-context-m4"):
+        result = queue_memory.read(DATA / (stem + ".csv"))
+        assert len(result) == 30 and all(r["pairs"] == 4 for r in result)
+        tables(DATA, {stem + "-deltas.csv": result})
     shape = {}
     for label in ("lookup", "flat"):
         expected = set(itertools.product([1440, 1531, 3024, 8192], [0, 1], range(1, 5)))

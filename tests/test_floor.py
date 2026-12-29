@@ -13,6 +13,7 @@ import deltas
 import intervals
 import episodes
 import feedback
+import queue_memory
 import report
 import trajectory
 import work
@@ -355,6 +356,21 @@ class FloorTests(unittest.TestCase):
         for broken in ({"src/main.m": "a"}, {**a, "src/main.m": "b"}):
             with self.assertRaises(AssertionError):
                 audit.validate_manifest(broken, a)
+
+    def test_pair_context_by_api_and_stage(self):
+        rows = audit.records("direct-context")
+        result = queue_memory.summarize(rows)
+        self.assertEqual(len(result), 30)
+        self.assertEqual({r["pairs"] for r in result}, {4})
+        self.assertEqual(
+            {(r["reference"], r["candidate"]) for r in result}, {("linear", "map"), ("linear4", "map4")}
+        )
+        with self.assertRaisesRegex(ValueError, "complete"):
+            queue_memory.summarize(rows[:-1])
+        with self.assertRaisesRegex(ValueError, "complete"):
+            queue_memory.summarize(rows[5:10] + rows[:5] + rows[10:])
+        with self.assertRaisesRegex(ValueError, "Thermal"):
+            queue_memory.summarize([dict(rows[0], thermal="2"), *rows[1:]])
 
     def test_missing_meter_data_is_not_zero_energy(self):
         self.assertEqual(work.states([dict(start=1, end=2)], 1, 2), {})

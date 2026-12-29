@@ -2,7 +2,7 @@
 
 **Keep Glide as the reference.** On the M5 Max a single indexed compute dispatch saved about 58 MiB and cut GPU duration per positive report by 45% on the list and 65% on the cards in the [matched 120 Hz runs](#what-the-meter-saw-at-120-hz). CPU savings were smaller. The card scene missed more positions. The measured whole-GPU power change reversed in a later run. See [how lag changes produce double steps](#the-frame-before-and-the-frame-after-a-hitch). No combination established perfect pacing or a minimum energy budget.
 
-The archive covers 566 valid launches, 396,375 measured submissions and 507 offscreen blocks, plus 13 launches in two abandoned sequences. The [offline audit](verify.py) rechecked 290,969 motion samples and found no changed direct positions. Only the test renderer received generated motion. The [browser study](../physics/README.md) inspects actual binaries.
+The archive covers 566 valid launches, 396,375 measured submissions and 581 offscreen blocks, plus 13 launches in two abandoned sequences. The [offline audit](verify.py) rechecked 290,969 motion samples and found no changed direct positions. Only the test renderer received generated motion. The [browser study](../physics/README.md) inspects actual binaries.
 
 [Run a comparison](#reproduce) · [Inspect the browser paths](../physics/README.md) · [First study of the momentum tail](../lab/REPORT.md)
 
@@ -149,6 +149,38 @@ The high-rate [follow-up](CADENCE.md) removed an indirect comparison through opa
 The sign of CPU, GPU and power differences held in both orders. The median GPU power change was −142 mW on the list and −1,535 mW on cards. Estimated energy above adjacent idle fell from 144 to 108 µJ/pass on the list and 547 to 157 µJ/pass on cards. These subtract the same idle bracket from both paths. The measurements are related and cannot be counted as independent replications. During cards the median share of sampled GPU ticks outside off and P1 went from 38% to 0%. The high-work experiment can reach different operating states from a desktop rendering one frame at a time.
 
 [All list blocks](data/list-direct/per_block.csv) · [All card blocks](data/cards-direct/per_block.csv). The fixed-work schedule has 800 timed batches per active block. Across those blocks the number that overran their 4 ms slot went from 764 to 741 on the list and 1,015 to 801 on cards. These are throughput diagnostics. They do not correspond to missed screen refreshes.
+
+### What repeated on the M4 Pro
+
+**The map path used less CPU and less whole-GPU energy in all 24 pairs. Its GPU time got worse on the list in all 12 pairs.** The M5 Max list result did not carry over. GPU duration alone would have picked the more energy-intensive path here.
+
+The M4 Pro ran the [specified schedule](SECOND.md) on macOS 27.0.1 with AC power at the beginning and end of each test. Thermal state was nominal in all 74 blocks. The [transfer kit](data/paired-kit.json) contained the same Dream archive and shaders for both Macs. The earlier M5 Max direct test and this M4 Pro test used identical shaders and [workload code](work.m) across two source revisions, with separately built host executables. The M4 Pro had no useful second GPU, CPU or DRAM energy channel. The main GPU meter covered at least 84.0% of every list block and 90.8% of every card block, using only complete contiguous intervals. Gross energy per pass scales each block's mean whole-GPU power by elapsed time and divides by total passes. Each row gives two medians, then the median paired percentage.
+
+| Scene and measure | Linear | Map | Paired change | Lower blocks |
+|---|---:|---:|---:|---:|
+| [List](data/list-m4/deltas.csv) CPU µs/pass | 65.53 | 16.70 | −74.5% | 12/12 |
+| List GPU µs/pass | 81.08 | 104.01 | **+28.2%** | 0/12 |
+| List GPU mW | 841 | 789 | −6.3% | 12/12 |
+| List gross GPU µJ/pass | 210 | 197 | −6.3% | 12/12 |
+| [Cards](data/cards-m4/deltas.csv) CPU µs/pass | 62.81 | 16.71 | −73.7% | 12/12 |
+| Cards GPU µs/pass | 165.98 | 120.86 | −27.4% | 12/12 |
+| Cards GPU mW | 2,290 | 899 | −60.6% | 12/12 |
+| Cards gross GPU µJ/pass | 573 | 225 | −60.6% | 12/12 |
+
+The signs held in both orders. On the list the indexed path added 22.5–23.1 µs of GPU time per pass, while the sampled share of GPU ticks in the off state increased from 22.4% to 37.6%. This does not identify a cause for the timing difference. The card baseline overran 3,921 of 9,600 batch deadlines. Map overran 214. The list counts were 180 and 139. All blocks lasted 3.200–3.210 seconds to the nearest millisecond and every active block completed all 12,800 passes. We kept all overruns. The driver waits for each **16-pass offscreen batch** in this throughput diagnostic. No such wait is needed for presentation. These numbers cannot establish 120 Hz energy or smoothness. [List records](data/list-m4/per_block.csv) · [Card records](data/cards-m4/per_block.csv)
+
+### When the memory saving appears
+
+At 1440 × 900, each path ran in four fresh processes in [balanced order](context.sh) per Mac. After twelve frames and a 100 ms pause we measured process footprint, then released the queue, retained the target and renderer, and measured again 100 ms later. All 16 warmed comparisons favored map. The table shows paired median **map minus linear** changes in MiB. Negative numbers favor map.
+
+| Device and API | Ready before first draw | Warm | After queue release |
+|---|---:|---:|---:|
+| [M5 Max](data/direct-context-deltas.csv) classic | +1.43 | −54.23 | −1.39 |
+| M5 Max Metal 4 | +1.42 | −57.66 | −4.80 |
+| [M4 Pro](data/direct-context-m4-deltas.csv) classic | +1.48 | −36.25 | +0.86 |
+| M4 Pro Metal 4 | +1.48 | −39.55 | −4.45 |
+
+The index costs memory to prepare. Even with the queue warm the device's allocation counter was about 1 MiB **higher** with map. Most of the process savings appeared in charged graphics memory after the first draw and went away with queue release. A resource inventory that omits that charge would rank the paths incorrectly. The queue experiment cannot identify individual driver allocations or prove when the system will reclaim memory. [All M5 Max measurements](data/direct-context.csv) · [All M4 Pro measurements](data/direct-context-m4.csv) · [Paired analysis](queue_memory.py)
 
 ### Active desktop
 
@@ -321,7 +353,7 @@ Keep the full-resolution static map option for retained, opaque repeating conten
 
 ## Measurement boundaries
 
-The [plan](PLAN.md), [replication gate](SELECTED.md), [compute comparison](LOOKUP.md), [flat map follow-up](FLAT.md) and [launch flags](plan.json) describe the stages. This is a retained scroll group on one shared M5 Max desktop, macOS 26.4, at 2× scale on two fixed 120 Hz Studio Display XDRs. M4 Pro results cover offscreen image checks and the counter diagnostic. We did not capture the screen or change display settings. Other processes were active. The short repeats characterize these two displays on one shared system. Two earlier blocks abandoned after occlusion are archived [here](data/front-occluded) and [here](data/front-occluded-2) with all 13 launches excluded from scores. Repeated attempts after occlusion stay in the corresponding test directory. High load alone is never an exclusion.
+The [plan](PLAN.md), [replication gate](SELECTED.md), [compute comparison](LOOKUP.md), [flat map follow-up](FLAT.md) and [launch flags](plan.json) describe the stages. This is a retained scroll group on one shared M5 Max desktop, macOS 26.4, at 2× scale on two fixed 120 Hz Studio Display XDRs. M4 Pro results cover offscreen pixel equality, paired render costs, process memory and the counter diagnostic. All visible presentation results here come from the M5 Max. We did not capture the screen or change display settings. Other processes were active. The short repeats characterize these two displays on one shared system. Two earlier blocks abandoned after occlusion are archived [here](data/front-occluded) and [here](data/front-occluded-2) with all 13 launches excluded from scores. Repeated attempts after occlusion stay in the corresponding test directory. High load alone is never an exclusion.
 
 * **Motion.** A submitted offset is associated with a positive [drawable presentation time](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime). A reported zero stays zero, an absent handler stays unknown, and a skipped callback or skipped submission has its own accounting. A zero on an unchanged pose need not imply a visible hitch. A positive report says nothing about the age or correctness of the pixels. The [independent integrator](trajectory.py) checks every sampled replay against the delivered packet history within 1/65,536 of a pixel. No optical timing, human input data or browser trajectory was captured.
 * **Time.** The [deadline to request presentation](https://developer.apple.com/documentation/quartzcore/cametaldisplaylink/update/targettimestamp) differs from the requested display time. We record present return, GPU start, GPU finish and positive presentation times separately. An [elapsed GPU interval](https://developer.apple.com/documentation/metal/mtlcommandbuffer/gpustarttime) can reflect contention. A command buffer that finishes early may still miss presentation. The compute experiments disable [framebuffer-only access](https://developer.apple.com/documentation/quartzcore/cametallayer/framebufferonly) to support direct writes.

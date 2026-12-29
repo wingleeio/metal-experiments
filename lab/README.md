@@ -39,6 +39,15 @@ The package contains the Dream static library, generated header, compiled Metal 
 
 The kit also includes the [resource comparisons](../floor/REPORT.md) and [browser inspection tools](../physics/README.md). Run the pixel checks with `./floor/check.sh`, `./floor/check.sh --lookup`, `./floor/check.sh --flat` and `./floor/check.sh --indexed4`. Use `./floor/ledger.sh` to check task GPU accounting. Try `./Floor.command --mode glide-map --metal4 --bench --cards --power` for a generated renderer comparison. Omit `--power` for timing alone. On a fixed 120 Hz display, try adding `--on-demand 2 --submit-on-worker` in a separate run. Use `./WheelProbe.command --seconds 30` for local trackpad measurements. Open `physics/observe.html` from disk in Safari and Chrome to observe real gestures privately. Timing and power tests should run separately from binary inspection.
 
+For [the two-Mac offscreen comparison](../floor/SECOND.md), run these in the linked kit. The first pair of commands compares process footprint with fresh queues. The last two perform a two-minute GPU load test with energy sampling and compare matched blocks. Replace `cards` in both the directory name and the scene with `list` for the other workload. Use a new directory each time.
+
+```sh
+./floor/context.sh --direct > build/direct-context.csv
+python3 floor/queue_memory.py build/direct-context.csv
+python3 floor/work.py build/cards-direct --measure fixed --scene cards --direct
+python3 floor/deltas.py build/cards-direct linear map
+```
+
 ## Audit and inspect without a GPU
 
 The audit uses Python 3.9 or later and the standard library. These commands only read the published measurements. Generating a viewer writes one local HTML file.
