@@ -89,6 +89,17 @@ function analyzeScroll(run) {
       moves.push([tb,d,edge(a)||edge(b),i]);
     }
   }
+  // Use increments to cancel any constant origin. An integer multiple at
+  // one zoom can have more than one explanation. Neither test sees layer pixels.
+  const scale=Number.isFinite(run.scale) && run.scale>0 ? run.scale : null;
+  const fractional=d=>Math.abs(d-Math.round(d))>1e-5;
+  const stepCounts = ms => ({
+    count: ms.length,
+    fractionalCss: ms.filter(m=>fractional(m[1])).length,
+    fractionalScaled: scale===null ? null : ms.filter(m=>fractional(m[1]*scale)).length,
+    smallestCss: ms.length ? Math.min(...ms.map(m=>Math.abs(m[1]))) : null
+  });
+  const increments=stepCounts(moves.filter(m=>!m[2]));
   // Only time an observable reversal. A passive wheel event may arrive
   // after the compositor already moved, and multiple events may coalesce.
   let last=0, previousTime=-Infinity, previousOffset=0;
@@ -128,7 +139,7 @@ function analyzeScroll(run) {
     const distance=m.reduce((n,p)=>n+Math.abs(p[1]),0);
     const speed=distance*10;
     bands.push({start,speed,band:speed<120?"slow":speed<800?"medium":"fast",
-                changes:m.length,largest:Math.max(...m.map(p=>Math.abs(p[1])))});
+                increments:stepCounts(m),changes:m.length,largest:Math.max(...m.map(p=>Math.abs(p[1])))});
   }
   const stops=[];
   for (let i=0;i<moves.length;i++) {
@@ -142,7 +153,7 @@ function analyzeScroll(run) {
     const oneDirection=near.every(m=>Math.sign(m[1])===Math.sign(near[0][1]));
     const shorter=oneDirection && gaps.length>1 ?
       gaps.slice(1).filter((g,j)=>g<gaps[j]).length : null;
-    stops.push({t,changes:near.length,oneDirection,stillSamples:gaps,shorter,
+    stops.push({t,increments:stepCounts(near),changes:near.length,oneDirection,stillSamples:gaps,shorter,
       largest:Math.max(...near.map(p=>Math.abs(p[1]))),
       longestGap:Math.max(...near.slice(1).map((v,j)=>v[0]-near[j][0]))});
   }
@@ -150,7 +161,7 @@ function analyzeScroll(run) {
           moving:steps.length,intervalP95:quantile(intervals,.95),
           maxStep:steps.length?Math.max(...steps):null,
           edgeMovements:moves.filter(p=>p[2]).length,
-          bands,turns,stops,valid:!flags.length};
+          bands,turns,stops,increments,valid:!flags.length};
 }
 </script>
 <script>
@@ -243,6 +254,12 @@ function showReport(data) {
   const ms=v=>v===null?"—":v.toFixed(1)+" ms";
   field("Animation samples",a.samples);
   field("P95 sample interval",ms(a.intervalP95));
+  if(a.increments.count) {
+    field("Smallest interior step",a.increments.smallestCss.toFixed(3)+" CSS px");
+    field("Fractional CSS steps",a.increments.fractionalCss+" / "+a.increments.count);
+    if(a.increments.fractionalScaled!==null)
+      field("Fractional after ×"+data.scale.toFixed(2),a.increments.fractionalScaled+" / "+a.increments.count);
+  }
   const observed=a.turns.filter(t=>t.state==="observed");
   if(data.passive) {
     field("Turns timed / seen",observed.length+" / "+a.turns.length);

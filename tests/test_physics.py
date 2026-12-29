@@ -45,6 +45,17 @@ class CurveTests(unittest.TestCase):
                 self.assertFalse(result["comparison_available"])
                 self.assertEqual(result["unique_results"], [])
 
+    def test_layer_route_identity_and_incomplete_route(self):
+        for generation, version in [("26", "26.4"), ("27", "27.0.1")]:
+            browser = evidence.read(version + ".json")
+            report = evidence.read("layers-" + generation + ".json")
+            self.assertEqual(evidence.verify_layers(report, browser), 14)
+            with self.assertRaisesRegex(ValueError, "layer image"):
+                evidence.verify_layers(dict(report, uuids={"WebCore": ""}), browser)
+            del report["checks"]["frame_wheel_and_placement_entries"]
+            with self.assertRaisesRegex(ValueError, "layer stages"):
+                evidence.verify_layers(report, browser)
+
     def test_point_image_identity_and_missing_fields(self):
         for generation, version in [("26", "26.4"), ("27", "27.0.1")]:
             browser = evidence.read(version + ".json")
@@ -67,7 +78,7 @@ class CurveTests(unittest.TestCase):
 
     def test_actual_inspection_and_mutation(self):
         a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
-        self.assertEqual(evidence.verify(a, b, c), (55, 29, 11))
+        self.assertEqual(evidence.verify(a, b, c), (55, 37, 11))
         c["unique_results"][0]["setting_q16"] -= 1
         with self.assertRaisesRegex(ValueError, "midpoint"):
             evidence.verify(a, b, c)
@@ -120,7 +131,7 @@ class CurveTests(unittest.TestCase):
 
     def test_manifest_is_limited_to_reviewed_release_roots(self):
         data = evidence.read("sources.json")
-        self.assertEqual(evidence.sources(data), 41)
+        self.assertEqual(evidence.sources(data), 58)
         for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
             with self.assertRaises(ValueError):
                 bad = dict(data)
@@ -340,6 +351,13 @@ class ObserverTests(unittest.TestCase):
         const assert = require("node:assert/strict");
         const base={positions:[],wheels:[],scrolls:[],duration:600,flags:[],maxY:100};
         assert.equal(analyzeScroll(base).intervalP95,null);
+        assert.equal(analyzeScroll(base).increments.fractionalScaled,null);
+        const fine={...base,scale:2,positions:[[0,0],[10,1],[15,1],[20,1.5],[35,1.75],[60,2.75],[70,2.25],[80,100]]};
+        assert.deepEqual(analyzeScroll(fine).increments,
+          {count:4, fractionalCss:3, fractionalScaled:1, smallestCss:.25});
+        const zoom={...base,scale:1.5,positions:[[10,10],[20,11],[70,13],[100,14]]};
+        assert.equal(analyzeScroll(zoom).bands[0].increments.fractionalScaled,1);
+        assert.equal(analyzeScroll(zoom).increments.fractionalCss,0);
         const data={...base,positions:[[0,21],[100,22],[206,23],[219,24],[230,22],[255,21]],
           wheels:[[100,0,1,0,22,0],[211,0,-1,0,23,0]]};
         const m=analyzeScroll(data);
@@ -352,6 +370,7 @@ class ObserverTests(unittest.TestCase):
         const [stop]=analyzeScroll(final).stops;
         assert.deepEqual(stop.stillSamples,[2,0]);
         assert.equal(stop.shorter,1);
+        assert.equal(stop.increments.count,3);
         data.wheels[1][4]=20;
         assert.equal(analyzeScroll(data).turns[0].state,"already_moving");
         """,

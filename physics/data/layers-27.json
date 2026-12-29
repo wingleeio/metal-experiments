@@ -1,0 +1,23 @@
+{
+  "build": "26A434",
+  "checks": {
+    "adjustment_before_clamp_and_store": true,
+    "delegate_reaches_effects_with_client": true,
+    "effects_calls_immediate_scroll": true,
+    "frame_layer_from_current_position": true,
+    "frame_mac_delegate_route": true,
+    "frame_remote_constructs_mac_base": true,
+    "frame_wheel_and_placement_entries": true,
+    "immediate_adds_float_delta_to_current": true,
+    "overflow_layer_from_current_position": true,
+    "overflow_mac_delegate_route": true,
+    "overflow_remote_constructs_mac_base": true,
+    "overflow_wheel_and_placement_entries": true,
+    "paired_nearest_ties_away": true,
+    "scroll_to_dispatches_same_adjustment": true
+  },
+  "uuids": {
+    "WebCore": "4462F448-37AE-3451-84E1-6493B62C2829",
+    "WebKit": "70BEE322-37EE-3B22-8012-4F76BA105C29"
+  }
+}

@@ -16,7 +16,7 @@ SELECTORS = frozenset(
     _unacceleratedScrollingDeltaX _unacceleratedScrollingDeltaY
     filterInputDelta:timestamp:outputDelta:velocity: reset predominantAxisMode
     addDelta:withTimestamp: filteredVelocity
-    standardUserDefaults objectForKey: boolForKey:""".split()
+    standardUserDefaults objectForKey: boolForKey: setPosition: _web_setLayerBoundsOrigin:""".split()
 )
 COEFFICIENT = "_NSScrollingBehaviorHyperbolicCoefficient"
 CG = ("CopyIOHIDEvent", "GetDoubleValueField", "GetIntegerValueField")

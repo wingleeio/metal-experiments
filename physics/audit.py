@@ -33,6 +33,35 @@ def signatures(row, key, minimum):
     return len(checks)
 
 
+def verify_layers(report, browser):
+    require(report["build"] == browser["build"], "layer OS")
+    require(
+        report["uuids"]
+        == {k: browser["safari"]["frameworks"][k]["uuid"] for k in ("WebCore", "WebKit")},
+        "layer image identity",
+    )
+    stages = {
+        "adjustment_before_clamp_and_store",
+        "delegate_reaches_effects_with_client",
+        "effects_calls_immediate_scroll",
+        "immediate_adds_float_delta_to_current",
+        "paired_nearest_ties_away",
+        "scroll_to_dispatches_same_adjustment",
+    }
+    stages.update(
+        kind + "_" + role
+        for kind in ("frame", "overflow")
+        for role in (
+            "layer_from_current_position",
+            "mac_delegate_route",
+            "remote_constructs_mac_base",
+            "wheel_and_placement_entries",
+        )
+    )
+    require(set(report["checks"]) == stages, "layer stages")
+    return signatures(report, "layer routing", 14)
+
+
 def verify_points(report, browser):
     require(report["build"] == browser["build"], "wheel field OS")
     ids = report["uuids"]
@@ -87,7 +116,7 @@ def verify(signals, testing, comparison):
     )
     counts = (
         signatures(safari, "Safari", 55),
-        signatures(chrome, "Chrome", 29),
+        signatures(chrome, "Chrome", 37),
         signatures(other, "comparison", 11),
     )
     verify_curve(safari, comparison)
@@ -155,7 +184,7 @@ def verify_curve(safari, comparison):
 
 def sources(files, folder=None, online=False):
     require(
-        len(files) == 41 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
+        len(files) == 58 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
         "full source manifest",
     )
     for url, digest in files.items():
@@ -211,10 +240,11 @@ if __name__ == "__main__":
     print("All eight curve parameters match at float32 precision on both Macs.")
     for os, version in [("26", "26.4"), ("27", "27.0.1")]:
         verify_points(read(f"points-{os}.json"), read(version + ".json"))
-    print("Nine additional wheel field checks match on each OS build.")
+        verify_layers(read(f"layers-{os}.json"), read(version + ".json"))
+    print("Nine additional wheel field checks and 14 scrolling layer checks match on each OS build.")
     total = sources(read("sources.json"), a.source_root, a.online)
     print(
         f"{total} release sources. "
         + ("Contents verified." if a.online or a.source_root else "Manifest only.")
     )
-    print("To inspect your local binaries again, use inspect_scroll.py and points.py.")
+    print("To inspect your local binaries again, use inspect_scroll.py, points.py and layers.py.")

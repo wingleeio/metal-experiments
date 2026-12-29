@@ -233,9 +233,11 @@ def chrome_paths(thin, handoff=False):
     }
     if handoff:
         from handoff import handoff_checks, edge_checks
+        from placement import placement_checks
 
         checks.update(handoff_checks(thin, read))
         checks.update(edge_checks(thin, read, names, literal_refs))
+        checks.update(placement_checks(thin, read))
     return dict(shared_helpers=len(shared), fields=dict(zip(named, got)), checks=checks)
 
 
@@ -904,7 +906,7 @@ def main():
     p.add_argument(
         "--handoff",
         action="store_true",
-        help="Follow phase and wheel queue branches in Chrome Stable 159.0.8154.113",
+        help="Follow phase, wheel queue and placement branches in Chrome Stable 159.0.8154.113",
     )
     p.add_argument("--out", type=Path, help="New JSON file for metadata and checks")
     opts = p.parse_args()
