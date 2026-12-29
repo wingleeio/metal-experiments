@@ -7,7 +7,6 @@ from statistics import median
 import argparse
 
 from work import summarize, write_table
-import report
 
 
 def paired(rows, reference, candidate, name, fields):
@@ -62,10 +61,14 @@ def costs(folder, reference, candidate):
         rows = summarize(folder)["per_block.csv"]
         keys = "gpu_us cpu_us gpu_mw dram_mw cpu_mw gross_uj above_idle_uj gpu_off_pct overruns".split()
         return paired(rows, reference, candidate, "path", keys)
+    import report
+
     return visible(report.process(folder)["trials.csv"], reference, candidate)
 
 
 def visible(trials, reference, candidate):
+    import report
+
     # Scale the observed machine rate to the actual elapsed measurement
     # interval. This estimates energy per positive report including the
     # failed work and the rest of the GPU. Missing evidence stays missing.

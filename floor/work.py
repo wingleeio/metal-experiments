@@ -73,6 +73,14 @@ def run(folder, scene, load, schedule=SCHEDULE):
         sources={str(p.relative_to(ROOT)): sha(p) for p in files},
         chip=sp.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
     )
+    if (ROOT / "REVISION").is_file():
+        meta["portable"] = dict(
+            revisions=(ROOT / "REVISION").read_text().splitlines(),
+            os=sp.check_output(["sw_vers", "-buildVersion"], text=True).strip(),
+            library=sha(ROOT / "build/libscroll.a"),
+            header=sha(ROOT / "build/scroll.h"),
+            linker=sha(ROOT / "link.sh"),
+        )
     with (folder / "blocks.csv").open("x") as results, (folder / "energy.csv").open("x") as output:
         p = sp.Popen([sampler, "--residency"], stdout=output)
         try:

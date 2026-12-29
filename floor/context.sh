@@ -13,6 +13,15 @@ if test "${1:-}" = --lookup; then
     done
     exit 0
 fi
+if test "${1:-}" = --direct; then
+    # Each implementation runs in all four positions. Each ordered neighbor occurs once.
+    for order in 'linear map map4 linear4' 'map linear4 linear map4' \
+                 'linear4 map4 map linear' 'map4 linear linear4 map'; do
+        trial=$((trial+1))
+        for path in $order; do build/context "$trial" "$path"; done
+    done
+    exit 0
+fi
 test "$#" = 0
 for order in 'noop transfer clear clear1 clear4 opaque opaque4 cached compute' \
              'compute cached opaque4 opaque clear4 clear1 clear transfer noop' \

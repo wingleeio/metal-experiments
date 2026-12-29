@@ -10,3 +10,4 @@ xcrun clang -Wall -Wextra -Werror -std=gnu11 -O3 -fobjc-arc -mmacosx-version-min
 xcrun clang -O2 -fobjc-arc -mmacosx-version-min=14.0 \
   -framework AppKit -framework CoreGraphics -framework Metal scripts/display.m -o build/display
 xcrun clang -O2 -Wall -Wextra -Werror -fobjc-arc lab/energy.m -framework Foundation -framework QuartzCore -o build/energy
+./floor/build.sh --work-only
