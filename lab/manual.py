@@ -79,6 +79,13 @@ def report(summary, meta, zipped):
         lines.append(
             f"Process peak {meta['peak_bytes'] / 2**20:.1f} MiB    End {meta['phys_end'] / 2**20:.1f} MiB    Scene resources {meta['content_resources'] / 1024:.2f} KiB"
         )
+    if meta.get("producer_times"):
+        spans = meta["producer_times"]
+        waits = [(wake - start) * 1000 for _, start, wake, _ in spans]
+        times = [(end - wake) * 1e6 for _, _, wake, end in spans]
+        lines.append(
+            f"Document revisions {len(spans)}    Skipped {meta['producer_skips']}    Median stall {analyze.quantile(waits, 0.5):.1f} ms    Median preparation {analyze.quantile(times, 0.5):.1f} µs"
+        )
     if "retirements" in meta:
         lines.append(
             f"Idle queue replacements {meta['retirements']}    Failures {meta['retire_failed']}"
@@ -320,6 +327,13 @@ def main():
         action="store_true",
         help="Limit a Smooth replay to Glide and the selected candidate.",
     )
+    p.add_argument(
+        "--update-stall",
+        type=int,
+        choices=(0, 5, 10, 20, 50),
+        metavar="MS",
+        help="Update list colors 10 times/s on a document worker. Inject 0, 5, 10, 20 or 50 ms of sleep.",
+    )
     opts = p.parse_args()
     opts.smooth |= opts.surface
     opts.filter = opts.filter or ("extend" if opts.smooth else "paced")
@@ -363,6 +377,21 @@ def main():
     personal = opts.record_compare or bool(opts.replay)
     if (opts.rounds > 1 or opts.against_glide) and not (opts.smooth and personal):
         p.error("Use Smooth.command with --bench, --record-compare or --replay for paired rounds.")
+    if opts.update_stall is not None and (
+        not opts.smooth
+        or opts.against_glide
+        or opts.on_demand
+        or opts.surface
+        or opts.retire_ms
+        or opts.cards
+        or opts.filter != "extend"
+        or opts.compare
+        or opts.inspect_input
+        or opts.scripted
+    ):
+        p.error(
+            "Use Smooth.command --update-stall MS with the list in interactive, record, replay or benchmark mode."
+        )
     if opts.against_glide and opts.surface:
         p.error("Edge feedback is outside the paired whole-window comparison.")
     seconds = (
@@ -428,6 +457,9 @@ def execute(p, opts, personal, seconds, exe, display, out):
             labels = ["worker"]
     if opts.against_glide:
         labels = ["glide", "worker" if opts.on_demand else primary]
+    if opts.update_stall is not None:
+        primary = "colors"
+        labels = ["linear", "colors"] if personal else ["colors"]
     if opts.record_compare:
         labels.insert(0, "capture")
     label = "local" if personal else "compare" if opts.compare else labels[0]
@@ -440,7 +472,11 @@ def execute(p, opts, personal, seconds, exe, display, out):
         p.error("--reuse-first requires a Metal 4 device.")
     api = "Metal 4" if metal4 else "Classic Metal"
     if opts.smooth:
-        if len(labels) > 1:
+        if opts.update_stall is not None:
+            api = f"{api} color updates at 10 Hz, {opts.update_stall} ms producer delay"
+        elif opts.against_glide:
+            api = f"Glide and indexed {api}"
+        elif len(labels) > 1:
             api = f"Original classic, Glide and map {api}, retained Metal image"
         elif opts.surface:
             api = "Retained Metal image with edge timing"
@@ -510,7 +546,9 @@ def execute(p, opts, personal, seconds, exe, display, out):
             else label
         )
         edge = selected == "surface"
-        optimized = selected in ("map", "extended", "surface") or (opts.smooth and selected == "worker")
+        optimized = selected in ("map", "extended", "surface", "colors") or (
+            opts.smooth and selected == "worker"
+        )
         if optimized:
             mode = "glide-map"
         use_four = metal4 and not edge and not (opts.smooth and selected == "raw")
@@ -541,7 +579,20 @@ def execute(p, opts, personal, seconds, exe, display, out):
             flags.append("--cards")
             if opts.smooth:
                 flags.extend(["--width", "1531", "--height", "961"])
-        if optimized:
+        if opts.update_stall is not None:
+            flags.extend(
+                [
+                    "--document",
+                    "worker",
+                    "--doc-hz",
+                    "10",
+                    "--stall",
+                    str(opts.update_stall),
+                    "--cadence",
+                    "--confirm-first",
+                ]
+            )
+        elif optimized:
             flags.append("--confirm-first")
             if not edge:
                 flags.append("--cadence")

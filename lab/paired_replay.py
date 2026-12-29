@@ -18,6 +18,52 @@ def schedule(labels, rounds):
     return orders
 
 
+def active(m, frames, events, recover=None):
+    from gesture import windows
+
+    if recover is None:
+
+        def recover(y):
+            q = y * 65536
+            if abs(q % 1 - 0.5) <= 0.501e-9 * 65536:
+                return None
+            return int(q + 0.5) % (3072 * 65536)
+
+    shown = positive([r for r in frames if r["measured"] and r["commit"]])
+    for i, (start, end, _, dest) in enumerate(windows(events), 1):
+        indexes = [
+            j
+            for j, t in enumerate(shown)
+            if start <= (t["sampled"] - m["epoch"]) * 1e6 < end and int(t["event_flags"]) & 1
+        ]
+        result = dict(
+            trial=m["trial"],
+            label=m["label"],
+            leg=i,
+            reports=len(indexes),
+            changed=0,
+            after_motion=0,
+            gap_ms=None,
+            endpoint=0,
+        )
+        if indexes and indexes[0] > 0:
+            seq = [shown[indexes[0] - 1]] + [shown[j] for j in indexes]
+            if any(recover(t["visual_offset"]) is None for t in seq):
+                yield result
+                continue
+            last = seq[0]
+            for idx, t in enumerate(seq[1:], 1):
+                if recover(last["visual_offset"]) != recover(t["visual_offset"]):
+                    dt = 1000 * (t["actual"] - last["actual"])
+                    assert dt > 0
+                    result["gap_ms"] = max(result["gap_ms"] or 0, dt)
+                    result["changed"] += 1
+                    result["after_motion"] = len(seq) - idx - 1
+                    last = t
+            result["endpoint"] = int(recover(seq[-1]["visual_offset"]) == recover(dest))
+        yield result
+
+
 def cost(meta, path, tails):
     if sha(path) != meta["trace_sha256"]:
         raise ValueError("Trace changed after collection.")
@@ -55,7 +101,8 @@ def cost(meta, path, tails):
         direct_p95_ms=quantile(age, 0.95) if age else None,
         tails=len(tails),
         exact=sum(int(t["exact"]) for t in tails),
-        gap_ms=worst("max_gap_ms"),
+        gap_ms=worst("motion_gap_ms"),
+        report_gap_ms=worst("max_gap_ms"),
         step_px=worst("max_step_px"),
         half_ms=worst("half_ms"),
         stop_ms=worst("settle_ms"),
@@ -84,7 +131,9 @@ def compare(folder, records, motion):
         group = [t for t in tails if t["trial"] == m["trial"]]
         rows.append(cost(m, path, group))
     write_table(folder / "replays.csv", rows)
-    ref = {r["iteration"]: r for r in rows if r["label"] == "glide"}
+    baseline = "linear" if any(r["label"] == "colors" for r in rows) else "glide"
+    filename = f"vs-{baseline}.csv"
+    ref = {r["iteration"]: r for r in rows if r["label"] == baseline}
     lines = [
         "SAME INPUT    Median of each path's complete replay totals",
         "Path       Stops   Gap ms  Step px  Age ms   CPU ms   GPU ms   End MiB  GPU mW  Zero",
@@ -107,7 +156,7 @@ def compare(folder, records, motion):
             f" {show('direct_p95_ms'):>7} {show('cpu_ms'):>8} {show('gpu_ms'):>8}"
             f" {show('end_mib'):>9} {show('gpu_mw', 0):>7} {sum(r['zero'] for r in group):>5}"
         )
-        if edge or label == "glide":
+        if edge or label == baseline:
             continue
         for field in (
             "cpu_ms",
@@ -131,7 +180,7 @@ def compare(folder, records, motion):
                 continue
             stats.append(
                 dict(
-                    reference="glide",
+                    reference=baseline,
                     label=label,
                     metric=field,
                     pairs=len(pairs),
@@ -144,10 +193,11 @@ def compare(folder, records, motion):
                 )
             )
     if stats:
-        write_table(folder / "vs-glide.csv", stats)
+        write_table(folder / filename, stats)
     lines.extend(
         [
             "Stops and zero-time submissions are totals. Gap and step are worst per replay.",
+            "Gap runs between changed positions. Repeated colors after the stop are excluded from this measure.",
             "Age is P95 direct input age. GPU ms is app command time. GPU mW includes the whole desktop.",
             "No scored stop or an incomplete stop leaves the gap and step blank. Check the recordings below.",
         ]
@@ -155,9 +205,7 @@ def compare(folder, records, motion):
     if any(r["feedback"] == "edge" for r in rows):
         lines.append("* Only the left column has timing feedback. It is excluded from vs-glide.csv.")
     if len(ref) > 1:
-        lines.append(
-            "Within each pair, a lower value is counted separately for each cost in vs-glide.csv."
-        )
+        lines.append(f"Counts for each cost and relative changes appear in {filename}.")
     else:
         lines.append("One launch per path. Use --rounds 4 to repeat with reversed order.")
     lines.append("")

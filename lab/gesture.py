@@ -130,7 +130,17 @@ def compare(folder, records, source):
     ]
     rows = []
     for meta, zipped in records:
-        if meta["label"] not in ("raw", "glide", "floor", "worker", "map", "extended", "surface"):
+        if meta["label"] not in (
+            "raw",
+            "glide",
+            "floor",
+            "worker",
+            "map",
+            "extended",
+            "surface",
+            "linear",
+            "colors",
+        ):
             continue
         if meta["motion_sha256"] != digest:
             raise ValueError("Motion changed during the comparison.")
@@ -140,7 +150,11 @@ def compare(folder, records, source):
         from finish import tail
 
         profile = tail(meta, trace, events)
-        for item, curve in zip(group, profile):
+        from paired_replay import active
+
+        for item, curve, move in zip(group, profile, active(meta, trace, events)):
+            item["motion_gap_ms"] = move["gap_ms"]
+            item["after_motion"] = move["after_motion"]
             item["variation_per_px"] = curve["variation_per_px"]
             item["half_ms"] = curve["half_ms"]
             item["interrupted_intervals"] = curve["interrupted_intervals"]
@@ -155,7 +169,8 @@ def compare(folder, records, source):
             )
             for k, desc, unit in (
                 ("max_step_px", "Largest visible step", "px"),
-                ("max_gap_ms", "Longest report gap", "ms"),
+                ("motion_gap_ms", "Longest gap between changed positions", "ms"),
+                ("max_gap_ms", "Longest report gap including position holds", "ms"),
                 ("half_ms", "Longest time to stay within half a pixel", "ms"),
                 ("settle_ms", "Longest time from final motion to rest", "ms"),
             ):

@@ -21,6 +21,8 @@ For a shorter comparison that controls for run order, run `./Smooth.command --re
 
 The first table in `Report.txt` groups replay results by path. `replays.csv` has one row per replay, excluding the capture. `vs-glide.csv` gives paired differences and counts for whole-window feedback only. Check the motion and age columns before treating a cost reduction as an improvement. Zero reports count submitted drawables with no presentation time. An absent submission is outside that count. There is no independent display timing for the entire Core Animation image.
 
+To test a page whose colors change ten times a second, try `./Smooth.command --bench --update-stall 50 --power --rounds 2` at 120 Hz. Use `--record-compare --seconds 12` in place of `--bench` for your own gesture. The app compares a linear draw with a shared geometry index and small color buffers. Both paths use the same extended stop and input policy. Their paired differences go into `vs-linear.csv`. The requested 50 ms delay runs on the document queue. Set it to 0 for a changing list without injected delay. The static-page idle results do not apply to a page updating at 10 Hz.
+
 Open `Report.txt` or `Trace.html` in the newest results folder. The local `motion.csv` stores relative vertical offsets, phases and timestamps. Keep it private. Reuse it with `./Smooth.command --replay path/to/motion.csv --power`. No upload is needed. Fixed-window scores apply only to the built-in 120 Hz benchmark. A variable refresh laptop may use a different cadence. The optional `--on-demand 2` tries a lower-latency worker at a requested 120 Hz. The list missed more contact positions with that worker on one test display.
 
 ### Inspect native input

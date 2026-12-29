@@ -299,3 +299,58 @@ class LauncherTests(unittest.TestCase):
                 ["extended", "glide"],
             ],
         )
+
+    def test_color_update_comparison_separates_motion_from_repaint(self):
+        import csv
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "build").mkdir()
+            for name in ("scroll", "scroll.metallib", "display"):
+                (root / "build" / name).touch()
+            motion = ROOT / "lab/fixtures/continuous.csv"
+
+            def display(args, **unused):
+                if args[0] == "sw_vers":
+                    return "26.4\n"
+                return "Panel maxHz 120 modeHz 120 asleep 0 size pts 1600 x 900\nRenderer Metal4 1\n"
+
+            def launch(args, **unused):
+                self.assertEqual(args[args.index("--document") + 1], "worker")
+                self.assertEqual(args[args.index("--doc-hz") + 1], "10")
+                self.assertEqual(args[args.index("--stall") + 1], "50")
+                self.assertEqual(args[args.index("--filter") + 1], "extend")
+                self.assertIn("--cadence", args)
+                self.assertIn("--confirm-first", args)
+                self.assertNotIn("--reuse-first", args)
+                name = {"glide-linear": "linear50", "glide-map": "colors50"}[
+                    args[args.index("--mode") + 1]
+                ]
+                src = ROOT / "surface/paint/data/contact0" / (name + "-01")
+                Path(args[2]).write_bytes(gzip.decompress(src.with_suffix(".csv.gz").read_bytes()))
+                return subprocess.CompletedProcess(
+                    args, 0, stdout=src.with_suffix(".json").read_text(), stderr=""
+                )
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["manual.py", "--smooth", "--replay", str(motion), "--update-stall", "50"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            (folder,) = [d for d in (root / "build/gestures").iterdir() if d.is_dir()]
+            with (folder / "replays.csv").open() as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual([r["label"] for r in rows], ["linear", "colors"])
+            for t in rows:
+                self.assertEqual(t["exact"], "4")
+                self.assertLess(float(t["gap_ms"]), float(t["report_gap_ms"]))
+            self.assertTrue((folder / "vs-linear.csv").exists())
+            self.assertIn("Document revisions", (folder / "Report.txt").read_text())
+            self.assertFalse((folder / "vs-glide.csv").exists())
