@@ -86,7 +86,7 @@ function analyzeScroll(run) {
     if (a !== b) {
       const d = b-a;
       steps.push(Math.abs(d));
-      moves.push([tb,d,edge(a)||edge(b)]);
+      moves.push([tb,d,edge(a)||edge(b),i]);
     }
   }
   // Only time an observable reversal. A passive wheel event may arrive
@@ -136,7 +136,14 @@ function analyzeScroll(run) {
     if (t<240 || (moves[i+1]?.[0] ?? duration)-t<250) continue;
     const near=moves.slice(0,i+1).filter(p=>p[0]>t-240);
     if (near.length<2 || near.some(p=>p[2])) continue;
-    stops.push({t,changes:near.length,largest:Math.max(...near.map(p=>Math.abs(p[1]))),
+    // An observation of page positions. RAF samples may miss, repeat, or
+    // combine motion. Never infer browser momentum state or physical frames.
+    const gaps=near.slice(1).map((m,j)=>m[3]-near[j][3]-1);
+    const oneDirection=near.every(m=>Math.sign(m[1])===Math.sign(near[0][1]));
+    const shorter=oneDirection && gaps.length>1 ?
+      gaps.slice(1).filter((g,j)=>g<gaps[j]).length : null;
+    stops.push({t,changes:near.length,oneDirection,stillSamples:gaps,shorter,
+      largest:Math.max(...near.map(p=>Math.abs(p[1]))),
       longestGap:Math.max(...near.slice(1).map((v,j)=>v[0]-near[j][0]))});
   }
   return {samples:positions.length,scrollEvents:scrolls.length,wheelEvents:wheels.length,
@@ -247,6 +254,8 @@ function showReport(data) {
   }
   field("Stops with a quiet gap",a.stops.length);
   if(a.stops.length) field("Longest gap near stop",ms(Math.max(...a.stops.map(s=>s.longestGap))));
+  const single=a.stops.filter(s=>s.shorter!==null);
+  if(single.length) field("Stops with a shorter pause",single.filter(s=>s.shorter).length+" / "+single.length);
   byId("details").textContent="Speed uses 100 ms windows. Slow is below 120 CSS px/s. Medium is below 800. "+
      (data.passive?"Turn timing starts at wheel delivery. Phase and finger contact are unavailable. ":"")+
      (a.edgeMovements?"Edge movement detected. Repeat closer to the middle.":"");

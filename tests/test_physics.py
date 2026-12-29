@@ -134,6 +134,23 @@ class ObserverTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wheel.correlate([], frames, 0, 0.2)
 
+    def test_point_compatibility_requires_different_candidates(self):
+        events = [
+            packet(1000, 1, 0),
+            packet(2000, -2, 0, sequence=3, integer=-1),
+            packet(3000, -1, 0, sequence=3, integer=-1),
+            dict(packet(4000, -1.03, 0, sequence=3, integer=-1), double_y=-1),
+        ]
+        self.assertEqual(
+            wheel.point_paths(events, "y"),
+            dict(
+                compatible_both=1,
+                compatible_double_only=1,
+                compatible_integer_only=1,
+                compatible_neither=1,
+            ),
+        )
+
     def test_separate_gestures_and_controls(self):
         self.assertEqual(
             wheel.reversals([packet(1000, -1, 2), packet(2000, 0, 2, 8), packet(8000, 1, 0, 1)]), []
@@ -191,6 +208,11 @@ class ObserverTests(unittest.TestCase):
         assert.equal(m.turns[0].oldDirection,1);
         assert.equal(m.stops.length,1);
         assert.equal(m.bands[0].band,"slow");
+        assert.equal(m.stops[0].shorter,null);
+        const final={...base,positions:[[130,11],[160,12],[182,12],[201,12],[216,13],[258,14]]};
+        const [stop]=analyzeScroll(final).stops;
+        assert.deepEqual(stop.stillSamples,[2,0]);
+        assert.equal(stop.shorter,1);
         data.wheels[1][4]=20;
         assert.equal(analyzeScroll(data).turns[0].state,"already_moving");
         """,

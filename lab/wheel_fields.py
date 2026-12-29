@@ -28,6 +28,22 @@ def read_fields(path):
     return events
 
 
+def point_paths(events, axis):
+    """Only classify observed fields. Equal branch results cannot identify a setting."""
+    out = dict(
+        compatible_both=0, compatible_double_only=0, compatible_integer_only=0, compatible_neither=0
+    )
+    for e in events:
+        count = e["scroll_count"]
+        multiplier = 1 + count / 100 if count >= 3 else 1.0
+        app = e["app_" + axis]
+        a = abs(app - e["double_" + axis] * multiplier) <= 1e-8
+        b = abs(app - math.floor(e["integer_" + axis] * multiplier)) <= 1e-8
+        kind = "both" if a and b else "double_only" if a else "integer_only" if b else "neither"
+        out["compatible_" + kind] += 1
+    return out
+
+
 def field_comparison(events):
     rows = []
     for turn in ("single_or_pair", "repeated"):
@@ -60,6 +76,7 @@ def field_comparison(events):
                         negative=sum(d < -1e-8 for d in diff),
                         absolute_difference=sum(map(abs, diff)),
                         largest=max(map(abs, diff)),
+                        **point_paths(subset, axis),
                     )
                 )
     return rows
