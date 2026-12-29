@@ -1,0 +1,52 @@
+--- src/Renderer.m
++++ build/compact/Renderer.m
+@@ -1,5 +1,7 @@
+ #import "Renderer.h"
+ #import "Metal4.h"
++#import "Dictionary.h"
++extern char compactMode;
+ #import <CoreText/CoreText.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+@@ -187,6 +189,8 @@
+                                : m == GlidePair ? @"pairCompute"
+                                : m == GlideMap  ? @"mapCompute"
+                                                 : @"lookupCompute";
++            if (compactMode == 'S') kernel = @"shortCompute";
++            if (compactMode == 'D') kernel = @"directCompute";
+             compute = [device newComputePipelineStateWithFunction:[lib newFunctionWithName:kernel] error:&err];
+             check(compute && compute.maxTotalThreadsPerThreadgroup >= 128, @"lookup compute pipeline", err);
+         } else
+@@ -234,16 +238,22 @@
+             }
+             size_t words = lookupScene(NULL, 0, &compiled, width);
+             check(words > 0, @"lookup bounds", nil);
+-            size_t entries = m == GlideLookup ? 0 : mapCount(width);
+-            scenes[0] = [device
+-                newBufferWithLength:entries * sizeof(uint32_t) + sizeof(LookupScene) + words * sizeof(uint16_t)
+-                            options:MTLResourceStorageModeShared];
+-            check(scenes[0] != nil, @"lookup buffer", nil);
+-            uint32_t *start = scenes[0].contents;
+-            LookupScene *body = (LookupScene *)(start + entries);
+-            check(lookupScene(body, words, &compiled, width) == words &&
+-                      (!entries || mapScene(start, entries, body, words, width)),
+-                  @"lookup index", nil);
++            if (compactMode == 'S' || compactMode == 'D') {
++                check(m == GlideMap && n == 1, @"immutable compute group", nil);
++                scenes[0] = compactScene(device, &compiled, words, width, compactMode == 'D');
++                check(scenes[0] != nil, @"dictionary bounds", nil);
++            } else {
++                size_t entries = m == GlideLookup ? 0 : mapCount(width);
++                scenes[0] = [device
++                    newBufferWithLength:entries * sizeof(uint32_t) + sizeof(LookupScene) + words * sizeof(uint16_t)
++                                options:MTLResourceStorageModeShared];
++                check(scenes[0] != nil, @"lookup buffer", nil);
++                uint32_t *start = scenes[0].contents;
++                LookupScene *body = (LookupScene *)(start + entries);
++                check(lookupScene(body, words, &compiled, width) == words &&
++                          (!entries || mapScene(start, entries, body, words, width)),
++                      @"lookup index", nil);
++            }
+             if (n > 1) {
+                 sharedMap = scenes[0];
+                 for (unsigned i = 0; i < n; ++i) {
