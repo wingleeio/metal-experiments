@@ -1,0 +1,13 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+minimum-01,minimum,1147,0.000231,2,2,0,3,1,0,0
+grid-01,grid,1150,0.000295,2,2,0,3,1,0,0
+asap-01,asap,1146,0.000231,2,3,0,3,2,0,0
+asap-02,asap,1151,0.000231,2,2,0,4,0,0,0
+grid-02,grid,1140,0.000295,2,2,0,4,0,0,0
+minimum-02,minimum,1140,0.000116,2,2,0,3,1,0,0
+grid-03,grid,1137,0.000295,2,3,0,3,2,0,0
+asap-03,asap,1147,8.5e-05,2,2,0,4,0,0,0
+minimum-03,minimum,1148,0.000759,2,2,0,3,1,0,0
+minimum-04,minimum,1148,0.000759,2,2,0,3,1,0,0
+asap-04,asap,1149,0.000231,2,2,0,4,0,0,0
+grid-04,grid,1135,0.000231,2,3,0,4,1,0,0

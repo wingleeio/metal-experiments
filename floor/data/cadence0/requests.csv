@@ -1,0 +1,5 @@
+trial,submits,requested,fallback,requested_zero,requested_positive,lead_ms,outside_late,outside_early,within
+grid-01,905,887,18,0,887,14.376875,465,0,422
+grid-02,929,912,17,0,912,15.492605,342,0,570
+grid-03,907,889,18,0,889,15.45975,438,0,451
+grid-04,1027,1008,19,0,1008,15.553167,22,0,986

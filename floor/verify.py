@@ -239,6 +239,8 @@ def diagnostics():
     assert pixels("pixels") * 3 == pixels("pixels-final") * 2
     assert pixels("lookup") == pixels("lookup-m4") == 893971800
     assert (DATA / "lookup.csv").read_bytes() == (DATA / "lookup-m4.csv").read_bytes()
+    assert pixels("indexed4") == pixels("indexed4-m4") == 6 * 893971800
+    assert (DATA / "indexed4.csv").read_bytes() == (DATA / "indexed4-m4.csv").read_bytes()
     assert pixels("flat") == pixels("flat-m4") == 2 * 893971800
     assert (DATA / "flat.csv").read_bytes() == (DATA / "flat-m4.csv").read_bytes()
     contexts(

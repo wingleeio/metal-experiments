@@ -1,0 +1,4 @@
+label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,gap_consecutive,gap_gpu_before_previous,gap_present_before_previous,gap_both_before_previous,gap_consecutive_early,gap_regular_input_early,gap_consecutive_with_margin,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
+asap,1376,143,0,1233,0,143,0,38,45,0,0,143,143,143,143,143,76,143,332,67,332,198,134,0,0
+grid,1376,142,0,1234,0,142,0,39,49,0,0,142,142,142,142,142,86,142,216,56,216,180,36,0,0
+minimum,1350,169,0,1181,0,169,0,45,59,0,0,169,169,169,169,169,101,169,256,68,256,196,60,0,0
