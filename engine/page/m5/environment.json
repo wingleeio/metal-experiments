@@ -1,0 +1,37 @@
+{
+  "generated": {
+    "../relay/page": "e02803062e1f7950925c655c7b4fd284fe7d61ecb8fc966517b4b86cf7692351",
+    "../tile/Renderer.m": "8844456b6a7c9a3121fd031fb8459c8b08579dea608fb09857c3e4d13ddfe9e6",
+    "../tile/libscroll.a": "579d0c1f887d67152bcd384d3acc4ccfb448295f949ccd4e87a96a218d2a11e9",
+    "bench.m": "f7521ffd307e6ee6b24bcf8e6b597ad4283c30f22cd96edcf20ec77e1a67c540",
+    "check-images": "873a8d89526f731d37e82001dafc35e29de740cbe6c028a9f902211263778d2f",
+    "demo.m": "649f16dd8597bb192c69d9e08e31f9f9fa56a7004d9b5fb7d7bbf01a9b581802",
+    "gpu.m": "48528a3a93c25de5cb71aa04b0da1af84cacee9046b24bede9a168fa07138eac",
+    "scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "source": "5973c457679355daa50070788402cceae3a53e034c5639d0815d5dc699a360e5"
+  },
+  "machine": "Apple M5 Max",
+  "os": "26.4",
+  "raw": "c1e5d992557b58ef6082a450ceb7ab0fe9e608d079b8ef8bfb091863e53480b4",
+  "sources": {
+    "engine/entry/application.sh": "9b5b7ec8e20a35ae4cf0743b462df658aa201182928af3615112b9b7cd03f0cc",
+    "engine/page/DMPagePaint.h": "3872f445d305a4be36b71e4c096951567ba29d21ab9366b1eeefd377f886855d",
+    "engine/page/PLAN.md": "ca9199748aac64d337a1386106ead7cc9a200fe6495c8fcbba97beeaabaf606c",
+    "engine/page/build.sh": "55d3e9247ea6f569a283f05d8bc284c33b457c5f7bafdb1e368afd13d45aec74",
+    "engine/page/prepare.py": "c5feea37912f75ae60197008e69ffa6e6559a9905719b381a26d0ab9c8d1ac21",
+    "engine/page/report.py": "038b9a8aecf0ab478893f787504dd9402e5df5beac68df24d63834f28b97af00",
+    "engine/page/source.m": "631058e69a32f26bd8eb64d6a32d419193e9568659138c855520c58d58558976",
+    "engine/shared/DMDictionary.h": "4a7d084d9ec572ce75e48b2904a41d76e208e5fdf2f10ff36d22b7185619c47d",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Surface.h": "eef0a325aa49f69e13a3817b0c3cc4c9fd1dd525eef78fe42ec5d98332d40840",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/scroll.dream": "d6d61e1f57de288511fac48253adac49a32b18a8be2257edd4c5529e95863647",
+    "surface/bands/Cache.h": "6224768c53b846c335a41eafdee54676cc7f9c1a94ef1e6a8b3731373d9e9296",
+    "surface/bands/Plan.h": "11acb7cc9f3b0c67de3d6ebff5388a8412345d1f92ac48ec80239826097462d9",
+    "surface/compact/Dictionary.h": "88f38e2b2cc49697b4c3c58710a36f15f223bf24e1540959c43a4cad5f9559f4",
+    "surface/composition/Timing.h": "1403baf8432ffff33f930ce443a6d289a43c49046304209e52f06c6698c961bd",
+    "surface/relay/demo.m": "2b59bbeb88912be9b4fd233be51c241f0e9740764222c264b3f397d20d5e15b8",
+    "surface/tile/Shapes.h": "413ab2e5f871ec2deaae13c6f9eaac437a7e8bb2b912234014f7f5de6f57927b"
+  }
+}

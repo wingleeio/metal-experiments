@@ -1,0 +1,13 @@
+scenario,block,offered,suppressed,immediate,timer
+normal,1,558,238,558,0
+normal,2,558,238,558,0
+normal,3,558,238,558,0
+normal,4,558,238,558,0
+normal,5,558,238,558,0
+normal,6,558,238,558,0
+normal,7,558,238,558,0
+normal,8,558,238,558,0
+stall,1,559,237,559,0
+stall,2,559,237,559,0
+stall,3,559,237,559,0
+stall,4,559,237,559,0

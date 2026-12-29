@@ -19,6 +19,12 @@ Relative results are medians of eight paired changes. No interactive command on 
 
 The power result is weaker. The average rate pooled over the timed regions fell from 537 mW for F to 516 mW for R and 439 mW for D. Neither met the requirement of lower energy in seven pairs. Whole-device power includes other work. R's median paired whole-GPU power increased 1.8% against S.
 
+## Replication on M4 Pro
+
+The single ring reduced paired CPU by 77.9%, process energy by 69.5% and end memory by 82.4%. Including the worker, process peak fell 21.8%. In this series both GPU meter channels favored R in all eight pairs. Pooled device power fell from 239 to 125 mW. The later [final destination test](../consume/README.md) charges the reader too.
+
+Both rings missed two requests out of 9,720 each. [The R misses](m4/late.csv) were consecutive momentum changes at ticks 1,093 and 1,094. Entry was already 17.13 and 8.80 ms late. The next available step reached 6 px against a 3 px intended maximum. D missed two direct-contact requests in another launch and kept all the momentum changes. This is why a deadline pass alone does not settle the choice. See [individual motion results](m4/paths.csv). The remaining cache and seam examples refer to M5 Max.
+
 ## Check the lag and the seams
 
 Of 49,352 newly exposed logical rows on R and 98,664 on D, every new row required two physical copies. The [per-run counts](m5/patches.csv) include all 64 bank wraps for R and 104 for D on ordinary input. No wrap missed its deadline. The slowest wrap took 169 µs for R and 31 µs for D after entry. The copies usually write more pixels than the full-page S method. The [four-pixel kernel](DMRows.h) avoids work per individual glyph pixel. A stored pixel can have the same value as before and is still charged.
@@ -29,6 +35,12 @@ The whole-page GPU draw F missed 12 requests, including eight changes during mom
 
 | Method | Load | Admissions | With stores | Whole with stores | Share written | Typical µs | Worst P99 µs | Max µs |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
+| M4 Pro · S | normal | 9,718 | 3,814 | 544 | 2.95% | 234.3 | 582.8 | 1172.8 |
+| M4 Pro · S | stress | 4,752 | 1,904 | 268 | 3.01% | 256.5 | 536.9 | 1131.0 |
+| M4 Pro · R | normal | 9,718 | 9,678 | 6366 | 4.29% | 23.4 | 188.9 | 484.7 |
+| M4 Pro · R | stress | 4,752 | 4,732 | 3076 | 4.39% | 25.0 | 195.5 | 634.1 |
+| M4 Pro · D | normal | 9,718 | 9,702 | 6390 | 5.44% | 41.0 | 261.3 | 769.5 |
+| M4 Pro · D | stress | 4,752 | 4,744 | 3088 | 5.56% | 39.0 | 196.9 | 751.8 |
 | M5 Max · S | normal | 9,719 | 3,816 | 544 | 2.95% | 80.4 | 653.5 | 2744.8 |
 | M5 Max · S | stress | 4,751 | 1,903 | 268 | 3.01% | 74.9 | 294.2 | 1353.7 |
 | M5 Max · R | normal | 9,719 | 9,679 | 6367 | 4.29% | 10.5 | 90.1 | 1467.0 |
@@ -85,12 +97,16 @@ The first check compares independent scalar and vector implementations with the 
 
 ## What the experiment measured
 
-Eight matched ordinary blocks and four pressure blocks ran on M5 Max. Each method received 1,129 input packets, followed the same guarded movement as its controls and faced 1,215 requested dates per launch. Methods occupied each launch position equally often within each workload. The pressure trace includes recorded entry delays and separate 5, 10, 20 and 50 ms intervals during which both dynamic slots are unavailable. All timing ends at an app-owned sampleable texture. F writes a destination on an ordered GPU queue. The CPU paths release a read-only Metal view after synchronous handoff. A consumer retaining writable outputs needs its own storage and synchronization contract. Nothing here verifies a window or a physical refresh.
+Eight matched ordinary blocks and four pressure blocks ran on both M4 Pro and M5 Max. Each method received 1,129 input packets, followed the same guarded movement as its controls and faced 1,215 requested dates per launch. Methods occupied each launch position equally often within each workload. The pressure trace includes recorded entry delays and separate 5, 10, 20 and 50 ms intervals during which both dynamic slots are unavailable. All timing ends at an app-owned sampleable texture. F writes a destination on an ordered GPU queue. The CPU paths release a read-only Metal view after synchronous handoff. A consumer retaining writable outputs needs its own storage and synchronization contract. Nothing here verifies a window or a physical refresh.
 
-The audit checked all 3,072 integer starts per client on M5 Max, then read back every requested position. It requires exact integers, at most one channel code of fractional blend error, less than 0.004 physical px of absolute projected error and no lost or reversed movement. One instance denotes an unsplit image. Changed counts hashes that differ from F. Pair error is the largest difference between two measured positions. Absolute error is against the mathematical position. Two small errors of opposite signs can have a larger pair difference.
+The audit checked all 3,072 integer starts per client on each Mac, then read back every requested position. It requires exact integers, at most one channel code of fractional blend error, less than 0.004 physical px of absolute projected error and no lost or reversed movement. One instance denotes an unsplit image. Changed counts hashes that differ from F. Pair error is the largest difference between two measured positions. Absolute error is against the mathematical position. Two small errors of opposite signs can have a larger pair difference.
 
 | Method | Instances | Storage MiB | Integers | Changed | Absolute px | Pair px |
 |---|---:|---:|---:|---:|---:|---:|
+| M4 Pro · F | 1 | 18.016 | 801 | 0 | 0.002597 | 0.000000 |
+| M4 Pro · S | 1 | 24.169 | 801 | 377 | 0.003526 | 0.003934 |
+| M4 Pro · R | 1 | 12.750 | 801 | 377 | 0.003526 | 0.003934 |
+| M4 Pro · D | 1 | 23.990 | 801 | 377 | 0.003526 | 0.003934 |
 | M5 Max · F | 1 | 18.016 | 801 | 0 | 0.002597 | 0.000000 |
 | M5 Max · S | 1 | 24.168 | 801 | 377 | 0.003523 | 0.003943 |
 | M5 Max · R | 1 | 12.749 | 801 | 377 | 0.003523 | 0.003943 |
@@ -102,6 +118,10 @@ Entries are medians per launch except command counts, which are totals, and whol
 
 | Method | CPU ms | GPU ms | Process mJ | End MiB | Peak MiB | GPU mW | Commands |
 |---|---:|---:|---:|---:|---:|---:|---:|
+| M4 Pro · F | 452.30 | 176.01 | 43.86 | 148.99 | 148.99 | 238.54 | 9719 |
+| M4 Pro · S | 135.20 | 0.00 | 19.57 | 36.31 | 116.45 | 397.90 | 0 |
+| M4 Pro · R | 100.51 | 0.00 | 13.15 | 26.26 | 116.45 | 124.89 | 0 |
+| M4 Pro · D | 113.97 | 0.00 | 15.43 | 39.14 | 116.47 | 235.59 | 0 |
 | M5 Max · F | 301.77 | 181.55 | 328.67 | 215.55 | 216.57 | 536.63 | 9719 |
 | M5 Max · S | 61.87 | 0.00 | 102.75 | 36.27 | 164.38 | 571.97 | 0 |
 | M5 Max · R | 51.45 | 0.00 | 83.69 | 26.21 | 164.50 | 515.84 | 0 |
@@ -111,6 +131,10 @@ Setup includes queue and pipeline preparation. Paint includes the one-time GPU p
 
 | Method | Setup ms | Setup CPU ms | Paint GPU ms | Ready MiB | CPU incl. setup ms | GPU incl. paint ms |
 |---|---:|---:|---:|---:|---:|---:|
+| M4 Pro · F | 46.542 | 15.932 | 0.263 | 98.063 | 468.234 | 177.186 |
+| M4 Pro · S | 51.634 | 21.218 | 0.340 | 37.032 | 156.210 | 0.340 |
+| M4 Pro · R | 55.760 | 25.452 | 0.354 | 50.548 | 125.522 | 0.354 |
+| M4 Pro · D | 57.380 | 26.922 | 0.363 | 63.423 | 140.614 | 0.363 |
 | M5 Max · F | 56.830 | 25.597 | 0.111 | 131.180 | 325.180 | 182.760 |
 | M5 Max · S | 63.769 | 29.267 | 0.139 | 36.977 | 91.230 | 0.139 |
 | M5 Max · R | 63.048 | 36.350 | 0.139 | 50.501 | 88.504 | 0.139 |
@@ -122,6 +146,9 @@ Each percentage is the median of eight paired changes. The number in parentheses
 
 | Pair | CPU | GPU | End MiB | Peak MiB | Process mJ | GPU mW | Four | With timing |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| M4 Pro · F → S | −69.8% (8) | −100.0% (8) | −75.6% (8) | −21.8% (8) | −57.7% (8) | −45.4% (6) | 6 | 5 |
+| M4 Pro · F → R | −77.9% (8) | −100.0% (8) | −82.4% (8) | −21.8% (8) | −69.5% (8) | −46.3% (8) | 8 | 7 |
+| M4 Pro · F → D | −73.9% (8) | −100.0% (8) | −73.7% (8) | −21.8% (8) | −61.9% (8) | −44.0% (7) | 7 | 6 |
 | M5 Max · F → S | −79.0% (8) | −100.0% (8) | −83.2% (8) | −24.1% (8) | −67.7% (8) | −3.7% (4) | 4 | 4 |
 | M5 Max · F → R | −82.1% (8) | −100.0% (8) | −87.8% (8) | −24.0% (8) | −73.5% (8) | −5.4% (5) | 5 | 5 |
 | M5 Max · F → D | −81.5% (8) | −100.0% (8) | −81.7% (8) | −24.0% (8) | −71.1% (8) | −22.6% (6) | 6 | 6 |
@@ -132,6 +159,9 @@ The [meter](../../lab/energy.m) runs as a separate process using private IORepor
 
 | Pair | Estimated lower | Measured lower | Left first | Right first | Pooled Δ | Covered Δ | Power |
 |---|---:|---:|---:|---:|---:|---:|---|
+| M4 Pro · F → S | 6 | 6 | -26.65 | +32.04 | +159.36 | +160.42 | Fail |
+| M4 Pro · F → R | 8 | 8 | -67.67 | -73.01 | -113.65 | -114.31 | Pass |
+| M4 Pro · F → D | 7 | 7 | -23.67 | -72.83 | -2.95 | -1.60 | Pass |
 | M5 Max · F → S | 4 | 4 | -49.99 | +93.85 | +35.34 | +34.25 | Fail |
 | M5 Max · F → R | 5 | 5 | -28.90 | -26.32 | -20.79 | -21.36 | Fail |
 | M5 Max · F → D | 6 | 6 | -124.33 | -93.69 | -97.47 | -97.85 | Fail |
@@ -142,6 +172,10 @@ For timing, the two P99 columns show the **worst run** on ordinary input. Submis
 
 | Method | CPU P99 µs | GPU P99 µs | Due P99 µs | Miss / 9,720 | Skip | Stale | Stress / 4,860 | Skip | Stale | Ordinary |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| M4 Pro · F | 239 | 4161 | 2488 | 4 | 1 | 4 | 114 | 108 | 114 | Fail |
+| M4 Pro · S | 385 | n/a | 420 | 2 | 2 | 2 | 108 | 108 | 108 | Fail |
+| M4 Pro · R | 189 | n/a | 230 | 2 | 2 | 2 | 108 | 108 | 108 | Pass |
+| M4 Pro · D | 261 | n/a | 261 | 2 | 2 | 2 | 108 | 108 | 108 | Pass |
 | M5 Max · F | 227 | 1456 | 1689 | 12 | 1 | 12 | 114 | 109 | 114 | Fail |
 | M5 Max · S | 197 | n/a | 1720 | 1 | 1 | 1 | 109 | 109 | 109 | Pass |
 | M5 Max · R | 90 | n/a | 151 | 1 | 1 | 1 | 108 | 108 | 108 | Pass |
@@ -151,6 +185,10 @@ The five numbers in each cell separate requests that had expired at the decision
 
 | Method | Ordinary by stage | Stress by stage |
 |---|---|---|
+| M4 Pro · F | 1 / 0 / 0 / 2 / 1 | 60 / 48 / 0 / 5 / 1 |
+| M4 Pro · S | 2 / 0 / 0 / 0 / 0 | 60 / 48 / 0 / 0 / 0 |
+| M4 Pro · R | 2 / 0 / 0 / 0 / 0 | 60 / 48 / 0 / 0 / 0 |
+| M4 Pro · D | 2 / 0 / 0 / 0 / 0 | 60 / 48 / 0 / 0 / 0 |
 | M5 Max · F | 1 / 0 / 1 / 9 / 1 | 61 / 48 / 0 / 5 / 0 |
 | M5 Max · S | 1 / 0 / 0 / 0 / 0 | 61 / 48 / 0 / 0 / 0 |
 | M5 Max · R | 1 / 0 / 0 / 0 / 0 | 60 / 48 / 0 / 0 / 0 |
@@ -162,6 +200,9 @@ CPU and due times are median per-run P99s for successful handoffs. Command CPU i
 
 | Method | Handoffs | CPU µs | Due µs | Command CPU µs | Miss whole | Miss fraction | Under lease | Stress whole | Stress fraction |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| M4 Pro · S | 9718 | 345.1 | 420.4 | n/a | 0 | 2 | 0 | 108 | 0 |
+| M4 Pro · R | 9718 | 174.8 | 230.1 | n/a | 2 | 0 | 0 | 108 | 0 |
+| M4 Pro · D | 9718 | 193.5 | 260.8 | n/a | 2 | 0 | 0 | 108 | 0 |
 | M5 Max · S | 9719 | 133.1 | 1720.2 | n/a | 1 | 0 | 0 | 108 | 1 |
 | M5 Max · R | 9719 | 78.3 | 151.1 | n/a | 1 | 0 | 0 | 108 | 0 |
 | M5 Max · D | 9720 | 88.3 | 672.3 | n/a | 0 | 0 | 0 | 108 | 0 |
@@ -172,9 +213,13 @@ For each leg measure from the timestamp of the last source movement to the first
 
 | Method | Leg 1 ms | Leg 2 ms | Leg 3 ms | Leg 4 ms | Max ms | Misses | Contact P50 | Contact P99 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| M4 Pro · F | 50.82 | 29.95 | 50.80 | 29.98 | 51.04 | 0 | 9029 | 10465 |
+| M4 Pro · S | 50.15 | 29.32 | 50.15 | 29.32 | 50.28 | 0 | 8360 | 8456 |
+| M4 Pro · R | 50.12 | 29.30 | 50.13 | 29.28 | 50.16 | 0 | 8371 | 8479 |
+| M4 Pro · D | 50.14 | 29.31 | 50.11 | 29.31 | 50.15 | 0 | 8380 | 8499 |
 | M5 Max · F | 50.62 | 29.90 | 50.71 | 29.91 | 52.14 | 0 | 8707 | 9838 |
 | M5 Max · S | 50.09 | 29.24 | 50.08 | 29.25 | 50.37 | 0 | 8351 | 9013 |
 | M5 Max · R | 50.07 | 29.23 | 50.07 | 29.23 | 50.16 | 0 | 8353 | 8480 |
 | M5 Max · D | 50.07 | 29.23 | 50.07 | 29.24 | 50.15 | 0 | 8356 | 8712 |
 
-[Plan](PLAN.md) · [Verifier](report.py) · [M5 Max per-run data](m5/trials.csv) · [M5 Max exact stops](m5/ends.csv) · [M5 Max late requests](m5/late.csv)
+[Plan](PLAN.md) · [Verifier](report.py) · [M4 Pro per-run data](m4/trials.csv) · [M4 Pro exact stops](m4/ends.csv) · [M4 Pro late requests](m4/late.csv) · [M5 Max per-run data](m5/trials.csv) · [M5 Max exact stops](m5/ends.csv) · [M5 Max late requests](m5/late.csv)
