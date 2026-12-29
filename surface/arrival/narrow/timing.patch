@@ -1,0 +1,36 @@
+--- build/paired/delivery.m
++++ build/paired/bench.m
+@@ -1,7 +1,8 @@
+ // Two-slot offscreen CARenderer benchmark. No display link or window.
+ #import "Center.h"
+ #import "Layer.h"
+-#import "Pages.h"
++#import "Narrow.h"
++#import "Selection.h"
+ #import "MeasuredQueue.h"
+ #import "Usage.h"
+ #import "Shapes.h"
+@@ -161,7 +162,7 @@
+     clip.masksToBounds = YES;
+     clip.transform = CATransform3DMakeScale(scale, scale, 1);
+     if (cached)
+-        moving = center ? centerPages(image[0], &bands, H, scale) : relayPages(image[0], W, H, scale);
++        moving = narrowPages(image[0], &bands, H, scale, SelectedParts, SelectedStretch);
+     else {
+         moving = [CALayer layer];
+         moving.frame = clip.bounds;
+@@ -439,11 +440,12 @@
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+         if ((argc != 3 && argc != 5) || !chooseShape("6") || strlen(argv[1]) != 1 ||
+-            !strchr("SBJR", argv[1][0]))
++            !strchr("SBRN", argv[1][0]))
+             return 2;
+         char arm = argv[1][0];
+         cached = arm != 'S';
+-        eventInit(&handler, arm == 'R');
++        limit = arm == 'N' ? SelectedCount : 0;
++        eventInit(&handler, arm == 'R' || arm == 'N');
+         handler.manual = arm == 'S' || arm == 'B';
+         validation = !strcmp(argv[2], "audit");
+         if (argc == 5) {
