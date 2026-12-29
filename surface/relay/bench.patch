@@ -1,13 +1,14 @@
 --- surface/center/bench.m
 +++ build/relay/bench.m
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  // Two-slot offscreen CARenderer benchmark. No display link or window.
  #import "Center.h"
 +#import "Layer.h"
++#import "Pages.h"
  #import "MeasuredQueue.h"
  #import "Usage.h"
  #import "Shapes.h"
-@@ -40,6 +41,15 @@
+@@ -40,6 +42,15 @@
  static size_t stride, storageBytes;
  static double totalPaint;
  
@@ -23,7 +24,7 @@
  static void readInput(void) {
      assert(scanf("%u%lf", &count, &duration) == 2 && count && count <= Capacity && duration > 0. &&
             duration < 20.);
-@@ -48,7 +58,13 @@
+@@ -48,7 +59,13 @@
          Tick *r = rows + i;
          assert(scanf("%lf%u", &r->due, &r->q) == 2 && r->due >= 0 && r->due > prior && r->due < duration &&
                 r->q < (PERIOD << 16));
@@ -38,7 +39,16 @@
          prior = r->due;
      }
      char c;
-@@ -190,35 +206,23 @@
+@@ -146,7 +163,7 @@
+     clip.masksToBounds = YES;
+     clip.transform = CATransform3DMakeScale(scale, scale, 1);
+     if (cached)
+-        moving = center ? centerPages(image[0], &bands, H, scale) : bandPages(image[0], &bands, H, scale);
++        moving = center ? centerPages(image[0], &bands, H, scale) : relayPages(image[0], W, H, scale);
+     else {
+         moving = [CALayer layer];
+         moving.frame = clip.bounds;
+@@ -190,35 +207,23 @@
      pending[k] = NULL;
  }
  
@@ -88,7 +98,7 @@
      r->layer = CACurrentMediaTime();
      [ca beginFrameAtTime:local timeStamp:NULL];
      [ca addUpdateRect:ca.bounds];
-@@ -345,7 +349,7 @@
+@@ -345,7 +350,7 @@
      for (unsigned i = 0; i < 16; ++i)
          @autoreleasepool {
              Tick t = {.q = rows[i % count].q};
@@ -97,7 +107,7 @@
              finishSlot(i % N, NULL);
          }
      recordedTime(timer, mach_absolute_time() + (uint64_t)(rate * .2));
-@@ -356,7 +360,7 @@
+@@ -356,7 +361,7 @@
      // The same fractional phase in the 120 Hz absolute clock for each
      // process in one block. No claim about the physical display phase.
      double period = rate / 120.;
@@ -106,7 +116,7 @@
      MemoryUsage pre = memoryUsage();
      recordedTime(timer, origin);
      struct rusage_info_v6 before = account();
-@@ -364,7 +368,10 @@
+@@ -364,7 +369,10 @@
      for (unsigned i = 0; i < count; i++)
          @autoreleasepool {
              if (!validation) recordedTime(timer, origin + (uint64_t)(rows[i].due * rate));
@@ -118,7 +128,7 @@
              if (validation) {
                  finishSlot(i % N, NULL);
                  checkFrame(i, i % N);
-@@ -399,26 +406,24 @@
+@@ -399,26 +407,24 @@
             after.ri_instructions - before.ri_instructions, ready.footprint, pre.footprint, post.footprint,
             after.ri_lifetime_max_phys_footprint, thermal, hash);
      puts("i,q16,due,arrive,begin,encoded,producer,layer,composition,returned,app_start,app_end,ca_start,ca_end,"
@@ -152,7 +162,7 @@
          if (argc == 5) {
              if (!validation) return 2;
              if (!strcmp(argv[3], "list")) {
-@@ -440,7 +445,7 @@
+@@ -440,7 +446,7 @@
          if (!validation) {
              char *tail = NULL;
              unsigned long n = strtoul(argv[2], &tail, 10);

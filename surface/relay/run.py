@@ -31,6 +31,8 @@ FILES = [
         "surface/relay/" + s
         for s in (
             "PLAN.md",
+            "GEOMETRY.md",
+            "Pages.h",
             "run.py",
             "Relay.h",
             "Layer.h",
