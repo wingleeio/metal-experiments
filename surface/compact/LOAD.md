@@ -1,0 +1,7 @@
+# Separating shader work from the cost of waiting
+
+The first individual-frame blocks showed both short and long GPU times with the same representation. Use a second comparison to expose the cost of shading when there is enough continuous work to measure. This check uses the same immutable input and still has no window, display link, drawable or UI event.
+
+Use the four orders from the [individual-frame plan](PLAN.md) once per scene. Include one quiet interval between orders and before and after the measurements. Use the same classic Metal queue, destination formats and 16-pass batching as the earlier [throughput test](../cache/README.md). Each batch contains consecutive offsets from the actual measured replay. Repeat the whole list or card sequence 16 times in the same order. Use the same four milliseconds per batch across all paths. Count late batches and never skip a pass. Stop at serious thermal pressure. Check the classic Metal outputs against the prior Metal 4 image hashes before timing. Use only the local GPU.
+
+Charge CPU time per pass, GPU duration per pass and gross device GPU energy per pass, including non-renderer activity. Keep quiet intervals separate. Show within-block changes and number of lower observations versus Smooth and linear. No expenditure at this rate can be substituted for device power during a single-user flick. Use the actual archived window trials for presentation evidence.
