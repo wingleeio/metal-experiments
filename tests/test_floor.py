@@ -66,6 +66,18 @@ class FloorTests(unittest.TestCase):
         adjacent = Counter((a, b) for row in active for a, b in zip(row, row[1:]))
         self.assertEqual(adjacent, {(a, b): 2 for a in paths for b in paths if a != b})
 
+    def test_shared_gpu_estimate_charges_all_work_and_keeps_failed_reports(self):
+        a = dict(
+            round=1, label="A", positive=100, submits=100, seconds=2, gpu_mw=1000, evidence="drawable"
+        )
+        b = dict(a, label="B", positive=50, gpu_mw=750)
+        data = {r["metric"]: r for r in deltas.visible([a, b], "A", "B")}
+        self.assertEqual(data["gpu_mw"]["delta"], -250)
+        self.assertEqual(data["gross_uj_per_positive"]["delta"], 10000)
+        for change in ({"evidence": "model"}, {"gpu_mw": None}, {"positive": 0}):
+            costs = deltas.visible([a, dict(b, **change)], "A", "B")
+            self.assertNotIn("gross_uj_per_positive", {r["metric"] for r in costs})
+
     def test_paired_median_and_order_reversal(self):
         rows = [
             dict(round=1, path="A", gpu=10),

@@ -62,9 +62,31 @@ def costs(folder, reference, candidate):
         rows = summarize(folder)["per_block.csv"]
         keys = "gpu_us cpu_us gpu_mw dram_mw cpu_mw gross_uj above_idle_uj gpu_off_pct overruns".split()
         return paired(rows, reference, candidate, "path", keys)
-    rows = report.process(folder)["trials.csv"]
-    fields = [*report.MEDIANS, *report.MAXIMA, *report.TOTALS]
+    return visible(report.process(folder)["trials.csv"], reference, candidate)
+
+
+def visible(trials, reference, candidate):
+    # Scale the observed machine rate to the actual elapsed measurement
+    # interval. This estimates energy per positive report including the
+    # failed work and the rest of the GPU. Missing evidence stays missing.
+    def charged(t):
+        if t.get("evidence") != "drawable" or not t.get("positive") or not t.get("gpu_mw"):
+            return None
+        return t["gpu_mw"] * 1000 * t["seconds"] / t["positive"]
+
+    rows = [dict(t, gross_uj_per_positive=charged(t)) for t in trials]
+    fields = [*report.MEDIANS, *report.MAXIMA, *report.TOTALS, "gross_uj_per_positive"]
     return paired(rows, reference, candidate, "label", fields)
+
+
+def comparisons(suite, trials):
+    if suite in ("api0", "api1"):
+        pairs = [("linear4", "map4"), ("classic", "map4"), ("map4", "pinned")]
+    elif suite in ("rail0", "rail1"):
+        pairs = [("original", "map")]
+    else:
+        return {}
+    return {f"{a}-{b}.csv": visible(trials, a, b) for a, b in pairs}
 
 
 if __name__ == "__main__":

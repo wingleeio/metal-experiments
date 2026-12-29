@@ -1,0 +1,5 @@
+label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,gap_consecutive,gap_gpu_before_previous,gap_present_before_previous,gap_both_before_previous,gap_consecutive_early,gap_regular_input_early,gap_consecutive_with_margin,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
+classic,1506,14,0,1492,0,14,0,2,12,0,0,14,14,14,14,14,12,14,8,2,8,8,0,0,0
+linear4,1500,19,0,1481,0,19,0,0,16,0,0,19,19,19,19,19,15,19,286,4,286,10,276,0,0
+map4,1501,15,0,1486,0,15,0,2,12,0,0,15,15,15,15,15,13,15,14,2,14,14,0,0,0
+pinned,1504,16,0,1488,0,16,0,1,15,0,0,16,16,16,16,16,15,16,60,1,60,14,46,0,0

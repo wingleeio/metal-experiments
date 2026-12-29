@@ -33,6 +33,7 @@ SOURCES = {
     "c4b5d41": "list-lookup cards-lookup lookup contact",
     "9452737": "list-flat cards-flat index0 index1",
     "80ed969": "list-direct cards-direct cadence0 cadence1",
+    "6ddfc3b": "api0 rail0 api1 rail1",
 }
 PARTIAL = {"front-occluded": 5, "front-occluded-2": 8}
 
@@ -133,6 +134,19 @@ def display(folder, archive, stats):
         invalid(folder, path, name, True)
         stats["occluded attempts"] += 1
     result = report.process(folder)
+    extra = deltas.comparisons(name, result["trials.csv"])
+    for rows in extra.values():
+        counts = {r["metric"]: r["pairs"] for r in rows}
+        for k in (
+            "positive",
+            "gpu_mw",
+            "cpu_us_per_positive",
+            "gpu_us_per_positive",
+            "end_mib",
+            "gross_uj_per_positive",
+        ):
+            assert counts[k] == PLAN[name]["rounds"]
+    result.update(extra)
     tables(folder, result)
     assert [r["trial"] for r in result["trials.csv"]] == order
     for row in result["trials.csv"]:

@@ -1,0 +1,17 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+linear4-01,linear4,1117,8.4e-05,2,3,0,3,2,0,0
+map4-01,map4,1135,0.000231,2,2,0,3,1,0,0
+pinned-01,pinned,1137,0.000295,2,2,0,3,1,0,0
+classic-01,classic,1143,8.4e-05,2,2,0,4,0,0,0
+classic-02,classic,1145,0.000295,2,2,0,3,1,0,0
+pinned-02,pinned,1142,0.000116,3,2,0,5,0,0,0
+map4-02,map4,1142,0.000318,3,3,0,5,1,0,0
+linear4-02,linear4,1135,0.000759,2,2,0,3,1,0,0
+map4-03,map4,1146,0.000231,2,2,0,4,0,0,0
+pinned-03,pinned,1134,0.000419,2,2,0,4,0,0,0
+linear4-03,linear4,1145,9.7e-05,2,2,0,4,0,0,0
+classic-03,classic,1133,0.000419,2,2,0,3,1,0,0
+classic-04,classic,1123,0.000419,2,2,0,3,1,0,0
+linear4-04,linear4,1118,7e-05,3,2,0,4,1,0,0
+pinned-04,pinned,1125,8.7e-05,2,2,0,4,0,0,0
+map4-04,map4,1125,0.000231,2,2,0,4,0,0,0
