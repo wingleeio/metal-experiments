@@ -1,0 +1,51 @@
+--- Direct.h
++++ Direct.h
+@@ -123,7 +123,22 @@
+     return (size_t)(__bridge void *)obj;
+ }
+ 
++#import "Reuse.h"
++static void configure(char client) {
++    reuse = client == 'M' || client == 'Z';
++    setupDirect(client == 'M' ? 'D' : client == 'Z' ? 'X' : client);
++    if (reuse) {
++        caQueue = nil;
++        pass = nil;
++        prepareSlots();
++    }
++}
++
+ static void outputFrame(Tick *r, unsigned k, double local, Input *input) {
++    if (reuse) {
++        send4(r, k);
++        return;
++    }
+     if (arm == 'N') {
+         submitFrame(r, k, local, input);
+         return;
+@@ -133,7 +148,7 @@
+     id<MTLCommandBuffer> command = [caQueue commandBuffer];
+     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
+     assert(encoder);
+-    if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:0];
++    if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:1];
+     ScrollView params = {W, H, r->q, 0};
+     scroll_encode(metalPointer(encoder), metalPointer(pipeline), metalPointer(sheet), 0, params);
+     [command commit];
+@@ -142,14 +157,14 @@
+     r->returned = CACurrentMediaTime();
+ }
+ 
+-static void checkOrigins(void) {
++static inline void checkOrigins(void) {
+     assert(validation && arm != 'N');
+     sweep = YES;
+     for (unsigned i = 0; i < PERIOD; i++)
+         @autoreleasepool {
+             rows[i].q = i << 16;
+             outputFrame(rows + i, i % N, 0., NULL);
+-            finishSlot(i % N, NULL);
++            finishOutput(i % N, NULL);
+             checkFrame(i, i % N);
+         }
+     puts("all 3072 integer origins matched");

@@ -1,0 +1,12 @@
+
+// The argument table holds one stable texture and its lookup data.
+// CPU writes only to its own slot's 16-byte viewport.
+pub foreign fn scroll_triangle4(encoder: usize, pipeline: usize, table: usize)
+    needs Foreign
+{
+    let e = int_to_ptr<MTL4RenderCommandEncoder>(encoder).peek()
+    e.setRenderPipelineState(int_to_ptr<MTLRenderPipelineState>(pipeline).peek())
+    e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek(), 3)
+    e.drawPrimitives(3, 0, 3, 1)
+    e.endEncoding()
+}

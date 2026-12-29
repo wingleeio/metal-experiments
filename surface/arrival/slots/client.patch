@@ -1,0 +1,113 @@
+--- client.m
++++ final.m
+@@ -82,6 +82,14 @@
+ static bool tryRetire(unsigned slot, Ticket *t) {
+     Tick *prior = pending[slot];
+     if (!prior) return true;
++    if (reuse) {
++        if (!retire4(slot)) return false;
++        unsigned old = (unsigned)(prior - rows);
++        assert(old < frames);
++        priceCompletion(&history, prior->caEnd - traces[old].enter);
++        t->retiring |= 1u << slot;
++        return true;
++    }
+     id<MTLCommandBuffer> c = composing[slot];
+     assert(c && !drawing[slot] && c.commandQueue == caQueue);
+     MTLCommandBufferStatus state = c.status;
+@@ -137,7 +145,7 @@
+             t->waited = 1;
+             pace(lease);
+         }
+-        finishSlot(slot, r);
++        finishOutput(slot, r);
+         t->decision = CACurrentMediaTime();
+         if (r->waited) t->waited |= 2;
+     }
+@@ -152,7 +160,7 @@
+     t->inflight = !!pending[0] + !!pending[1];
+     assert(t->inflight <= N);
+     if (validation) {
+-        finishSlot(slot, NULL);
++        finishOutput(slot, NULL);
+         checkFrame(frames - 1, slot);
+     }
+     return true;
+@@ -188,7 +196,7 @@
+     setupCPU = cpu();
+     setupWall = CACurrentMediaTime();
+     @autoreleasepool {
+-        setupDirect(arm);
++        configure(arm);
+     }
+     setupWall = CACurrentMediaTime() - setupWall;
+     setupCPU = cpu() - setupCPU;
+@@ -198,10 +206,10 @@
+         cached = image[0] != NULL;
+         originalRows();
+         cached = YES;
+-        fprintf(stderr,"layout %c %u %u %zu\n",arm,pageWidth,pageHeight,storageBytes);
++        fprintf(stderr, "layout %c %u %u %zu\n", arm, pageWidth, pageHeight, storageBytes);
+         if (origins) {
+             checkOrigins();
+-            if (image[0]) CFRelease(image[0]);
++            dropSlots();
+             free(output);
+             free(reference);
+             return close(timer);
+@@ -212,7 +220,7 @@
+         @autoreleasepool {
+             Tick initial = {0};
+             outputFrame(&initial, i % N, epoch - 1. + i / 120., NULL);
+-            finishSlot(i % N, NULL);
++            finishOutput(i % N, NULL);
+         }
+     pace(CACurrentMediaTime() + .15);
+     zero = (ceil(CACurrentMediaTime() * 120) + 3. + phase / 8.) / 120.;
+@@ -237,8 +245,8 @@
+             if (issue(x, x.index)) dirty = 0;
+         }
+     }
+-    finishSlot(0, NULL);
+-    finishSlot(1, NULL);
++    finishOutput(0, NULL);
++    finishOutput(1, NULL);
+     double drain = CACurrentMediaTime();
+     pace(zero + (1737. + 5.) / 120.);
+     double end = CACurrentMediaTime(), used = cpu() - cost;
+@@ -251,7 +259,8 @@
+     if (!validation) {
+         printf("{\"sheet_width\":%u,\"sheet_height\":%u,\"storage\":%zu,\"paint_ms\":%.6f,"
+                "\"setup_ms\":%.6f,\"setup_cpu_ms\":%.6f,\"ready\":%llu,",
+-               pageWidth,pageHeight,storageBytes,totalPaint*1000.,setupWall*1000.,setupCPU*1000.,afterSetup);
++               pageWidth, pageHeight, storageBytes, totalPaint * 1000., setupWall * 1000., setupCPU * 1000.,
++               afterSetup);
+         printf("\"arm\":\"%c\",\"phase\":%u,\"incomplete\":%u,\"requests\":%u,\"attempts\":%u,\"zero\":%.9f,"
+                "\"start\":%.9f,\"drain\":%.9f,\"end\":%.9f,\"cpu_ms\":%.6f,\"instructions\":%llu,\"process_"
+                "nj\":%llu,\"peak\":%llu,\"footprint\":%llu,\"thermal\":%ld,\"mutations\":%u,\"early\":%u,"
+@@ -263,20 +272,20 @@
+         printLog();
+     }
+     ca.layer = nil;
+-    if (image[0]) CFRelease(image[0]);
++    dropSlots();
+     free(output);
+     free(reference);
+     return fflush(stdout) || thermal >= NSProcessInfoThermalStateSerious ? 3 : 0;
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("NFXD", argv[1][0]) || strlen(argv[2]) != 1 ||
+-        !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+-        !chooseShape("6"))
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("DXMZ", argv[1][0]) || strlen(argv[2]) != 1 ||
++        !strchr("01234567", argv[2][0]) ||
++        (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) || !chooseShape("6"))
+         return 2;
+     arm = argv[1][0];
+     origins = !strcmp(argv[3], "sweep");
+-    validation = origins || !strcmp(argv[3],"audit");
++    validation = origins || !strcmp(argv[3], "audit");
+     protect = !validation;
+     loadTape();
+     @autoreleasepool {
