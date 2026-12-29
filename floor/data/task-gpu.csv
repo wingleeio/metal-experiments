@@ -1,0 +1,8 @@
+device,block,path,passes,metal_ms,read_ok,task_delta,timestamp_sets,other_sets
+Apple M5 Max,1,idle,0,0.000000,1,0,1,0
+Apple M5 Max,2,linear,960,64.654042,1,0,1,0
+Apple M5 Max,3,map,960,14.731917,1,0,1,0
+Apple M5 Max,4,idle,0,0.000000,1,0,1,0
+Apple M5 Max,5,map,960,12.775458,1,0,1,0
+Apple M5 Max,6,linear,960,27.338583,1,0,1,0
+Apple M5 Max,7,idle,0,0.000000,1,0,1,0

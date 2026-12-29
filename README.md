@@ -2,6 +2,13 @@
 
 A macOS benchmark for measuring what happens between a scroll event and a displayed frame. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
 
+## New experiments
+
+* [How the signed Chrome and Safari builds handle a flick](physics/README.md) follows contact, axis selection, momentum handoff and the final steps in Chrome 159, Safari 26.4 and Safari 27.0.1 on arm64. The [local observer](physics/observe.html) accepts real scrolling in the browser. The study includes no generated browser gestures or claims about which browser feels smoother.
+* [What the same pixels cost](floor/REPORT.md) compares opaque geometry, indexed compute, presentation workers and idle memory. Indexed compute saved about 58 MiB in the 120 Hz comparisons. The cards lost more positions, so Glide remains the reference. In a 24-pair study, reported lag fell by one refresh in 324 of 327 wrong-distance steps that had regular display spacing.
+
+After [building](#build-on-a-mac), run `./lab/build-tools.sh`. Use `./WheelProbe.command` to inspect direction changes and slow movement from the trackpad in this view. Use `./Floor.command --bench --cards --power` for a repeatable renderer comparison with optional device-wide power readings. Run `python3 floor/verify.py` to audit the stored measurements without a GPU. [Mac kit instructions](lab/README.md)
+
 ## Test the last few pixels of a flick
 
 A flick can end in two-pixel jumps even when every submitted drawable appears. [The momentum study](lab/REPORT.md) separates position quantization from missed display opportunities, then tests fractional coverage and a bounded response on real Apple GPUs. The [new data](lab/data) and [original 244 trials](results) include the frame logs.

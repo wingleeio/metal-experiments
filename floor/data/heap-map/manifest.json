@@ -1,0 +1,29 @@
+{
+  "files": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Metal4.m": "46fb4d4c795ed56056399af044bac2676c2c8225ad271f50e2d3440448505001",
+    "src/Pack.c": "dc598bb9ee701acbecb6c12d6b365f07aafb18e7fdbb8e1f387ea1801c79497b",
+    "src/Pack.h": "5169a9993a04d7bfb261b0befd9f60e5a996db103a26d659e1923dde9709936e",
+    "src/Renderer.h": "372bd37ce0c13a553888fb26211034258f2a740db0233f19a6fb29b05fbf4afe",
+    "src/Renderer.m": "85828bbe27e2d90891670cc8b6d63f5b7392cdecb01b584152698211445f2e1b",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/WheelFields.h": "f361144706933b0f99ac11d6ae3edb71422eeabfbb73c9aadc16ba8126b2d5a1",
+    "src/dream.assume": "292cb559409c3d8c1f609352a8652e24689f2aaf63a49730983e9f13bcf75616",
+    "src/main.m": "727356d71c7157faab7b1b84709d1277808ce0cef6b6cc61f99f2ecfcf083292",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "d6d61e1f57de288511fac48253adac49a32b18a8be2257edd4c5529e95863647",
+    "src/scroll.metal": "e9c6b6b07e37bef3270ecc51616d5387771d946f297fe4b6576d1522d57b4b82",
+    "scripts/allocations.py": "ff70b7fc6238238531e10dfd24310a834c77398c7fda1cdf9e7ff5049076249f",
+    "scripts/call_sites.py": "c890fc0388355a080bf5bd70b90cb1ebc7de3c9df3c1fcdb92c396b6e2de4f6e",
+    "build.sh": "90b6be49be32a1cf1ef7371c321b49431f490a3cc7b75aa6d047c85804492c59",
+    "lab/heap.py": "47f1dcc57966f486f673a819a641b491b550a1bf13e3d56bd8cc0b95d88b9182"
+  },
+  "exe": "76875609b64cb1ad2fde8afa07d04515c09118bfea9b9710a4c49c1d7616915f",
+  "calls": "389ee0f70523513cd196159c8f833e588ef440bc94d9b699364f60706c1e5f02"
+}

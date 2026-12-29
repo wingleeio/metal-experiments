@@ -1,0 +1,8 @@
+device,block,path,passes,metal_ms,read_ok,task_delta,timestamp_sets,other_sets
+Apple M4 Pro,1,idle,0,0.000000,1,0,1,0
+Apple M4 Pro,2,linear,960,78.943917,1,0,1,0
+Apple M4 Pro,3,map,960,47.542208,1,0,1,0
+Apple M4 Pro,4,idle,0,0.000000,1,0,1,0
+Apple M4 Pro,5,map,960,51.475417,1,0,1,0
+Apple M4 Pro,6,linear,960,65.971000,1,0,1,0
+Apple M4 Pro,7,idle,0,0.000000,1,0,1,0

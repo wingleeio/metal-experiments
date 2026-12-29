@@ -1,0 +1,12 @@
+kind,innermost_lab_frame,next_external_frame,block_bytes,events
+ALLOC,-[Lab consume:update:],(com.apple.Metal) MTLDispatchListAppendBlock,16,240
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue commandBuffer],880,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue commandBuffer],64,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue commandBuffer],56,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandQueue commandBuffer],128,120
+ALLOC,-[Renderer encode:into:offset:scene:generation:slot:mode:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer computeCommandEncoder],144,120
+ALLOC,scroll_lookup,(com.apple.AGXMetalG17X) -[AGXG17XFamilyComputeContext dispatchThreads:threadsPerThreadgroup:],40,120
+ALLOC,-[Lab consume:update:],(com.apple.QuartzCore) -[CAMetalDrawable addPresentedHandler:],16,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer commit],64,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer commit],56,120
+ALLOC,-[Lab consume:update:],(com.apple.AGXMetalG17X) -[AGXG17XFamilyCommandBuffer commit],40,120

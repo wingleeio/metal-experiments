@@ -18,6 +18,7 @@ import report
 import work
 from analyze import write_table
 from score import sha
+import heap
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "floor/data"
@@ -252,7 +253,40 @@ def contexts(name, modes, trials):
     return order
 
 
+def profile(folder, stats):
+    manifest = json.loads((folder / "manifest.json").read_text())
+    validate_manifest(manifest["files"], source_hashes("114c08c"))
+    rows = heap.analyze(folder, indexed=True)
+    tables(folder, {"summary.csv": rows})
+    assert len(rows) == 8
+    for row in rows:
+        metal4 = row["case"].split("-")[0].endswith("4")
+        assert row["vm_events"] == row["vm_bytes"] == 0
+        assert row["heap_events_per_frame"] == (25 if metal4 else 12)
+        assert row["heap_bytes_per_frame"] == (2109 if metal4 else 1520)
+        with (folder / (row["case"] + ".csv")).open() as f:
+            assert all(
+                line["next_external_frame"].startswith("(com.apple.") for line in csv.DictReader(f)
+            )
+        stats["separately profiled submits"] += row["submissions"]
+
+
+def ledger(name, device):
+    rows = records(name)
+    assert [r["path"] for r in rows] == ["idle", "linear", "map", "idle", "map", "linear", "idle"]
+    for n, r in enumerate(rows, 1):
+        assert r["device"] == device and int(r["block"]) == n
+        assert r["read_ok"] == "1" and r["task_delta"] == "0"
+        assert r["timestamp_sets"] == "1" and r["other_sets"] == "0"
+        if r["path"] == "idle":
+            assert int(r["passes"]) == 0 and float(r["metal_ms"]) == 0
+        else:
+            assert int(r["passes"]) == 960 and float(r["metal_ms"]) > 0
+
+
 def diagnostics():
+    ledger("task-gpu", "Apple M5 Max")
+    ledger("task-gpu-m4", "Apple M4 Pro")
     assert pixels("pixels-final") == pixels("pixels-m4") == 5363830800
     assert (DATA / "pixels-final.csv").read_bytes() == (DATA / "pixels-m4.csv").read_bytes()
     assert pixels("pixels") * 3 == pixels("pixels-final") * 2
@@ -319,6 +353,8 @@ def verify():
                 offscreen(directory, archive, stats)
             else:
                 display(directory, archive, stats)
+    folders.remove("heap-map")
+    profile(DATA / "heap-map", stats)
     assert not folders
     diagnostics()
     for key, count in stats.items():

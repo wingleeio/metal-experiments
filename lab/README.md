@@ -37,6 +37,8 @@ Run `./lab/package.sh build/Glide` on a source Mac with the toolchain. Copy the 
 
 The package contains the Dream static library, generated header, compiled Metal shaders, host sources, launcher and tests. The host executable is built locally. The destination needs no separate Dream or Metal shader compiler. The compiled artifacts are for local transfer. Build again for a different SDK or unsupported OS. The linker verifies the package manifest before compiling. Use only a trusted package.
 
+The kit also includes the [resource comparisons](../floor/REPORT.md) and [browser inspection tools](../physics/README.md). Run the pixel checks with `./floor/check.sh`, `./floor/check.sh --lookup`, `./floor/check.sh --flat` and `./floor/check.sh --indexed4`. Use `./floor/ledger.sh` to check task GPU accounting. Try `./Floor.command --mode glide-map --metal4 --bench --cards --power` for a generated renderer comparison. Omit `--power` for timing alone. On a fixed 120 Hz display, try adding `--on-demand 2 --submit-on-worker` in a separate run. Use `./WheelProbe.command --seconds 30` for local trackpad measurements. Open `physics/observe.html` from disk in Safari and Chrome to observe real gestures privately. Timing and power tests should run separately from binary inspection.
+
 ## Audit and inspect without a GPU
 
 The audit uses Python 3.9 or later and the standard library. These commands only read the published measurements. Generating a viewer writes one local HTML file.
@@ -87,7 +89,7 @@ python3 lab/throughput.py build/repeat-trim --measure --trim
 python3 lab/throughput.py build/repeat-fractional --measure --fractional
 ```
 
-The heap diagnostic needs Apple's `malloc_history` and an arm64 build. It adds markers in a temporary source copy, profiles only child processes started for the test and groups the call sites without storing raw heap logs. Never run allocation diagnostics during timing tests. The pair test runs a second process. The offscreen throughput test heavily exercises the GPU for short blocks. Run it separately from display timing. The optional [power reader](energy.m) uses a private macOS interface in a separate research executable. It is excluded from the renderer and portable kit. Some macOS versions lack usable counters. Measurements requiring energy stop when the reader or its coverage checks fail. Use `gap`, `scheduling`, `validation`, or the launchers for timing without it. Avoid shipping the reader in an application.
+The heap diagnostic needs Apple's `malloc_history` and an arm64 build. It adds markers in a temporary source copy, profiles only child processes started for the test and groups the call sites without storing raw heap logs. Never run allocation diagnostics during timing tests. The pair test runs a second process. The offscreen throughput test heavily exercises the GPU for short blocks. Run it separately from display timing. The optional [power reader](energy.m) uses a private macOS interface in a separate research executable. The renderer does not link it. The portable research kit builds it as a separate executable and the manual launcher only runs it with `--power`. Some macOS versions lack usable counters. Measurements requiring energy stop when the reader or its coverage checks fail. Use `gap`, `scheduling`, `validation`, or the launchers for timing without it. Avoid shipping the reader in an application.
 
 ## Files that matter
 

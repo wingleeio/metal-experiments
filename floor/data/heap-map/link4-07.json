@@ -1,0 +1,32 @@
+{
+  "arguments": [
+    "--warmup",
+    "0.25",
+    "--seconds",
+    "7",
+    "--input",
+    "replay",
+    "--replay-motion",
+    "coast.csv",
+    "--mode",
+    "glide-map",
+    "--filter",
+    "paced",
+    "--metal4",
+    "--cards",
+    "--width",
+    "1531",
+    "--height",
+    "961",
+    "--confirm-first"
+  ],
+  "begin": 60,
+  "bytes": 253080,
+  "csv_sha256": "b1e68c455ce35dcdfcfee930a7dfcba80734701d96c49e3279497779e797b272",
+  "end_exclusive": 180,
+  "events": 3000,
+  "instrumented_binary_sha256": "bc1c3a35d70d7ff7a250debe68476162f7225862dbcc9354547689456b48c880",
+  "source_sha256": "c508f6bf3af2d483e1e825cfa4ff068a01e8bcdb0f211bbaccf4530b8c9c0f6b",
+  "submissions": 120,
+  "test": "link4-07"
+}
