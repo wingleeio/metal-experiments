@@ -1,0 +1,22 @@
+--- build/paired/prior.m
++++ build/paired/bench.m
+@@ -1,7 +1,9 @@
+ // Two-slot offscreen CARenderer benchmark. No display link or window.
+ #import "Center.h"
+ #import "Layer.h"
+-#import "Pages.h"
++#import "Narrow.h"
++static unsigned parts;
++static bool stretch;
+ #import "MeasuredQueue.h"
+ #import "Usage.h"
+ #import "Shapes.h"
+@@ -163,7 +165,7 @@
+     clip.masksToBounds = YES;
+     clip.transform = CATransform3DMakeScale(scale, scale, 1);
+     if (cached)
+-        moving = center ? centerPages(image[0], &bands, H, scale) : relayPages(image[0], W, H, scale);
++        moving = narrowPages(image[0], &bands, H, scale, parts, stretch);
+     else {
+         moving = [CALayer layer];
+         moving.frame = clip.bounds;

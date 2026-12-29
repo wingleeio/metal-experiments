@@ -1,0 +1,24 @@
+--- surface/arrival/client.m
++++ build/paired/client.m
+@@ -29,15 +29,20 @@
+     checkFrame(i, i % N);
+ }
+ int main(int argc, const char **argv) {
+-    if (argc != 3 || strlen(argv[1]) != 1 || !strchr("JR", argv[1][0]) ||
++    if (argc != 4 || strlen(argv[3]) != 3 || !strchr("024", argv[3][0]) ||
++        !strchr("123", argv[3][1]) || !strchr("cs", argv[3][2]) || strlen(argv[1]) != 1 || !strchr("JR", argv[1][0]) ||
+         (strcmp(argv[2], "1") && strcmp(argv[2], "2")) || !chooseShape("6"))
+         return 2;
+     @autoreleasepool {
+         scale = argv[2][0] - '0';
++        limit = argv[3][0] - '0';
++        parts = argv[3][1] - '0';
++        stretch = argv[3][2] == 'c';
+         cached = validation = YES;
+         eventInit(&owner, argv[1][0] == 'R');
+         prepareSource();
+         prepareCompositor();
++        fprintf(stderr, "layers %lu\n", (unsigned long)moving.sublayers.count);
+         originalRows();
+         epoch = CACurrentMediaTime() + 3600.;
+         puts("i,q16,sha256,max_error,different,numerator,denominator");
