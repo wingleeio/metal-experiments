@@ -1,0 +1,38 @@
+--- Viewport.h
++++ Viewport.h
+@@ -55,8 +55,10 @@
+     return result;
+ }
+ 
++#import "Adapter.h"
++
+ static void setupViewport(void) {
+-    bool direct = arm == 'L' || arm == 'A';
++    bool direct = arm != 'F';
+     if (direct) {
+         device = MTLCreateSystemDefaultDevice();
+         assert(device && PERIOD == 3072);
+@@ -87,6 +89,12 @@
+             sheet = prepared.filteredPage.texture;
+             pageHeight = (unsigned)sheet.height;
+             assert(!image[0]);
++            if (arm == 'S' || arm == 'R' || arm == 'D') {
++                setupPatches(prepared);
++                prepared = nil;
++                sheet = nil;
++                return;
++            }
+         }
+         caQueue = [device newCommandQueueWithMaxCommandBufferCount:8];
+         assert(caQueue);
+@@ -145,6 +153,10 @@
+ 
+ static void viewportFrame(Tick *r, unsigned k, Ticket *t) {
+     r->arrive = CACurrentMediaTime();
++    if (patches) {
++        patchFrame(r, k, t);
++        return;
++    }
+     if (t && t->lane) {
+         target = extra[t->lane - 1];
+         r->returned = CACurrentMediaTime();

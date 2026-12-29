@@ -13,3 +13,6 @@ surface/bands/build.sh whitespace=-blank-at-eof
 surface/center/build.sh whitespace=-blank-at-eof
 # Preserve the exact source hash of the two-device shader comparison.
 surface/arrival/direct/page.metal whitespace=-blank-at-eof
+# These exact scripts are inputs to the stored GPU image captures.
+engine/entry/application.sh whitespace=-blank-at-eof
+engine/anchor/application.sh whitespace=-blank-at-eof

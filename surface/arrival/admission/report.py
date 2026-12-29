@@ -51,10 +51,12 @@ def costs(
     policy=None,
     readonly_rows=False,
     previews=False,
+    cpu_patch=False,
     require_return=False,
 ):
     # A ready immutable texture can bypass render slots. Never charge it a
     # fictional GPU interval or offer it before the host has handed it off.
+    assert not cpu_patch or (require_return and policy == "N" and not readonly_rows and not previews)
     assert not previews or readonly_rows
     assert not readonly_rows or (require_return and policy == "N")
     scenario, block, phase, arm = spec
@@ -175,8 +177,13 @@ def costs(
                 cursor ^= 1
             assert slot == r["slot"] == cursor and busy[slot] is None
             cursor ^= 1
-            assert r["submit"] <= r["start"] < r["end"] <= m["drain"]
-            busy[slot] = r
+            if cpu_patch:
+                # CPU mutation also requires a write slot. Its lease ends
+                # synchronously at handoff in this producer-only workload.
+                assert not r["start"] and not r["end"] and r["backing"] > 0
+            else:
+                assert r["submit"] <= r["start"] < r["end"] <= m["drain"]
+                busy[slot] = r
         prior = r["returned"]
         r["ready"] = max(prior, r["end"]) if require_return else r["end"]
         assert r["inflight"] == sum(bool(x) for x in busy)

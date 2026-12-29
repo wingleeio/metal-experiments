@@ -28,10 +28,10 @@ def trajectory(base, original, kit=package):
     return points, tapes, blobs
 
 
-def images(folder, m, tapes, reference, arms=ARMS, depth=DEPTH):
+def images(folder, m, tapes, reference, arms=ARMS, depth=DEPTH, origins=705):
     baseline = report.direct.readcsv(folder / "F.csv")
     seq = [(r[1] / 120.0, r[4]) for r in tapes["normal"] if not r[0] and r[2]]
-    assert len(seq) == 1215 and sum(q % 65536 == 0 for _, q in seq) == 705
+    assert len(seq) == 1215 and sum(q % 65536 == 0 for _, q in seq) == origins
     checks = m["checks"]
     assert set(checks) == set(arms)
     size = 0
@@ -57,14 +57,14 @@ def images(folder, m, tapes, reference, arms=ARMS, depth=DEPTH):
         yield dict(arm=k, origins=3072, storage=v["storage"], **q)
 
 
-def expected(tapes, autonomous=False):
+def expected(tapes, autonomous=False, owner=None):
     # A separate prefix-only replay advances the owner without any look at
     # the next event. Reproduce both predictions even for skipped requests.
     with TemporaryDirectory() as d:
         tmp = Path(d)
         base = tmp / "owner"
         exe = tmp / "replay"
-        binary = package.control.build.build(base, "bounded")
+        binary = owner(base) if owner else package.control.build.build(base, "bounded")
         subprocess.run(
             [
                 "cc",
@@ -100,8 +100,8 @@ def expected(tapes, autonomous=False):
         return result
 
 
-def price(folder, m, tapes, depth=DEPTH, autonomous=False):
-    forecasts = expected(tapes, autonomous)
+def price(folder, m, tapes, depth=DEPTH, autonomous=False, owner=None):
+    forecasts = expected(tapes, autonomous, owner)
     totals = []
     for group, block, phase, arm in m["schedule"]:
         key = f"{group}-{block}-{arm}"

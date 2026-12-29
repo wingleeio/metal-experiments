@@ -7,6 +7,7 @@ from statistics import median
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from lab.recordings import recorded_chips
 from engine.views import package
 from engine.views.package import HERE, digest, sha
 from surface.arrival.direct import host, report as direct
@@ -67,7 +68,7 @@ def sources(folder, m, build, tapes, kit=package, headers=(), materials=None):
         tapes,
         package.component,
         "component",
-        extension=(name, shader, kit.HERE / "client.patch", *headers),
+        extension=(name, shader, getattr(kit, "CLIENT_PATCH", kit.HERE / "client.patch"), *headers),
     )
     assert len(bytes.fromhex(m["inputs"][f"build/{name}/check"])) == 32
 
@@ -107,7 +108,7 @@ def missed(r):
     return bool(r["code"]) or ready(r) > r["due"] + base.PERIOD
 
 
-def details(folder, row, tape, energy, ends, late, readers, writers, preview=""):
+def details(folder, row, tape, energy, ends, late, readers, writers, preview="", patched=""):
     group, n, k = map(row.get, ("scenario", "block", "arm"))
     ident = dict(scenario=group, block=n, arm=k)
     m, attempts, events = base.read(folder / f"{group}-{n}-{k}.log.gz")
@@ -120,7 +121,7 @@ def details(folder, row, tape, energy, ends, late, readers, writers, preview="")
     assert len(commands) + len(views) == row["submitted"]
     for r in done:
         hit = k in preview and bool(r["lane"])
-        assert ((k in readers and not r["q16"] % 65536) or hit) == (r["end"] == 0.0)
+        assert (k in patched or (k in readers and not r["q16"] % 65536) or hit) == (r["end"] == 0.0)
     assert union((r["start"], r["end"]) for r in commands) * 1000 == row["gpu_ms"]
     assert sum(map(missed, wanted)) == row["missed"]
     assert all(r["code"] in (0, 1, 2) for r in attempts)
@@ -218,7 +219,7 @@ def details(folder, row, tape, energy, ends, late, readers, writers, preview="")
         contact_ready_p99_us=base.pct(age),
         exact_max_ms=max(exact),
         exact_median_ms=median(exact),
-        active_gpu_pct=100.0 - residency["gpu_off_pct"],
+        active_gpu_pct=100.0 - residency["gpu_off_pct"] if residency else None,
         cpu_with_setup_ms=row["cpu_ms"] + row["setup_cpu_ms"],
         gpu_with_paint_ms=row["gpu_ms"] + row["paint_ms"],
         measured_gpu_mj=counters["gpu_mw"] * counters["energy_seconds"],
@@ -263,6 +264,9 @@ def check(
     extra=None,
     preview="",
     check_preview=None,
+    patched="",
+    check_patches=None,
+    unpainted="",
 ):
     m = json.loads((folder / "environment.json").read_bytes())
     with TemporaryDirectory() as d:
@@ -278,6 +282,8 @@ def check(
     if m["mode"] != "audit":
         if preview:
             data.update(check_preview(folder, m, tapes))
+        if check_patches:
+            data.update(check_patches(folder, m, tapes))
         trials = list(
             direct.trials(
                 folder,
@@ -285,15 +291,35 @@ def check(
                 points,
                 tapes,
                 lambda: ordering(kit.ARMS),
-                "",
+                unpainted,
                 view_arm=readers,
                 precalculated=preview,
+                patched=patched,
             )
         )
         energy = meter(folder)
         ends, late = [], []
         for row in trials:
-            details(folder, row, tapes[row["scenario"]], energy, ends, late, readers, writers, preview)
+            details(
+                folder,
+                row,
+                tapes[row["scenario"]],
+                energy,
+                ends,
+                late,
+                readers,
+                writers,
+                preview,
+                patched,
+            )
+        # State ticks and measured energy are independent channels. If an
+        # interval has no residency, leave that trial and its aggregate blank.
+        # Never estimate a missing tick or drop a timing or energy interval.
+        unknown = {(t["scenario"], t["arm"]) for t in trials if t["active_gpu_pct"] is None}
+        if unknown:
+            for t in trials:
+                if t["active_gpu_pct"] is None:
+                    t["active_gpu_pct"] = float("nan")
         data.update(
             trials=trials,
             ends=ends,
@@ -301,6 +327,19 @@ def check(
             summary=list(summary(trials, kit.ARMS)),
             differences=list(base.differences(trials, pairs, EXTRA)),
         )
+        if unknown:
+            for t in trials:
+                if t["active_gpu_pct"] != t["active_gpu_pct"]:
+                    t["active_gpu_pct"] = ""
+            for t in data["summary"]:
+                if (t["scenario"], t["arm"]) in unknown:
+                    t["active_gpu_pct"] = ""
+            data["differences"] = [
+                t
+                for t in data["differences"]
+                if t["metric"] != "active_gpu_pct"
+                or all((t["scenario"], t[k]) not in unknown for k in ("reference", "arm"))
+            ]
         if m["mode"] == "time":
             data["paired"] = list(direct.pairs(trials, pairs))
             if extra is not None:
@@ -316,6 +355,21 @@ def check(
                 "commands",
                 *(f"{k} {r[k]:.2f}" for k in ("cpu_ms", "gpu_ms", "end_mib", "gpu_mw", "exact_max_ms")),
             )
+    if patched and m["mode"] != "audit":
+        # An empty interval list has zero total duration but no percentile.
+        for group in ("summary", "trials"):
+            for row in data[group]:
+                if row["arm"] not in patched:
+                    continue
+                assert not row["commands"] and not row["gpu_ms"]
+                for key in ("gpu_p99_us", "command_p99_us", "max_gpu_p99_us"):
+                    if key in row:
+                        row[key] = ""
+        data["differences"] = [
+            r
+            for r in data["differences"]
+            if not (r["arm"] in patched and r["metric"] in ("gpu_p99_us", "command_p99_us"))
+        ]
     for k, rows in data.items():
         compare.table(folder / f"{k}.csv", rows, write)
     print("Checked", m["machine"], m["mode"])
@@ -333,7 +387,7 @@ def cli(here, reference_root=None, **options):
         check(a.folder.resolve(), a.write, a.reference, **options)
     else:
         assert not a.write and not a.reference
-        for k in ("m4", "m5"):
+        for k in recorded_chips(here.name):
             check(here / k, False, (reference_root or here.parent) / k, **options)
 
 

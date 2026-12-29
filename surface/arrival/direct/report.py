@@ -200,7 +200,16 @@ def pairs(rows, comparisons=PAIRS):
 
 
 def trials(
-    folder, m, points, tapes, order=host.ordering, unpainted="D", *, view_arm=None, precalculated=""
+    folder,
+    m,
+    points,
+    tapes,
+    order=host.ordering,
+    unpainted="D",
+    *,
+    view_arm=None,
+    precalculated="",
+    patched="",
 ):
     assert m["mode"] in ("time", "probe")
     plan = list(order())
@@ -225,6 +234,7 @@ def trials(
             require_return=view_arm is not None,
             readonly_rows=view_arm is not None and k in view_arm,
             previews=k in precalculated,
+            cpu_patch=k in patched,
         )
         q, frames, events = base.read(folder / f"{group}-{n}-{k}.log.gz")
         assert (

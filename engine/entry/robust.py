@@ -14,20 +14,27 @@ from surface.arrival import interrupt, clock
 from surface.arrival.phase import compare
 
 
-def groups():
+def groups(final):
     yield from shifted.plans()
-    for label, seed in (("fifth", 4273985), ("sixth", 7314397)):
+    cases = [("fifth", 4273985), ("sixth", 7314397)]
+    if final:
+        cases.append(("seventh", 6204089))
+    for label, seed in cases:
         rng = Random(seed)
         phases = rng.sample(range(8333), 8)
         yield label, rng.sample(range(-5000, 6001), 5), False, phases
 
 
-def verify(write):
+def verify(write, final):
+    mode = "carry" if final else "both"
+    directory = HERE / "confirmed" if final else HERE
+    if write:
+        directory.mkdir(exist_ok=True)
     if not __debug__:
         raise RuntimeError("Run with assertions.")
     with TemporaryDirectory() as temp:
         root = Path(temp)
-        clients = {"R": generate(root / "base", "base"), "entry": generate(root / "change", "both")}
+        clients = {"R": generate(root / "base", "base"), "entry": generate(root / "change", mode)}
         for binary in clients.values():
             interrupt.exercise(binary)
         phases = Random(109714).sample(range(1, 8333), 32)
@@ -38,13 +45,13 @@ def verify(write):
             traces = [clock.timeline(scene, phase) for scene, phase in sample]
             a, b = [clock.evaluate(traces, exe) for exe in clients.values()]
             for (scene, phase), old, new in zip(sample, a, b):
-                for rule, series in zip(("base", "both"), (old, new)):
+                for rule, series in zip(("base", mode), (old, new)):
                     fresh.extend(motion.evaluate(series, old, scene, phase, rule, []))
-        compare.table(HERE / "phases.csv", fresh, write)
+        compare.table(directory / "phases.csv", fresh, write)
         print("Scored", len(fresh), "uninterrupted endings across shifted phases", flush=True)
         stats = []
         all_changes = []
-        for group, offsets, middle, phases in groups():
+        for group, offsets, middle, phases in groups(final):
             scores = compare.held(clients, offsets, middle, True, dict.fromkeys(clients, "R"), phases)
             base = [r for r in scores if r["arm"] == "R"]
             changed = [r for r in scores if r["arm"] == "entry"]
@@ -63,11 +70,13 @@ def verify(write):
                 flush=True,
             )
         stats.append(shifted.metrics("all", "entry", all_changes))
-        compare.table(HERE / "pauses.csv", all_changes, write)
-        compare.table(HERE / "sensitivity.csv", stats, write)
+        compare.table(directory / "pauses.csv", all_changes, write)
+        compare.table(directory / "sensitivity.csv", stats, write)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--write", action="store_true")
-    verify(cli.parse_args().write)
+    cli.add_argument("--final", action="store_true")
+    options = cli.parse_args()
+    verify(options.write, options.final)
