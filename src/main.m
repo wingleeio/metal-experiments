@@ -515,7 +515,7 @@ static void deliver(void *context) {
     layer = [CAMetalLayer layer];
     layer.device = renderer->device;
     layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    layer.framebufferOnly = config.mode != GlideCompute && config.mode != GlideLookup;
+    layer.framebufferOnly = config.mode != GlideCompute && !indexedScene(config.mode);
     layer.presentsWithTransaction = NO;
     layer.displaySyncEnabled = YES;
     layer.maximumDrawableCount = config.drawableCount;
@@ -1404,7 +1404,7 @@ static void usage(int code) {
         "  --mode "
         "retained|packed|trimmed|glide|glide-trim|glide-linear|glide-compact|glide-spans|glide-batches|glide-"
         "empty|glide-"
-        "cache|glide-compute|glide-lookup|rebuild|"
+        "cache|glide-compute|glide-lookup|glide-map|glide-pair|rebuild|"
         "baked|clear  --driver "
         "split|main|legacy|ahead|ticket|demand|ca|layer\n"
         "  --wheel-fields FILE (local wheel view only, no replay)\n"
@@ -1556,6 +1556,8 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "glide-cache", GlideCache)
         PICK("mode", mode, "glide-compute", GlideCompute)
         PICK("mode", mode, "glide-lookup", GlideLookup)
+        PICK("mode", mode, "glide-map", GlideMap)
+        PICK("mode", mode, "glide-pair", GlidePair)
         PICK("mode", mode, "rebuild", Rebuild)
         PICK("mode", mode, "baked", Baked)
         PICK("mode", mode, "clear", Clear)
@@ -1604,7 +1606,7 @@ static Settings options(int argc, const char **argv) {
         (c.retireMS &&
          (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
-        ((colorCache(c.mode) || c.mode == GlideLookup) && (c.four || c.counters || c.document != None)) ||
+        ((colorCache(c.mode) || indexedScene(c.mode)) && (c.four || c.counters || c.document != None)) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.fields && (c.input != Wheel || c.record || c.motion || !c.csv || !strcmp(c.csv, c.fields) ||
                       c.verify || !fractional(c.mode) || c.delayMS || c.leadMS)) ||

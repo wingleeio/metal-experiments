@@ -23,6 +23,12 @@ MATERIALS = "I" + "SBIBSI" * 6
 NAMES["B"] = "batches"
 LOOKUP = "I" + "STITSI" * 6
 NAMES["T"] = "lookup"
+NAMES.update(M="map", P="pair")
+# A balanced four-treatment crossover. Each path runs twice in each position,
+# and each ordered pair of neighbors occurs twice inside active blocks.
+FLAT = "I" + "".join(
+    "".join("STMP"[(k + i) % 4] for k in [0, 1, 3, 2]) + "I" for i in [0, 1, 2, 3, 3, 2, 1, 0]
+)
 ORDER = [0, 1, 5, 2, 4, 3]
 SCHEDULE = "I" + "".join(
     "".join(KEYS[(k + i) % len(KEYS)] for k in ORDER) + "I" for i in range(len(KEYS))
@@ -89,7 +95,7 @@ def summarize(folder):
     meta = json.loads((folder / "manifest.json").read_text())
     schedule = meta["schedule"]
     assert (
-        schedule in (SCHEDULE, PAIRED, MATERIALS, LOOKUP)
+        schedule in (SCHEDULE, PAIRED, MATERIALS, LOOKUP, FLAT)
         and not meta["exit_status"]
         and not meta["meter_status"]
     )
@@ -100,7 +106,7 @@ def summarize(folder):
     with (folder / "blocks.csv").open() as stream:
         raw = list(csv.DictReader(stream))
     assert "".join(r["path"] for r in raw) == schedule
-    span = 7 if schedule == SCHEDULE else 3
+    span = 7 if schedule == SCHEDULE else 5 if schedule == FLAT else 3
     rows = []
     for i, r in enumerate(raw):
         start, end = float(r["start"]), float(r["end"])
@@ -180,14 +186,27 @@ if __name__ == "__main__":
         "--lookup", action="store_true", help="12 adjacent pairs of opaque render and compute"
     )
     kind.add_argument("--paired", action="store_true", help="12 adjacent linear and opaque pairs")
+    kind.add_argument(
+        "--flat", action="store_true", help="Eight rounds of opaque, lookup and two flat group maps"
+    )
     p.add_argument("--scene", choices=("list", "cards"), default="list")
     a = p.parse_args()
+    if a.flat and a.measure == "saturated":
+        p.error("The four-path comparison requires fixed work.")
     if a.measure:
         run(
             a.folder,
             a.scene,
             a.measure,
-            LOOKUP if a.lookup else MATERIALS if a.materials else PAIRED if a.paired else SCHEDULE,
+            FLAT
+            if a.flat
+            else LOOKUP
+            if a.lookup
+            else MATERIALS
+            if a.materials
+            else PAIRED
+            if a.paired
+            else SCHEDULE,
         )
     tables = summarize(a.folder)
     for key, rows in tables.items():

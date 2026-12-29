@@ -431,3 +431,29 @@ size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, 
     }
     return used;
 }
+
+bool mapScene(uint32_t *entries, size_t count, const LookupScene *scene, size_t words, uint32_t width) {
+    if (!entries || !scene || !count || count != mapCount(width) || !words || words > LookupLimit) return false;
+    size_t groups = (width + GroupX - 1) / GroupX;
+    for (unsigned y = 0; y < PackRows * PackHeight; ++y) {
+        size_t start = scene->lines[y];
+        if (start > words || words - start < groups) return false;
+        for (unsigned g = 0; g < groups; ++g) {
+            uint32_t owner = scene->owners[start + g];
+            if (owner & LookupIndirect) {
+                uint32_t mixed = scene->lines[y] + owner - LookupIndirect;
+                unsigned length = width - g * GroupX;
+                if (length > GroupX) length = GroupX;
+                if (mixed > words || words - mixed < length) return false;
+                owner = 0x80000000u | mixed;
+            } else if (owner < 64) {
+                owner = scene->source.colors[owner] & 0xffffffu;
+            } else {
+                if (owner >= 64 + SpanLimit) return false;
+                owner |= 0x40000000u;
+            }
+            *entries++ = owner;
+        }
+    }
+    return true;
+}

@@ -1,0 +1,17 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+linear-01,linear,1069,0.01463,8,5,0,9,3,1,0
+opaque4-01,opaque4,1149,0.008001,7,4,0,8,3,0,0
+lookup-01,lookup,1151,0.008217,9,5,0,10,4,0,0
+opaque-01,opaque,1149,0.008264,8,5,0,9,4,0,0
+opaque-02,opaque,1077,0.016462,7,5,0,8,3,1,0
+lookup-02,lookup,1057,0.015799,8,21,0,9,5,15,0
+opaque4-02,opaque4,1146,0.008217,7,104,0,8,60,43,0
+linear-02,linear,1148,0.008264,7,60,0,8,30,29,0
+opaque-03,opaque,1145,0.009639,8,102,0,9,42,59,0
+lookup-03,lookup,1148,0.008264,8,40,0,9,30,9,0
+opaque4-03,opaque4,1143,0.009852,9,57,0,10,36,20,0
+linear-03,linear,1065,0.016003,7,3,0,8,2,0,0
+linear-04,linear,1062,0.015582,7,3,0,8,2,0,0
+opaque4-04,opaque4,1126,0.008217,8,71,0,9,33,37,0
+lookup-04,lookup,1070,0.017166,9,89,0,10,48,40,0
+opaque-04,opaque,1110,0.012963,7,72,0,8,31,40,0

@@ -262,6 +262,8 @@ def main():
             "glide-spans",
             "glide-batches",
             "glide-lookup",
+            "glide-map",
+            "glide-pair",
         ],
         help="Fractional-pixel shader variant.",
     )
@@ -285,7 +287,7 @@ def main():
         p.error("--reuse-first needs a fractional renderer.")
     if opts.mode is None:
         opts.mode = "glide-spans" if opts.floor else "glide-linear"
-    if opts.mode == "glide-lookup":
+    if opts.mode in ("glide-lookup", "glide-map", "glide-pair"):
         if opts.metal4:
             p.error("The lookup compute kernel uses classic Metal. Select --classic.")
         opts.classic = True

@@ -328,17 +328,8 @@ struct LookupScene {
 };
 static_assert(sizeof(LookupScene) == 45640, "compute table ABI");
 
-kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
-                          device const ushort *data [[buffer(1)]],
-                          texture2d<half> atlas [[texture(0)]],
-                          texture2d<half, access::write> output [[texture(1)]],
-                          uint2 p [[thread_position_in_grid]]) {
-    uint y = p.y + (v.offset & 65535u);
-    if (y >= 3072u) y -= 3072u;
-    device const LookupScene &scene = *reinterpret_cast<device const LookupScene *>(data);
-    device const ushort *line = data + sizeof(LookupScene) / sizeof(ushort) + scene.lines[y];
-    uint id = line[p.x / 32u];
-    if (id & 32768u) id = line[(id - 32768u) + (p.x & 31u)];
+inline half4 shadeOwner(uint id, device const LookupScene &scene,
+                         constant Viewport &v, texture2d<half> atlas, uint2 p, uint y) {
     half3 rgb;
     if (id < 64u) {
         rgb = scene.ink[id].xyz;
@@ -356,5 +347,68 @@ kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
         }
         rgb = fma(back, 1.0h - coverage, front * coverage);
     }
-    output.write(half4(rgb, 1.0h), p);
+    return half4(rgb, 1.0h);
+}
+
+kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
+                          device const ushort *data [[buffer(1)]],
+                          texture2d<half> atlas [[texture(0)]],
+                          texture2d<half, access::write> output [[texture(1)]],
+                          uint2 p [[thread_position_in_grid]]) {
+    uint y = p.y + (v.offset & 65535u);
+    if (y >= 3072u) y -= 3072u;
+    device const LookupScene &scene = *reinterpret_cast<device const LookupScene *>(data);
+    device const ushort *line = data + sizeof(LookupScene) / sizeof(ushort) + scene.lines[y];
+    uint id = line[p.x / 32u];
+    if (id & 32768u) id = line[(id - 32768u) + (p.x & 31u)];
+    output.write(shadeOwner(id, scene, v, atlas, p, y), p);
+}
+
+// Most groups are a single opaque color. Encode it in the first read so
+// those pixels avoid the chain of line, group and palette fetches.
+inline half4 shadeMap(uint entry, device const uint *data, uint groups,
+                       constant Viewport &v, texture2d<half> atlas, uint2 p, uint y) {
+    if (!(entry & 0xc0000000u)) {
+        return half4(half3(as_type<uchar4>(entry).zyx) / 255.0h, 1.0h);
+    }
+    device const uint *body = data + groups * 3072u;
+    device const LookupScene &scene = *reinterpret_cast<device const LookupScene *>(body);
+    uint id = entry & 0x3fffffffu;
+    if (entry & 0x80000000u) {
+        device const ushort *words = reinterpret_cast<device const ushort *>(body + sizeof(LookupScene) / 4u);
+        id = words[id + (p.x & 31u)];
+    }
+    return shadeOwner(id, scene, v, atlas, p, y);
+}
+
+kernel void mapCompute(constant Viewport &v [[buffer(0)]],
+                       device const uint *data [[buffer(1)]],
+                       texture2d<half> atlas [[texture(0)]],
+                       texture2d<half, access::write> output [[texture(1)]],
+                       uint2 p [[thread_position_in_grid]]) {
+    uint y = p.y + (v.offset & 65535u);
+    if (y >= 3072u) y -= 3072u;
+    uint groups = (v.width + 31u) / 32u;
+    uint entry = data[y * groups + p.x / 32u];
+    output.write(shadeMap(entry, data, groups, v, atlas, p, y), p);
+}
+
+kernel void pairCompute(constant Viewport &v [[buffer(0)]],
+                        device const uint *data [[buffer(1)]],
+                        texture2d<half> atlas [[texture(0)]],
+                        texture2d<half, access::write> output [[texture(1)]],
+                        uint2 tid [[thread_position_in_grid]]) {
+    uint2 p = uint2(tid.x * 2u, tid.y);
+    uint y = p.y + (v.offset & 65535u);
+    if (y >= 3072u) y -= 3072u;
+    uint groups = (v.width + 31u) / 32u;
+    uint entry = data[y * groups + p.x / 32u];
+    half4 left = shadeMap(entry, data, groups, v, atlas, p, y);
+    output.write(left, p);
+    p.x += 1u;
+    if (p.x < v.width) {
+        // An aligned pair can never straddle a 32-column group.
+        half4 right = (entry & 0xc0000000u) ? shadeMap(entry, data, groups, v, atlas, p, y) : left;
+        output.write(right, p);
+    }
 }

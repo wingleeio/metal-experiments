@@ -13,7 +13,7 @@ static double cpu(void) {
 }
 // Measure the fixed index building surcharge alone. Use an existing span scene
 // and preallocated destination so no device allocation enters the interval.
-static int prepareIndex(void) {
+static int prepareIndex(bool flat) {
     puts("width,cards,trial,count,wall_us,cpu_us,words,bytes,line_tables");
     unsigned widths[] = {1440, 1531, 3024, 8192};
     for (unsigned j = 0; j < 4; j++)
@@ -29,6 +29,10 @@ static int prepareIndex(void) {
                 size_t bytes = sizeof(LookupScene) + words * sizeof(uint16_t);
                 LookupScene *index = malloc(bytes);
                 if (!index || !words || lookupScene(index, words, r->spans[0], r->width) != words) abort();
+                size_t entries = flat ? mapCount(r->width) : 0;
+                uint32_t *table = flat ? malloc(entries * sizeof(*table)) : NULL;
+                if (flat && !mapScene(table, entries, index, words, r->width)) abort();
+                bytes += entries * sizeof(*table);
                 unsigned unique = 1;
                 for (unsigned i = 1; i < PERIOD; i++)
                     unique += index->lines[i] != index->lines[i - 1];
@@ -38,18 +42,21 @@ static int prepareIndex(void) {
                     for (unsigned i = 0; i < count; i++) {
                         size_t size = lookupScene(NULL, 0, r->spans[0], r->width);
                         if (size != words || lookupScene(index, size, r->spans[0], r->width) != words) abort();
+                        if (flat && !mapScene(table, entries, index, words, r->width)) abort();
                     }
                     double wall = CACurrentMediaTime() - start, total = cpu() - before;
                     printf("%u,%d,%d,%u,%.6f,%.6f,%zu,%zu,%u\n", r->width, c, trial, count, wall * 1e6 / count,
                            total * 1e6 / count, words, bytes, unique);
                 }
+                free(table);
                 free(index);
             }
         }
     return 0;
 }
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "--lookup")) return prepareIndex();
+    if (argc == 2 && !strcmp(argv[1], "--lookup")) return prepareIndex(false);
+    if (argc == 2 && !strcmp(argv[1], "--flat")) return prepareIndex(true);
     if (argc != 1) return 2;
     puts("width,cards,path,trial,count,wall_us,cpu_us,max_primitives,resources,template_bytes,recolors");
     unsigned widths[] = {1440, 3024, 8192};

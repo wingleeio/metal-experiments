@@ -48,6 +48,12 @@ static void checkLookup(const SpanScene *s) {
     assert(a && !lookupScene(a, n - 1, s, W));
     assert(n == lookupScene(a, n, s, W));
     assert(!lookupScene(NULL, 0, s, LookupWidth + 1));
+    size_t count = mapCount(W);
+    uint32_t *map = malloc(count * sizeof(*map));
+    assert(map && count && !mapCount(0) && !mapCount(LookupWidth + 1));
+    assert(!mapScene(map, count - 1, a, n, W));
+    assert(!mapScene(map, count, a, 1, W));
+    assert(mapScene(map, count, a, n, W));
     for (unsigned y = 0; y < PackRows * PackHeight; y++) {
         size_t line = a->lines[y];
         for (unsigned x = 0; x < W; x++) {
@@ -58,6 +64,15 @@ static void checkLookup(const SpanScene *s) {
                 assert(pos < n);
                 id = a->owners[pos];
             }
+            uint32_t e = map[y * ((W + GroupX - 1) / GroupX) + x / GroupX];
+            if (e & 0x80000000u) {
+                size_t pos = (e & 0x7fffffffu) + x % GroupX;
+                assert(pos < n && id == a->owners[pos]);
+            } else if (e & 0x40000000u) {
+                assert(id >= 64 && (e & 0x3fffffffu) == id);
+            } else {
+                assert(id < 64 && e == (s->colors[id] & 0xffffffu));
+            }
             if (id < 64)
                 assert(id < s->prefix[PaletteCount]);
             else {
@@ -67,6 +82,7 @@ static void checkLookup(const SpanScene *s) {
             }
         }
     }
+    free(map);
     free(a);
 }
 

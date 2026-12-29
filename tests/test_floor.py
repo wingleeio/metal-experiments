@@ -51,6 +51,18 @@ class FloorTests(unittest.TestCase):
             self.assertEqual(pairs[seq[1:3][::-1]], 6)
         self.assertEqual(work.NAMES[work.LOOKUP[2]], "lookup")
 
+    def test_flat_crossover_controls_position_and_order(self):
+        parts = work.FLAT.split("I")
+        self.assertEqual((parts[0], parts[-1]), ("", ""))
+        active = parts[1:-1]
+        paths = set("STMP")
+        self.assertEqual(len(active), 8)
+        self.assertTrue(all(len(row) == 4 and set(row) == paths for row in active))
+        for slot in zip(*active):
+            self.assertEqual(Counter(slot), dict.fromkeys(paths, 2))
+        adjacent = Counter((a, b) for row in active for a, b in zip(row, row[1:]))
+        self.assertEqual(adjacent, {(a, b): 2 for a in paths for b in paths if a != b})
+
     def test_paired_median_and_order_reversal(self):
         rows = [
             dict(round=1, path="A", gpu=10),

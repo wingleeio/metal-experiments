@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static BOOL lookup;
+static BOOL lookup, flat;
 
 static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_t *bytes, unsigned slot) {
     @autoreleasepool {
@@ -32,8 +32,8 @@ static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_
 
 static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     if (lookup) changing = NO;
-    const DrawMode modes[] = {GlideCompact, GlideSpans, GlideBatches, GlideLookup};
-    const char *names[] = {"compact", "opaque", "batches", "lookup"};
+    const DrawMode modes[] = {GlideCompact, GlideSpans, GlideBatches, GlideLookup, GlideMap, GlidePair};
+    const char *names[] = {"compact", "opaque", "batches", "lookup", "map", "pair"};
     Renderer *ref = [[Renderer alloc] initWithWidth:width
                                              height:height
                                                mode:GlideLinear
@@ -58,7 +58,8 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     static_assert(sizeof(offsets) == sizeof(phases), "paired offsets");
     for (unsigned k = 0; k < sizeof(modes) / sizeof(*modes); k++)
         @autoreleasepool {
-            if ((modes[k] == GlideLookup) != lookup) continue;
+            if (indexedScene(modes[k]) != lookup) continue;
+            if ((modes[k] == GlideMap || modes[k] == GlidePair) != flat) continue;
             Renderer *candidate = [[Renderer alloc] initWithWidth:width
                                                            height:height
                                                              mode:modes[k]
@@ -113,7 +114,8 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
 }
 
 int main(int argc, char **argv) {
-    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--lookup"))) return 2;
+    flat = argc == 2 && !strcmp(argv[1], "--flat");
+    if (argc > 2 || (argc == 2 && !flat && strcmp(argv[1], "--lookup"))) return 2;
     lookup = argc == 2;
     puts("width,height,cards,changing,path,metal4,content_bytes,bytes_compared,mismatches");
     @autoreleasepool {

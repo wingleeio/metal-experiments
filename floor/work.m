@@ -7,10 +7,10 @@
 #include <string.h>
 #include <sys/resource.h>
 
-enum { Batch = 16, Blocks = 800, Cases = 8 };
-static const char *keys = "LKSRCEBT";
-static const DrawMode modes[Cases] = {GlideLinear,  GlideCompact, GlideSpans,   GlideCache,
-                                      GlideCompute, GlideEmpty,   GlideBatches, GlideLookup};
+enum { Batch = 16, Blocks = 800, Cases = 10 };
+static const char *keys = "LKSRCEBTMP";
+static const DrawMode modes[Cases] = {GlideLinear, GlideCompact, GlideSpans,  GlideCache, GlideCompute,
+                                      GlideEmpty,  GlideBatches, GlideLookup, GlideMap,   GlidePair};
 
 static double cpuSeconds(void) {
     struct rusage u;
@@ -62,7 +62,10 @@ int main(int argc, const char **argv) {
         id<MTLTexture> output = [dev newTextureWithDescriptor:d];
         if (!framebuffer || !output) return 2;
         for (int i = 0; i < Cases; i++) {
-            if ((keys[i] == 'B' || keys[i] == 'T') && !strchr(argv[3], keys[i])) continue;
+            // Preserve the original six-path warmup for the historical plans.
+            // The flat crossover warms only its four participants.
+            bool flat = strchr(argv[3], 'M') || strchr(argv[3], 'P');
+            if ((flat || i >= 6) && !strchr(argv[3], keys[i])) continue;
             Renderer *r = [[Renderer alloc] initWithWidth:w
                                                    height:h
                                                      mode:modes[i]
@@ -71,7 +74,7 @@ int main(int argc, const char **argv) {
                                                     cards:cards];
             r->queue = q;
             renderers[i] = r;
-            targets[i] = (modes[i] == GlideCompute || modes[i] == GlideLookup) ? output : framebuffer;
+            targets[i] = (modes[i] == GlideCompute || indexedScene(modes[i])) ? output : framebuffer;
             batch(r, targets[i], 0);
         }
         mach_timebase_info_data_t scale;

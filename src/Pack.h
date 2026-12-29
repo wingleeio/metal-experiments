@@ -107,3 +107,12 @@ typedef struct {
 // Count first with a NULL destination. Return zero on an unsupported shape.
 // Capacity and the returned count are both in 16-bit words after the header.
 size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, uint32_t width);
+
+// First-level array for the flat compute comparison. A uniform group holds
+// RGB directly or a transition index tagged with bit 30. A mixed group
+// holds an absolute offset in the same 16-bit owner stream tagged with bit 31.
+static inline size_t mapCount(uint32_t width) {
+    if (!width || width > LookupWidth) return 0;
+    return ((width + GroupX - 1) / GroupX) * PackRows * PackHeight;
+}
+bool mapScene(uint32_t *entries, size_t count, const LookupScene *scene, size_t words, uint32_t width);

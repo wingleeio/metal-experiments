@@ -364,7 +364,8 @@ pub foreign fn scroll_lookup(
     table: usize,
     source: usize,
     target: usize,
-    params: ScrollView
+    params: ScrollView,
+    step: usize
 )
     needs Foreign
 {
@@ -374,7 +375,8 @@ pub foreign fn scroll_lookup(
     e.setBuffer(int_to_ptr<MTLBuffer>(table).peek(), 0, 1)
     e.setTexture(int_to_ptr<MTLTexture>(source).peek(), 0)
     e.setTexture(int_to_ptr<MTLTexture>(target).peek(), 1)
-    let grid = Grid { width: params.width as usize, height: params.height as usize, depth: 1 }
+    let columns = if step == 2 { (params.width as usize + 1) / 2 } else { params.width as usize }
+    let grid = Grid { width: columns, height: params.height as usize, depth: 1 }
     e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
     e.endEncoding()
 }
