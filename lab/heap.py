@@ -24,7 +24,7 @@ def generate():
     return "\n".join(lines) + "\n"
 
 
-def arguments(case):
+def arguments(case, indexed=False):
     return (
         [
             "--input",
@@ -32,7 +32,7 @@ def arguments(case):
             "--replay-motion",
             "coast.csv",
             "--mode",
-            "glide-linear",
+            "glide-map" if indexed else "glide-linear",
             "--filter",
             "paced",
         ]
@@ -42,10 +42,12 @@ def arguments(case):
             else []
         )
         + (["--metal4"] if case.endswith("4") else [])
+        + (["--submit-on-worker"] if indexed and case.startswith("worker") else [])
+        + (["--cards", "--width", "1531", "--height", "961", "--confirm-first"] if indexed else [])
     )
 
 
-def run(folder):
+def run(folder, indexed=False):
     folder.mkdir(exist_ok=False, parents=True)
     (folder / "coast.csv").write_text(generate())
     with (folder / "call-sites.txt").open("w") as f:
@@ -62,7 +64,7 @@ def run(folder):
             variants[worker] = (exe, h)
         for i, case in enumerate(SCHEDULE):
             exe, h = variants[case.startswith("worker")]
-            allocations.trace(exe, h, f"{case}-{i + 1:02}", folder, 7, False, arguments(case))
+            allocations.trace(exe, h, f"{case}-{i + 1:02}", folder, 7, False, arguments(case, indexed))
     manifest = {
         str(p.relative_to(ROOT)): sha(p)
         for p in [
@@ -83,7 +85,7 @@ def run(folder):
     )
 
 
-def analyze(folder):
+def analyze(folder, indexed=False):
     assert (folder / "coast.csv").read_text() == generate()
     meta = json.loads((folder / "manifest.json").read_text())
     assert sha(folder / "call-sites.txt") == meta["calls"]
@@ -92,7 +94,7 @@ def analyze(folder):
         key = f"{case}-{i + 1:02}"
         m = json.loads((folder / (key + ".json")).read_text())
         file = folder / (key + ".csv")
-        assert sha(file) == m["csv_sha256"] and m["arguments"][4:] == arguments(case)
+        assert sha(file) == m["csv_sha256"] and m["arguments"][4:] == arguments(case, indexed)
         assert m["begin"] == 60 and m["end_exclusive"] == 180 and m["submissions"] == 120
         with file.open() as f:
             rows = list(csv.DictReader(f))
@@ -124,10 +126,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("--measure", action="store_true")
+    p.add_argument(
+        "--map", action="store_true", help="Use indexed compute on cards with serial worker submission."
+    )
     args = p.parse_args()
     if args.measure:
-        run(args.folder)
-    result = analyze(args.folder)
+        run(args.folder, args.map)
+    result = analyze(args.folder, args.map)
     if args.measure:
         write_table(args.folder / "summary.csv", result)
     print(result)

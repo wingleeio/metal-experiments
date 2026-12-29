@@ -27,12 +27,18 @@ def audit(exe):
     print('scroll_rows includes a thread-local lookup and a first-call path.')
     hot={
         '-[Lab render:cad:at:]', '-[Lab consume:update:]',
-        '-[Lab fetched]', '-[Lab requestDrawable]', '-[Lab slotReturned]',
+        '-[Lab fetched]', '-[Lab signalFetched]', '-[Lab requestDrawable]', '-[Lab slotReturned]',
         '-[Lab metalDisplayLink:needsUpdate:]', '-[Lab tick:]',
         '-[Renderer encode:into:offset:scene:generation:slot:mode:]',
         '-[MetalFour encode:offset:scene:slot:]', '-[MetalFour submit:trace:]',
     }
-    hot.update(k for k in functions if re.fullmatch(r'(_|export\.)scroll_(encode4?|rows|sample|admit)',k))
+    operations = "encode encode4 rows sample admit lookup lookup4 compute batches batches4".split()
+    for op in operations:
+        paths = [k for k in functions if k in ('_scroll_'+op, 'export.scroll_'+op)]
+        if not paths:
+            raise RuntimeError(f"Missing Dream operation {op}")
+        hot.update(paths)
+    print("Checked Dream operations", ", ".join(operations))
     for name in sorted(hot): instructions(name)
     symbols=('malloc','calloc','realloc','mmap','objc_alloc','objc_alloc_init','free','pthread_mutex_lock',
              'dispatch_semaphore_wait','os_unfair_lock_lock','usleep')
