@@ -131,7 +131,14 @@ def compare(folder, records, motion):
         group = [t for t in tails if t["trial"] == m["trial"]]
         rows.append(cost(m, path, group))
     write_table(folder / "replays.csv", rows)
-    baseline = "linear" if any(r["label"] == "colors" for r in rows) else "glide"
+    labels = {r["label"] for r in rows}
+    baseline = (
+        "linear"
+        if "colors" in labels
+        else "extended"
+        if "extended" in labels and "glide" not in labels
+        else "glide"
+    )
     filename = f"vs-{baseline}.csv"
     ref = {r["iteration"]: r for r in rows if r["label"] == baseline}
     lines = [

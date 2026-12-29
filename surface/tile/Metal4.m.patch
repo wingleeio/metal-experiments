@@ -1,0 +1,17 @@
+--- src/Metal4.m
++++ build/tile/Metal4.m
+@@ -1,4 +1,5 @@
+ #import "Metal4.h"
++#import "Shapes.h"
+ 
+ static inline size_t address(id obj) {
+     return (size_t)(__bridge void *)obj;
+@@ -87,7 +88,7 @@
+         id<MTL4ComputeCommandEncoder> compute = [buffers[i] computeCommandEncoder];
+         if (compute)
+             scroll_lookup4(address(compute), address(base->compute), address(tables[i]), v,
+-                           base->mode == GlidePair ? 2 : 1);
++                           base->mode == GlidePair ? 2 : 1, tile.x, tile.y);
+         [buffers[i] endCommandBuffer];
+         return compute != nil;
+     }

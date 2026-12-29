@@ -1,0 +1,32 @@
+--- surface/compact/main.m
++++ build/tile/main.m
+@@ -6,8 +6,10 @@
+ #include <mach/mach_time.h>
+ #include <sys/resource.h>
+ 
++#include "Shapes.h"
++Shape tile;
+ char compactMode;
+-static const char *codes = "MLSD";
++static const char *codes = "MLDR";
+ enum { MaxCount = 4096, Inflight = 2 };
+ typedef struct {
+     double due, begin, encoded, returned, start, end, feedback;
+@@ -74,7 +76,7 @@
+     uint8_t *reference = malloc(bytes), *output = malloc(bytes);
+     assert(reference && output);
+     int failed = 0;
+-    puts("i,q16,bytes,sha256,linear_diff,short_diff,direct_diff");
++    puts("i,q16,bytes,sha256,linear_diff,direct_diff,row_diff");
+     for (unsigned i = 0; i < count; i++)
+         @autoreleasepool {
+             unsigned q = ticks[i].q16;
+@@ -233,7 +235,7 @@
+ 
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+-        if (argc != 3) return 2;
++        if (argc != 4 || !chooseShape(argv[3])) return 2;
+         cards = !strcmp(argv[2], "cards");
+         if (cards) {
+             width = 1531;

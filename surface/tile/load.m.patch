@@ -1,0 +1,46 @@
+--- surface/compact/load.m
++++ build/tile/load.m
+@@ -4,8 +4,10 @@
+ #include <mach/mach_time.h>
+ #include <sys/resource.h>
+ 
++#include "Shapes.h"
++Shape tile;
+ char compactMode;
+-static const char codes[] = "MLSD";
++static const char codes[] = "MLDR";
+ enum { Batch = 16, MaxSequence = 4096 };
+ static uint32_t offsets[MaxSequence], count;
+ 
+@@ -29,6 +31,8 @@
+         return c.GPUEndTime - c.GPUStartTime;
+     }
+ }
++
++#include "Screen.h"
+ 
+ static int run(unsigned w, unsigned h, BOOL cards, const char *schedule) {
+     BOOL readback = !strcmp(schedule, "--verify");
+@@ -62,11 +66,12 @@
+             variants[i]->queue = queue;
+             batch(variants[i], dest[i], 0, Batch);
+         }
++    if (!strcmp(schedule, "--screen")) return screen(variants, dest);
+     if (readback) {
+         size_t n = (size_t)w * h * 4;
+         uint8_t *a = malloc(n), *b = malloc(n);
+         assert(a && b);
+-        puts("i,q16,bytes,sha256,linear_diff,short_diff,direct_diff");
++        puts("i,q16,bytes,sha256,linear_diff,direct_diff,row_diff");
+         for (unsigned t = 0; t < count; t++)
+             @autoreleasepool {
+                 for (unsigned i = 0; i < 4; i++) {
+@@ -131,7 +136,7 @@
+ 
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+-        if (argc != 3 || strlen(argv[2]) > 21) return 2;
++        if (argc != 4 || strlen(argv[2]) > 21 || !chooseShape(argv[3])) return 2;
+         double duration;
+         assert(scanf("%u %lf", &count, &duration) == 2 && count > 0 && count <= MaxSequence);
+         double last = -1;

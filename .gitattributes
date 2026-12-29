@@ -3,7 +3,8 @@ results/** -text
 *.csv -text whitespace=cr-at-eol
 *.gz binary
 *.pdf binary
-*.patch -text whitespace=-blank-at-eol
+# Unified diffs include blank trailing context lines. Preserve them literally.
+*.patch -text whitespace=-blank-at-eol,-blank-at-eof
 # Preserve the raw macOS profiler output and its recorded hashes.
 results/memory/*.txt whitespace=-blank-at-eof
 results/desktop-*.txt whitespace=-blank-at-eol

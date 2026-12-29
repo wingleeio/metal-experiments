@@ -1,0 +1,66 @@
+--- src/Renderer.m
++++ build/tile/Renderer.m
+@@ -1,5 +1,8 @@
+ #import "Renderer.h"
+ #import "Metal4.h"
++#import "Rows.h"
++#import "Shapes.h"
++extern char compactMode;
+ #import <CoreText/CoreText.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+@@ -187,8 +190,10 @@
+                                : m == GlidePair ? @"pairCompute"
+                                : m == GlideMap  ? @"mapCompute"
+                                                 : @"lookupCompute";
++            if (compactMode == 'R') kernel = @"rowCompute";
++            if (compactMode == 'D') kernel = @"directCompute";
+             compute = [device newComputePipelineStateWithFunction:[lib newFunctionWithName:kernel] error:&err];
+-            check(compute && compute.maxTotalThreadsPerThreadgroup >= 128, @"lookup compute pipeline", err);
++            check(compute && validShape(tile, compute.threadExecutionWidth, compute.maxTotalThreadsPerThreadgroup), @"lookup compute pipeline", err);
+         } else
+             glyphs = makePipeline(device, lib, name, m != GlideSpans && m != GlideBatches);
+         if (m == GlideBatches) fills = makePipeline(device, lib, @"fill", NO);
+@@ -234,16 +239,23 @@
+             }
+             size_t words = lookupScene(NULL, 0, &compiled, width);
+             check(words > 0, @"lookup bounds", nil);
+-            size_t entries = m == GlideLookup ? 0 : mapCount(width);
+-            scenes[0] = [device
+-                newBufferWithLength:entries * sizeof(uint32_t) + sizeof(LookupScene) + words * sizeof(uint16_t)
+-                            options:MTLResourceStorageModeShared];
+-            check(scenes[0] != nil, @"lookup buffer", nil);
+-            uint32_t *start = scenes[0].contents;
+-            LookupScene *body = (LookupScene *)(start + entries);
+-            check(lookupScene(body, words, &compiled, width) == words &&
+-                      (!entries || mapScene(start, entries, body, words, width)),
+-                  @"lookup index", nil);
++            if (compactMode == 'R' || compactMode == 'D') {
++                check(m == GlideMap && n == 1, @"immutable compute group", nil);
++                scenes[0] = compactMode == 'R' ? sharedRows(device, &compiled, words, width)
++                                              : compactScene(device, &compiled, words, width, true);
++                check(scenes[0] != nil, @"dictionary bounds", nil);
++            } else {
++                size_t entries = m == GlideLookup ? 0 : mapCount(width);
++                scenes[0] = [device
++                    newBufferWithLength:entries * sizeof(uint32_t) + sizeof(LookupScene) + words * sizeof(uint16_t)
++                                options:MTLResourceStorageModeShared];
++                check(scenes[0] != nil, @"lookup buffer", nil);
++                uint32_t *start = scenes[0].contents;
++                LookupScene *body = (LookupScene *)(start + entries);
++                check(lookupScene(body, words, &compiled, width) == words &&
++                          (!entries || mapScene(start, entries, body, words, width)),
++                      @"lookup index", nil);
++            }
+             if (n > 1) {
+                 sharedMap = scenes[0];
+                 for (unsigned i = 0; i < n; ++i) {
+@@ -381,7 +393,7 @@
+         if (!encoder) return NO;
+         if (sharedMap) [encoder setBuffer:sharedMap offset:0 atIndex:2];
+         scroll_lookup(address(encoder), address(compute), address(scenes[scene]), address(atlas),
+-                      address(target), v, kind == GlidePair ? 2 : 1);
++                      address(target), v, kind == GlidePair ? 2 : 1, tile.x, tile.y);
+         return YES;
+     }
+     if (kind == GlideCompute) {

@@ -6,9 +6,9 @@ static Renderer *rendererForStops(unsigned w, unsigned h, BOOL cards, DrawMode m
     return [[Renderer alloc] initWithWidth:w height:h mode:mode scenes:1 verify:NO cards:cards];
 }
 
-static void checkStops(BOOL cards) {
+static void checkStops(BOOL cards, BOOL wide) {
     if (@available(macOS 26.0, *)) {
-        const unsigned w = cards ? 1531 : 1440, h = cards ? 961 : 900;
+        const unsigned w = wide ? 1531 : 1440, h = wide ? 961 : 900;
         const size_t n = (size_t)w * h * 4;
         Renderer *integer = rendererForStops(w, h, cards, Retained);
         Renderer *linear = rendererForStops(w, h, cards, GlideLinear);

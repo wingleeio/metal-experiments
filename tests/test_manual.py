@@ -287,6 +287,100 @@ class LauncherTests(unittest.TestCase):
             self.assertTrue((paired / "glide-02.json").exists())
             self.assertIn("Round 2", (paired / "Report.txt").read_text())
 
+            # Reuse the old driver traces strictly as a launcher fixture.
+            # The new positions are independently validated by replay.c.
+            for variant in ("finish", "taper"):
+                prior = set((root / "results").glob("*/vs-extended.csv"))
+                requested = []
+
+                def finish_launch(args, **kw):
+                    opts = list(args)
+                    i = opts.index("--filter") + 1
+                    requested.append(opts[i])
+                    self.assertIn(opts[i], ("extend", variant))
+                    opts[i] = "extend"
+                    return launch(opts, **kw)
+
+                with (
+                    patch.object(manual, "ROOT", root),
+                    patch.object(manual.sp, "check_output", display),
+                    patch.object(manual.sp, "run", finish_launch),
+                    patch.object(
+                        sys,
+                        "argv",
+                        [
+                            "manual.py",
+                            "--smooth",
+                            "--bench",
+                            "--cards",
+                            "--rounds",
+                            "2",
+                            "--filter",
+                            variant,
+                        ],
+                    ),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    manual.main()
+                self.assertEqual(requested, ["extend", variant, variant, "extend"])
+                (summary,) = list(set((root / "results").glob("*/vs-extended.csv")) - prior)
+                with summary.open() as stream:
+                    records = list(csv.DictReader(stream))
+                    self.assertTrue(records)
+                    self.assertTrue(
+                        all(
+                            r["reference"] == "extended" and r["label"] == variant and r["pairs"] == "2"
+                            for r in records
+                        )
+                    )
+
+            build = root / "build"
+            (build / "tile").mkdir()
+            for f in ("scroll", "scroll.metallib"):
+                (build / "tile" / f).write_bytes(b"other")
+            ordered = []
+
+            def tiled(args, **kw):
+                opts = list(args)
+                idx = opts.index("--filter") + 1
+                ordered.append((Path(opts[0]).parent.name, opts[idx]))
+                opts[idx] = "extend"
+                return launch(opts, **kw)
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", tiled),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["manual.py", "--smooth", "--bench", "--tile", "--cards", "--filter", "taper"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(ordered, [("build", "extend"), ("tile", "extend"), ("tile", "taper")])
+            sessions = [
+                json.loads(f.read_text()) for f in (root / "results").glob("*/environment.json")
+            ]
+            (meta,) = [s for s in sessions if "tile_executable" in s]
+            self.assertNotEqual(meta["executable"], meta["tile_executable"])
+            self.assertNotEqual(meta["shaders"], meta["tile_shaders"])
+
+    def test_finish_requires_full_drawable_driver(self):
+        for opts in (["--surface"], ["--on-demand"], ["--smooth", "--on-demand"]):
+            with (
+                patch.object(sys, "argv", ["manual.py", "--filter", "finish", *opts]),
+                patch.object(manual.sp, "run", side_effect=AssertionError("unexpected subprocess")),
+                patch.object(
+                    manual.sp, "check_output", side_effect=AssertionError("unexpected subprocess")
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                manual.main()
+            self.assertEqual(raised.exception.code, 2)
+
     def test_capture_only_happens_once(self):
         import paired_replay
 

@@ -75,7 +75,18 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced, Settle, Extended } TailFilter;
+typedef enum {
+    Damped,
+    FourTap,
+    SevenTap,
+    Adaptive,
+    Paced,
+    DrawablePaced,
+    Settle,
+    Extended,
+    ShortFinish,
+    Taper
+} TailFilter;
 
 typedef struct {
     double when, distance, duration;
@@ -85,7 +96,7 @@ typedef struct {
 typedef struct {
     PendingDelta deltas[16];
     unsigned count;
-    bool ready;
+    bool ready, ending;
     double lastTarget, lastEvent, lastFrame, y, direction, progress;
 } TailState;
 
@@ -112,7 +123,14 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
     // A tiny native inertia event can arrive well after its predecessor.
     // A long pause by itself is no reason to snap that event to a whole pixel.
     // Never carry stale pending motion through a long pause or re-contact.
-    const bool extended = kind == Extended;
+    const bool shorter = kind == ShortFinish || kind == Taper;
+    // A repeated sample of the same ended packet can otherwise re-fold a
+    // previously clamped gap even when no display time elapsed. Preserve
+    // the first end flag, including an end with no new displacement.
+    if (shorter && s->ready && s->ending && momentum && ended && !dt && !dx && event >= s->lastEvent)
+        return s->y;
+    s->ending = momentum && ended;
+    const bool extended = kind == Extended || shorter;
     const bool settle = kind == Settle || extended;
     const double interval = event - s->lastEvent;
     bool isolated = settle && momentum && !s->count && fabs(dx) <= 2 && event - s->lastEvent >= 8. / 120.;
@@ -177,7 +195,23 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
             // Evaluate in time for other refresh rates.
             static const unsigned residual[] = {10, 9, 7, 5, 3, 1, 0};
             double age = fmax(0., elapsed * 120.);
-            if (age >= 5.998)
+            if (kind == ShortFinish && fabs(d.distance) <= 2.) {
+                // A small explicit end can spend the same peak speed over
+                // five equal nominal periods. 0.4 px at 120 Hz plus the clock tolerance.
+                // Keep the original elapsed-time cap on delayed callbacks.
+                w = age >= 4.998 ? 0. : 1. - age * .2;
+            } else if (kind == Taper && fabs(d.distance) <= 4. / 3.) {
+                // Keep the 10% first and last steps. Redistribute the
+                // middle 80% over three periods, capped at 0.4 px per
+                // 120 Hz refresh. Larger stops retain the original ramps.
+                static const unsigned ramp[] = {20, 18, 13, 7, 2, 0};
+                if (age >= 4.998)
+                    w = 0;
+                else {
+                    unsigned k = (unsigned)age;
+                    w = (ramp[k] + (age - k) * ((double)ramp[k + 1] - ramp[k])) * .05;
+                }
+            } else if (age >= 5.998)
                 w = 0;
             else {
                 unsigned k = (unsigned)age;

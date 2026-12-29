@@ -280,6 +280,11 @@ def main():
         help="Repeat a synthetic two-pixel coast instead of reading gestures.",
     )
     p.add_argument(
+        "--tile",
+        action="store_true",
+        help="Static Smooth only. Compare the 32 × 8 Metal 4 kernel with the original map.",
+    )
+    p.add_argument(
         "--on-demand",
         type=int,
         nargs="?",
@@ -292,7 +297,7 @@ def main():
     p.add_argument("--seconds", type=float)
     p.add_argument(
         "--filter",
-        choices=["paced", "settle", "extend", "adaptive", "damped", "four", "seven"],
+        choices=["paced", "settle", "extend", "finish", "taper", "adaptive", "damped", "four", "seven"],
         help="Motion filter used only during momentum.",
     )
     p.add_argument(
@@ -343,7 +348,7 @@ def main():
             or opts.raw
             or opts.mode
             or opts.reuse_first
-            or opts.filter not in {"settle", "extend", "paced"}
+            or opts.filter not in {"settle", "extend", "finish", "taper", "paced"}
         ):
             p.error("Use Glide.command for separate renderer, filter and queue options.")
         if opts.surface and (opts.on_demand or opts.retire_ms):
@@ -354,6 +359,19 @@ def main():
             opts.submit_on_worker = True
         if opts.surface and (opts.metal4 or opts.classic):
             p.error("The surface uses a one-time classic compute pass. Omit the API override.")
+
+    if opts.tile and (
+        not opts.smooth
+        or opts.surface
+        or opts.on_demand
+        or opts.classic
+        or opts.against_glide
+        or opts.update_stall is not None
+        or opts.filter not in ("extend", "taper")
+    ):
+        p.error("--tile requires static Smooth with Metal 4 and the extend or taper filter.")
+    if opts.filter in ("finish", "taper") and (opts.surface or opts.on_demand):
+        p.error(f"--filter {opts.filter} uses the split display-link driver.")
 
     if opts.inspect_input and opts.raw:
         p.error("Use a fractional renderer for input comparisons.")
@@ -405,6 +423,10 @@ def main():
     display = ROOT / "build/display"
     if not exe.is_file() or not display.is_file():
         raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
+    if opts.tile and not all(
+        (ROOT / "build/tile" / p).is_file() for p in ("scroll", "scroll.metallib")
+    ):
+        raise SystemExit("Build the selected kernel with ./surface/tile/application.sh first.")
     out = ROOT / "results" if (ROOT / "REVISION").exists() else ROOT / "build/gestures"
     out.mkdir(parents=True, exist_ok=True)
     with trial_lock(out):
@@ -437,13 +459,22 @@ def execute(p, opts, personal, seconds, exe, display, out):
     source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
     labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
     if opts.smooth:
-        primary = "extended" if opts.filter == "extend" else "map"
+        primary = {"extend": "extended", "finish": "finish", "taper": "taper"}.get(opts.filter, "map")
         labels = ["surface" if opts.surface else primary]
         if opts.compare or personal:
             labels = ["raw", "glide", "map"]
             if opts.filter == "extend":
                 labels.append("extended")
             labels.append("surface")
+            if opts.filter in ("finish", "taper"):
+                labels = ["extended", primary]
+    if opts.tile:
+        primary = "taper" if opts.filter == "taper" else "direct"
+        labels = (
+            ["extended", "direct"] + (["taper"] if primary == "taper" else [])
+            if personal or opts.compare
+            else [primary]
+        )
     if opts.floor:
         labels = ["glide", "floor"] if opts.compare or personal else ["floor"]
     if opts.on_demand:
@@ -468,6 +499,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
     if opts.compare and seconds < 2:
         p.error("Use at least 2 seconds per comparison.")
     metal4 = opts.metal4 or (not opts.classic and "Renderer Metal4 1" in info)
+    if opts.tile and not metal4:
+        p.error("--tile needs a Metal 4 device.")
     if opts.reuse_first and not metal4:
         p.error("--reuse-first requires a Metal 4 device.")
     api = "Metal 4" if metal4 else "Classic Metal"
@@ -476,6 +509,12 @@ def execute(p, opts, personal, seconds, exe, display, out):
             api = f"{api} color updates at 10 Hz, {opts.update_stall} ms producer delay"
         elif opts.against_glide:
             api = f"Glide and indexed {api}"
+        elif opts.tile:
+            api = "Metal 4 direct operations (32 × 8)" + (
+                " with original map control" if len(labels) > 1 else ""
+            )
+        elif opts.filter in ("finish", "taper"):
+            api = f"Indexed {api}, {opts.filter} momentum finish"
         elif len(labels) > 1:
             api = f"Original classic, Glide and map {api}, retained Metal image"
         elif opts.surface:
@@ -505,6 +544,10 @@ def execute(p, opts, personal, seconds, exe, display, out):
         executable=sha(exe),
         shaders=sha(ROOT / "build/scroll.metallib"),
     )
+    if opts.tile:
+        env["tile_executable"] = sha(ROOT / "build/tile/scroll")
+        env["tile_shaders"] = sha(ROOT / "build/tile/scroll.metallib")
+        env["tile_labels"] = ["direct", "taper", "capture"]
     if (ROOT / "REVISION").is_file():
         env["revisions"] = (ROOT / "REVISION").read_text().splitlines()
     save(folder / "environment.json", env)
@@ -546,13 +589,21 @@ def execute(p, opts, personal, seconds, exe, display, out):
             else label
         )
         edge = selected == "surface"
-        optimized = selected in ("map", "extended", "surface", "colors") or (
-            opts.smooth and selected == "worker"
-        )
+        optimized = selected in (
+            "map",
+            "extended",
+            "direct",
+            "finish",
+            "taper",
+            "surface",
+            "colors",
+        ) or (opts.smooth and selected == "worker")
         if optimized:
             mode = "glide-map"
         use_four = metal4 and not edge and not (opts.smooth and selected == "raw")
         active_filter = "paced" if opts.smooth and selected == "glide" else opts.filter
+        if selected in ("extended", "direct"):
+            active_filter = "extend"
         if selected == "map" and opts.filter == "extend":
             active_filter = "settle"
         flags = [
@@ -601,7 +652,9 @@ def execute(p, opts, personal, seconds, exe, display, out):
         if candidate:
             if opts.floor:
                 flags.append("--confirm-first")
-            if opts.retire_ms and (not opts.smooth or selected in ("map", "extended")):
+            if opts.retire_ms and (
+                not opts.smooth or selected in ("map", "extended", "direct", "finish", "taper")
+            ):
                 flags += ["--retire-ms", str(opts.retire_ms)]
             if opts.reuse_first:
                 flags.append("--reuse-first")
@@ -620,7 +673,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
             + (f"   {active_filter}" if label != "raw" else ""),
             flush=True,
         )
-        records.append(measured_trial(folder, exe, source, label, flags, opts.power, iteration))
+        binary = ROOT / "build/tile/scroll" if opts.tile and selected in ("direct", "taper") else exe
+        records.append(measured_trial(folder, binary, source, label, flags, opts.power, iteration))
         if label == "capture":
             if not records[-1][0]["inputs"]:
                 raise SystemExit(

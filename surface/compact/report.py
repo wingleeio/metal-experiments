@@ -32,9 +32,9 @@ METRICS = """cpu_ms gpu_ms setup_cpu_ms encode_p99_us gpu_p99_us submit_p99_us l
 resource_bytes table_bytes start_mib end_mib peak_mib process_mj gpu_mw gpu_mj gpu_on_pct""".split()
 
 
-def trial(folder, index, key, samples, previous=0):
+def trial(folder, index, key, samples, previous=0, *, name=None, schedule=None):
     block, scene, code = key
-    name = f"{scene}-{code}-{block}"
+    name = name or f"{scene}-{code}-{block}"
     m = json.loads((folder / (name + ".json")).read_text())
     assert (m["block"], m["scene"], m["code"]) == key and m["index"] == index and m["trial"] == name
     assert not m["status"] and 0 <= m["thermal"] < 2
@@ -43,7 +43,7 @@ def trial(folder, index, key, samples, previous=0):
     assert sha(data) == m["sha256"]
     with gzip.open(data, "rt") as stream:
         rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(stream)]
-    duration, sequence = positions(scene)
+    duration, sequence = positions(scene) if schedule is None else schedule
     assert len(rows) == m["count"] == len(sequence)
     start = m["begin"]
     assert previous < start < m["drained"] <= m["end"]
@@ -83,7 +83,7 @@ def trial(folder, index, key, samples, previous=0):
         trial=name,
         scene=scene,
         code=code,
-        path=NAMES[code],
+        path=NAMES.get(code, code),
         count=len(rows),
         seconds=elapsed,
         thermal=m["thermal"],

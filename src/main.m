@@ -1125,7 +1125,7 @@ static void deliver(void *context) {
     atomic_store(&availableQueue, ptr);
     if (arm) [self armColdTimer:config.retireMS * .001];
 }
-- (unsigned)sampleOffset:(Frame *)t {
+- (unsigned)sampleOffset:(Frame *)t tailState:(TailState *)motionTail {
     uint64_t input = atomic_load_explicit(&packet, memory_order_acquire);
     if (config.cadence) {
         uint64_t choice =
@@ -1175,10 +1175,10 @@ static void deliver(void *context) {
         // Elapsed-time coasts share the same step limit across both drivers.
         // The original worker control still uses one tick per drawable.
         TailFilter filter = driven && config.filter == Paced ? DrawablePaced : config.filter;
-        y = tailPhaseStep(&tail, filter, y, t->input, driven ? t->sampled : t->target, 1. / config.hz, PERIOD,
-                          (t->eventFlags & 1u) != 0, (t->eventFlags & 4u) != 0);
-        glideState.pending = tail.count > 0;
-        t->settling = glideState.pending;
+        y = tailPhaseStep(motionTail, filter, y, t->input, driven ? t->sampled : t->target, 1. / config.hz,
+                          PERIOD, (t->eventFlags & 1u) != 0, (t->eventFlags & 4u) != 0);
+        t->settling = motionTail->count > 0;
+        if (motionTail == &tail) glideState.pending = t->settling;
     } else if (fractional(config.mode)) {
         y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
         t->settling = glideState.pending;
@@ -1196,7 +1196,7 @@ static void deliver(void *context) {
         return;
     }
     t->decision = t->begin = now();
-    uint32_t packed = [self sampleOffset:t];
+    uint32_t packed = [self sampleOffset:t tailState:&tail];
     unsigned first = packed & 65535, f = packed >> 16;
     [tex replaceRegion:MTLRegionMake2D(0, 0, 1, config.height)
            mipmapLevel:0
@@ -1324,7 +1324,15 @@ static void deliver(void *context) {
         t->code = 6;
         return;
     }
-    unsigned drawOffset = [self sampleOffset:t];
+    // The finish is paced by submissions. If creating the encoder fails,
+    // the next opportunity must start at the last committed position.
+    TailState candidate;
+    TailState *trial = &tail;
+    if (config.filter == ShortFinish || config.filter == Taper) {
+        candidate = tail;
+        trial = &candidate;
+    }
+    unsigned drawOffset = [self sampleOffset:t tailState:trial];
     uint64_t input = t->packet;
     if (metal4) {
         if (@available(macOS 26.0, *)) {
@@ -1371,6 +1379,10 @@ static void deliver(void *context) {
         t->commit = now();
         [cmd commit];
         t->returned = now();
+    }
+    if (trial != &tail) {
+        tail = *trial;
+        glideState.pending = t->settling;
     }
     if (input != lastDrawn || (lastSubmitted && lastSubmitted->generation != t->generation))
         retriesForPacket = 0;
@@ -1599,7 +1611,7 @@ static void usage(int code) {
         "  --wheel-fields FILE (local wheel view only, no replay)\n"
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
-        "  --filter damped|four|seven|adaptive|paced|settle|extend (glide mode)\n"
+        "  --filter damped|four|seven|adaptive|paced|settle|extend|finish|taper (glide mode)\n"
         "  --cadence (bounded contact history on split, automatic on surface)\n"
         "  --confirm-first (up to 12 retries of the initial unchanged image)\n"
         "  --reuse-first (Metal 4 static scene, prefer the first free slot)\n"
@@ -1740,6 +1752,8 @@ static Settings options(int argc, const char **argv) {
         PICK("filter", filter, "paced", Paced)
         PICK("filter", filter, "settle", Settle)
         PICK("filter", filter, "extend", Extended)
+        PICK("filter", filter, "finish", ShortFinish)
+        PICK("filter", filter, "taper", Taper)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
@@ -1797,7 +1811,8 @@ static Settings options(int argc, const char **argv) {
                         (c.filter == Settle || c.filter == Extended) && c.timing == Immediate && c.hz == 120;
     BOOL coastDemand = directWorker || (c.driver == Demand && fractional(c.mode) && c.filter == Paced &&
                                         !c.helper && c.hz == 120);
-    BOOL paced = c.filter == Paced || c.filter == Settle || c.filter == Extended;
+    BOOL paced = c.filter == Paced || c.filter == Settle || c.filter == Extended || c.filter == ShortFinish ||
+                 c.filter == Taper;
     BOOL layerControl =
         (c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced) ||
         (c.driver == Surface && c.mode == GlideMap && paced);
@@ -1820,6 +1835,7 @@ static Settings options(int argc, const char **argv) {
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
         ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand && !layerControl) ||
                                     !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
+        ((c.filter == ShortFinish || c.filter == Taper) && c.driver != Split) ||
         (c.filter != Damped && !fractional(c.mode)) ||
         (fractional(c.mode) && ((c.driver != Split && !coastDemand && !layerControl) ||
                                 (c.input != Wheel && c.input != Coast && c.input != Flick &&
@@ -1863,10 +1879,22 @@ static Settings options(int argc, const char **argv) {
         usage(2);
     return c;
 }
+#ifdef TILE_KERNEL
+#import "Shapes.h"
+// The alternate build only supports the immutable full-viewport workload.
+char compactMode = 'D';
+Shape tile = {32, 8};
+#endif
 static Lab *app;
 int main(int argc, const char **argv) {
     @autoreleasepool {
         Settings cfg = options(argc, argv);
+#ifdef TILE_KERNEL
+        if (!cfg.four || cfg.mode != GlideMap || cfg.document != None || cfg.driver != Split || !cfg.cadence ||
+            !cfg.reuseFirst || !cfg.confirmFirst || cfg.verify ||
+            (cfg.filter != Extended && cfg.filter != Taper))
+            usage(2);
+#endif
         if (cfg.verify) {
             Renderer *r = [[Renderer alloc] initWithWidth:cfg.width
                                                    height:cfg.height

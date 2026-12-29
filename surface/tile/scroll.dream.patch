@@ -1,0 +1,42 @@
+--- src/scroll.dream
++++ build/tile/scroll.dream
+@@ -370,7 +370,9 @@
+     pipeline: usize,
+     table: usize,
+     params: ScrollView,
+-    step: usize
++    step: usize,
++    groupX: usize,
++    groupY: usize
+ )
+     needs Foreign
+ {
+@@ -379,7 +381,7 @@
+     e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek())
+     let columns = if step == 2 { (params.width as usize + 1) / 2 } else { params.width as usize }
+     let grid = Grid { width: columns, height: params.height as usize, depth: 1 }
+-    e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
++    e.dispatchThreads(grid, Grid { width: groupX, height: groupY, depth: 1 })
+     e.endEncoding()
+ }
+ 
+@@ -391,7 +393,9 @@
+     source: usize,
+     target: usize,
+     params: ScrollView,
+-    step: usize
++    step: usize,
++    groupX: usize,
++    groupY: usize
+ )
+     needs Foreign
+ {
+@@ -403,7 +407,7 @@
+     e.setTexture(int_to_ptr<MTLTexture>(target).peek(), 1)
+     let columns = if step == 2 { (params.width as usize + 1) / 2 } else { params.width as usize }
+     let grid = Grid { width: columns, height: params.height as usize, depth: 1 }
+-    e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
++    e.dispatchThreads(grid, Grid { width: groupX, height: groupY, depth: 1 })
+     e.endEncoding()
+ }
+ 

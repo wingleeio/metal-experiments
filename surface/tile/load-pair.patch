@@ -1,0 +1,11 @@
+--- build/tile/load.m
++++ build/tile/paired.m
+@@ -114,6 +114,8 @@
+         uint64_t epoch = mach_absolute_time();
+         if (code) {
+             unsigned i = (unsigned)(code - codes);
++            assert(key == 'M' || key == 'D');
++            tile = shapes[key == 'M' ? 0 : 6];
+             for (; n < count; n++) {
+                 gpu += batch(variants[i], dest[i], n * Batch, Batch);
+                 uint64_t due = epoch + (n + 1) * step;

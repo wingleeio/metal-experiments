@@ -1,0 +1,286 @@
+{
+  "images": [
+    {
+      "arm": "A",
+      "scene": "edge",
+      "sha256": "fa5687f5d17d8a49c1ce974ef365f1176bf59f1920ea72365c2a27d2d0dc3513",
+      "shape": 0,
+      "steps": 56
+    },
+    {
+      "arm": "A",
+      "scene": "list",
+      "sha256": "c7bcbb540fe9c1bc0b6f6f7dc0232d726eb4adc4f863d015e9ab8202b3dcfaed",
+      "shape": 0,
+      "steps": 1083
+    },
+    {
+      "arm": "A",
+      "scene": "cards",
+      "sha256": "0aec6bc62e25d2beae5c2eb8e9a75bc79a9de9b8788cdd3cd64a8db356455d49",
+      "shape": 0,
+      "steps": 1093
+    },
+    {
+      "arm": "B",
+      "scene": "edge",
+      "sha256": "fa5687f5d17d8a49c1ce974ef365f1176bf59f1920ea72365c2a27d2d0dc3513",
+      "shape": 6,
+      "steps": 56
+    },
+    {
+      "arm": "B",
+      "scene": "list",
+      "sha256": "c7bcbb540fe9c1bc0b6f6f7dc0232d726eb4adc4f863d015e9ab8202b3dcfaed",
+      "shape": 6,
+      "steps": 1083
+    },
+    {
+      "arm": "B",
+      "scene": "cards",
+      "sha256": "0aec6bc62e25d2beae5c2eb8e9a75bc79a9de9b8788cdd3cd64a8db356455d49",
+      "shape": 6,
+      "steps": 1093
+    },
+    {
+      "arm": "C",
+      "scene": "list",
+      "sha256": "9de5f974f235c12b9823b812e39823d072ee49ea6400a2e592027cd8bd72f345",
+      "shape": 6,
+      "steps": 1081
+    },
+    {
+      "arm": "C",
+      "scene": "cards",
+      "sha256": "ca1e9d11fc6fe3284c27895b453888c9307c7137fb91ce5db2313f53bd081aa4",
+      "shape": 6,
+      "steps": 1091
+    }
+  ],
+  "kit_sha256": "e1eee55f88292471070a2205a26791faa84ae26c90f60df0301f27e24e716df1",
+  "machine": "Apple M4 Pro",
+  "meter_sha256": "af8409b541f0b16a71da9704428e1d243e5d7a3fb5777d2cdf97524a773b5c6c",
+  "meter_status": 0,
+  "os": "27.0.1",
+  "pick": {
+    "cards_bytes": 843264,
+    "cards_cpu_us": 6.448764867337603,
+    "cards_gpu_us": 23.42097438243367,
+    "cards_relative": 0.9309181654234121,
+    "cards_wall_us": 35.518317017383346,
+    "chosen": 1,
+    "close": 1,
+    "code": "D",
+    "list_bytes": 959488,
+    "list_cpu_us": 6.167590027700831,
+    "list_gpu_us": 22.67253416435826,
+    "list_relative": 0.840581101066265,
+    "list_wall_us": 35.06715512465374,
+    "max_bytes": 959488,
+    "shape": 6,
+    "slower_ratio": 0.9309181654234121,
+    "x": 32,
+    "y": 8
+  },
+  "plan_sha256": "0c742b0093b8a5be6bf18d925b74ebfbef5002ec2601b0229777260a914acbc3",
+  "schedule": [
+    [
+      1,
+      "list",
+      "A"
+    ],
+    [
+      1,
+      "list",
+      "B"
+    ],
+    [
+      1,
+      "list",
+      "C"
+    ],
+    [
+      1,
+      "cards",
+      "A"
+    ],
+    [
+      1,
+      "cards",
+      "C"
+    ],
+    [
+      1,
+      "cards",
+      "B"
+    ],
+    [
+      2,
+      "cards",
+      "C"
+    ],
+    [
+      2,
+      "cards",
+      "A"
+    ],
+    [
+      2,
+      "cards",
+      "B"
+    ],
+    [
+      2,
+      "list",
+      "C"
+    ],
+    [
+      2,
+      "list",
+      "B"
+    ],
+    [
+      2,
+      "list",
+      "A"
+    ],
+    [
+      3,
+      "list",
+      "B"
+    ],
+    [
+      3,
+      "list",
+      "C"
+    ],
+    [
+      3,
+      "list",
+      "A"
+    ],
+    [
+      3,
+      "cards",
+      "B"
+    ],
+    [
+      3,
+      "cards",
+      "A"
+    ],
+    [
+      3,
+      "cards",
+      "C"
+    ],
+    [
+      4,
+      "cards",
+      "A"
+    ],
+    [
+      4,
+      "cards",
+      "B"
+    ],
+    [
+      4,
+      "cards",
+      "C"
+    ],
+    [
+      4,
+      "list",
+      "A"
+    ],
+    [
+      4,
+      "list",
+      "C"
+    ],
+    [
+      4,
+      "list",
+      "B"
+    ],
+    [
+      5,
+      "list",
+      "C"
+    ],
+    [
+      5,
+      "list",
+      "A"
+    ],
+    [
+      5,
+      "list",
+      "B"
+    ],
+    [
+      5,
+      "cards",
+      "C"
+    ],
+    [
+      5,
+      "cards",
+      "B"
+    ],
+    [
+      5,
+      "cards",
+      "A"
+    ],
+    [
+      6,
+      "cards",
+      "B"
+    ],
+    [
+      6,
+      "cards",
+      "C"
+    ],
+    [
+      6,
+      "cards",
+      "A"
+    ],
+    [
+      6,
+      "list",
+      "B"
+    ],
+    [
+      6,
+      "list",
+      "A"
+    ],
+    [
+      6,
+      "list",
+      "C"
+    ]
+  ],
+  "source": {
+    "build/tile/Metal4.m": "edae4ffc5c89365ebceb4f30423aec77b64bb4afe45c1f9e52b6884ecf9cebaf",
+    "build/tile/Renderer.m": "8844456b6a7c9a3121fd031fb8459c8b08579dea608fb09857c3e4d13ddfe9e6",
+    "build/tile/libscroll.a": "579d0c1f887d67152bcd384d3acc4ccfb448295f949ccd4e87a96a218d2a11e9",
+    "build/tile/main.m": "da29ee85088a8871616525adb4953aae594b1cfde5cdda1b5319709179e3a8c7",
+    "build/tile/scroll.h": "61b4b06e63b8baa7bb1696ffccdb2c05f611ddd01760b090ea2cf39dafaaccb6",
+    "build/tile/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Renderer.h": "8c8d7bf3dd77e80cc04597c921d4b653314a5c8e127965be395c59cb6df625e7",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "surface/compact/Dictionary.h": "88f38e2b2cc49697b4c3c58710a36f15f223bf24e1540959c43a4cad5f9559f4",
+    "surface/tile/Rows.h": "14394fa3f76a1c9008fdaf1ab456a3ff6102a5b5460e6eb040daade9ad92306c",
+    "surface/tile/Shapes.h": "413ab2e5f871ec2deaae13c6f9eaac437a7e8bb2b912234014f7f5de6f57927b"
+  }
+}
