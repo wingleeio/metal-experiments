@@ -35,7 +35,7 @@ static inline size_t address(id obj) {
     if (!commands) return nil;
     MTL4ArgumentTableDescriptor *a = [MTL4ArgumentTableDescriptor new];
     a.maxBufferBindCount = 2;
-    a.maxTextureBindCount = 1;
+    a.maxTextureBindCount = indexedScene(base->mode) ? 2 : 1;
     a.initializeBindings = YES;
     for (unsigned i = 0; i < SLOTS; ++i) {
         buffers[i] = [device newCommandBuffer];
@@ -44,12 +44,14 @@ static inline size_t address(id obj) {
         if (!buffers[i] || !allocators[i] || !tables[i]) return nil;
         [tables[i] setAddress:uniforms.gpuAddress + 256 * i atIndex:0];
         [tables[i] setTexture:base->atlas.gpuResourceID atIndex:0];
-        passes[i] = [MTL4RenderPassDescriptor new];
-        passes[i].renderTargetWidth = base->width;
-        passes[i].renderTargetHeight = base->height;
-        passes[i].colorAttachments[0].loadAction = MTLLoadActionClear;
-        passes[i].colorAttachments[0].storeAction = MTLStoreActionStore;
-        passes[i].colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+        if (!indexedScene(base->mode)) {
+            passes[i] = [MTL4RenderPassDescriptor new];
+            passes[i].renderTargetWidth = base->width;
+            passes[i].renderTargetHeight = base->height;
+            passes[i].colorAttachments[0].loadAction = MTLLoadActionClear;
+            passes[i].colorAttachments[0].storeAction = MTLStoreActionStore;
+            passes[i].colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+        }
         options[i] = [MTL4CommitOptions new];
     }
     return self;
@@ -60,7 +62,8 @@ static inline size_t address(id obj) {
     if (base->sceneCount != 1) abort();
     for (unsigned i = 0; i < SLOTS; ++i) {
         [tables[i] setAddress:base->scenes[0].gpuAddress atIndex:1];
-        if (foldBackground(base->mode)) passes[i].colorAttachments[0].clearColor = base->background[0];
+        if (passes[i] && foldBackground(base->mode))
+            passes[i].colorAttachments[0].clearColor = base->background[0];
     }
     pinned = YES;
 }
@@ -70,11 +73,22 @@ static inline size_t address(id obj) {
     [buffers[i] beginCommandBufferWithAllocator:allocators[i]];
     ScrollView v = {base->width, base->height, fractional(base->mode) ? y : y % PERIOD, COUNT};
     if (pinned && scene != 0) abort();
-    if (!pinned && foldBackground(base->mode))
+    if (!pinned && passes[i] && foldBackground(base->mode))
         passes[i].colorAttachments[0].clearColor = base->background[scene];
     configureViewport(base, base->mode, scene, &v);
     *(ScrollView *)((uint8_t *)uniforms.contents + 256 * i) = v;
     if (!pinned) [tables[i] setAddress:base->scenes[scene].gpuAddress atIndex:1];
+    if (indexedScene(base->mode)) {
+        // The layer's residency set covers its drawables. Only mutate a
+        // table after exclusive acquisition of the corresponding slot.
+        [tables[i] setTexture:target.gpuResourceID atIndex:1];
+        id<MTL4ComputeCommandEncoder> compute = [buffers[i] computeCommandEncoder];
+        if (compute)
+            scroll_lookup4(address(compute), address(base->compute), address(tables[i]), v,
+                           base->mode == GlidePair ? 2 : 1);
+        [buffers[i] endCommandBuffer];
+        return compute != nil;
+    }
     MTLRenderPassColorAttachmentDescriptor *color = passes[i].colorAttachments[0];
     color.texture = target;
     id<MTL4RenderCommandEncoder> e = [buffers[i] renderCommandEncoderWithDescriptor:passes[i]];

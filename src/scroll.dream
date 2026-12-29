@@ -328,6 +328,12 @@ foreign struct Grid { width: usize, height: usize, depth: usize }
 objc! {
     from "Metal.framework"
     protocol MTLComputePipelineState {}
+    protocol MTL4ComputeCommandEncoder {
+        fn setComputePipelineState(self, state: view MTLComputePipelineState)
+        fn setArgumentTable(self, table: view MTL4ArgumentTable)
+        fn dispatchThreads(self, threads: Grid, threadsPerThreadgroup: Grid)
+        fn endEncoding(self)
+    }
     protocol MTLComputeCommandEncoder {
         fn setComputePipelineState(self, state: view MTLComputePipelineState)
         fn setBytes(self, bytes: ptr<u8>, length: usize, atIndex: usize)
@@ -353,6 +359,26 @@ pub foreign fn scroll_compute(
     e.setTexture(int_to_ptr<MTLTexture>(source).peek(), 0)
     e.setTexture(int_to_ptr<MTLTexture>(target).peek(), 1)
     let grid = Grid { width: params.width as usize, height: params.height as usize, depth: 1 }
+    e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
+    e.endEncoding()
+}
+
+// The host keeps a table per unretired slot and binds a fresh drawable at
+// texture index one. The shader and launch dimensions are shared with classic.
+pub foreign fn scroll_lookup4(
+    encoder: usize,
+    pipeline: usize,
+    table: usize,
+    params: ScrollView,
+    step: usize
+)
+    needs Foreign
+{
+    let e = int_to_ptr<MTL4ComputeCommandEncoder>(encoder).peek()
+    e.setComputePipelineState(int_to_ptr<MTLComputePipelineState>(pipeline).peek())
+    e.setArgumentTable(int_to_ptr<MTL4ArgumentTable>(table).peek())
+    let columns = if step == 2 { (params.width as usize + 1) / 2 } else { params.width as usize }
+    let grid = Grid { width: columns, height: params.height as usize, depth: 1 }
     e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
     e.endEncoding()
 }

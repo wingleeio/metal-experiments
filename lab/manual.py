@@ -288,9 +288,8 @@ def main():
     if opts.mode is None:
         opts.mode = "glide-spans" if opts.floor else "glide-linear"
     if opts.mode in ("glide-lookup", "glide-map", "glide-pair"):
-        if opts.metal4:
-            p.error("The lookup compute kernel uses classic Metal. Select --classic.")
-        opts.classic = True
+        # Preserve the previous compute path unless --metal4 is explicit.
+        opts.classic = not opts.metal4
     if opts.bench:
         opts.replay = ROOT / "lab/fixtures/continuous.csv"
     personal = opts.record_compare or bool(opts.replay)

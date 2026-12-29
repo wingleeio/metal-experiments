@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static BOOL lookup, flat;
+static BOOL lookup, flat, indexed4;
 
 static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_t *bytes, unsigned slot) {
     @autoreleasepool {
@@ -59,7 +59,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     for (unsigned k = 0; k < sizeof(modes) / sizeof(*modes); k++)
         @autoreleasepool {
             if (indexedScene(modes[k]) != lookup) continue;
-            if ((modes[k] == GlideMap || modes[k] == GlidePair) != flat) continue;
+            if (!indexed4 && (modes[k] == GlideMap || modes[k] == GlidePair) != flat) continue;
             Renderer *candidate = [[Renderer alloc] initWithWidth:width
                                                            height:height
                                                              mode:modes[k]
@@ -68,11 +68,15 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                                                             cards:cards];
             id modern = nil;
             if (@available(macOS 26.0, *)) {
-                if (!lookup && [ref->device supportsFamily:MTLGPUFamilyMetal4]) {
+                if ((!lookup || indexed4) && [ref->device supportsFamily:MTLGPUFamilyMetal4]) {
                     modern = [[MetalFour alloc] initWithRenderer:candidate layer:nil];
                     assert(modern);
                     if (!changing) [(MetalFour *)modern pinScene];
                 }
+            }
+            if (indexed4 && !modern) {
+                fprintf(stderr, "Metal 4 needed for the indexed compute comparison.\n");
+                exit(2);
             }
             unsigned long long compared = 0;
             for (unsigned i = 0; i < sizeof(phases) / sizeof(*phases); i++) {
@@ -115,7 +119,8 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
 
 int main(int argc, char **argv) {
     flat = argc == 2 && !strcmp(argv[1], "--flat");
-    if (argc > 2 || (argc == 2 && !flat && strcmp(argv[1], "--lookup"))) return 2;
+    indexed4 = argc == 2 && !strcmp(argv[1], "--indexed4");
+    if (argc > 2 || (argc == 2 && !flat && !indexed4 && strcmp(argv[1], "--lookup"))) return 2;
     lookup = argc == 2;
     puts("width,height,cards,changing,path,metal4,content_bytes,bytes_compared,mismatches");
     @autoreleasepool {

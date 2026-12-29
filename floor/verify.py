@@ -195,19 +195,23 @@ def pixels(name):
         (1363, 547, 1, 1),
         (1300, 389, 0, 1),
     }
-    lookup = name.startswith(("lookup", "flat"))
+    indexed4 = name.startswith("indexed4")
+    lookup = indexed4 or name.startswith(("lookup", "flat"))
     if lookup:
         dims = {(w, h, c, 0) for w, h, c, _ in dims}
     paths = ["lookup"] if lookup else ["compact", "opaque"] + ([] if name == "pixels" else ["batches"])
     if name.startswith("flat"):
         paths = ["map", "pair"]
+    if indexed4:
+        paths = ["lookup", "map", "pair"]
     expected = set(itertools.product(dims, paths))
     total = 0
     for r in records(name):
         shape = tuple(int(r[k]) for k in ("width", "height", "cards", "changing"))
         expected.remove((shape, r["path"]))
-        size = shape[0] * shape[1] * 4 * 18 * (1 if lookup else 2)
-        assert int(r["metal4"]) == int(not lookup)
+        modern = indexed4 or not lookup
+        size = shape[0] * shape[1] * 4 * 18 * (2 if modern else 1)
+        assert int(r["metal4"]) == int(modern)
         assert r["mismatches"] == "0" and int(r["bytes_compared"]) == size
         assert int(r["content_bytes"]) > 0
         total += size

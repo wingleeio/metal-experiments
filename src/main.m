@@ -1620,7 +1620,8 @@ static Settings options(int argc, const char **argv) {
         (c.retireMS &&
          (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
-        ((colorCache(c.mode) || indexedScene(c.mode)) && (c.four || c.counters || c.document != None)) ||
+        (colorCache(c.mode) && c.four) ||
+        ((colorCache(c.mode) || indexedScene(c.mode)) && (c.counters || c.document != None)) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.fields && (c.input != Wheel || c.record || c.motion || !c.csv || !strcmp(c.csv, c.fields) ||
                       c.verify || !fractional(c.mode) || c.delayMS || c.leadMS)) ||
