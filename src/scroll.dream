@@ -386,7 +386,13 @@ pub foreign fn scroll_batches(
     e.endEncoding()
 }
 
-pub foreign fn scroll_batches4(encoder: usize, fill: usize, text: usize, table: usize, params: ScrollView)
+pub foreign fn scroll_batches4(
+    encoder: usize,
+    fill: usize,
+    text: usize,
+    table: usize,
+    params: ScrollView
+)
     needs Foreign
 {
     let e = int_to_ptr<MTL4RenderCommandEncoder>(encoder).peek()

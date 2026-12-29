@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "lab"))
 from score import displacement, power, q, sha
 import analyze
 import continuous
+import intervals
 import gesture
 import mixed
 import wake
@@ -292,6 +293,7 @@ def process(folder):
         # original order from the locked schedule in plan.json.
         names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
     assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
+    timing = []
     readings = meter(folder)
     trials, starts, tails, strokes, motion = [], [], [], [], []
     rng = random.Random(spec["seed"])
@@ -331,6 +333,8 @@ def process(folder):
             starts.extend(a)
             tails.extend(b)
             strokes.extend(c)
+            if c:
+                timing.extend(intervals.classify(m, trace, c))
     assert len(trials) == len(list(folder.glob("*-*.json"))) == len(list(folder.glob("*.csv.gz")))
     return {
         k: r
@@ -339,6 +343,8 @@ def process(folder):
             "starts.csv": starts,
             "tails.csv": tails,
             "contact.csv": strokes,
+            "intervals.csv": timing,
+            "gaps.csv": intervals.totals(timing),
             "motion.csv": motion,
             "summary.csv": summary(trials, starts),
         }.items()
