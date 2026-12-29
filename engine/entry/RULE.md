@@ -1,0 +1,11 @@
+# Narrow the rule to regular momentum
+
+The [first selection](CHOICE.md) was too broad. Across the initial 32 shifted phases, every one of the 128 irregular legs increased total speed variation. The number of stationary dates in momentum rose from 1,220 to 1,372. All 7,680 interruptions retained their original exact stop time, with no extra terminal jump, reversal or longer maximum hold. Inspecting the whole gesture uncovered a problem the ending tests missed.
+
+The rate limiter had treated a pair of roughly 60 Hz inputs as dense enough for a 120 Hz clock. Require two consecutive changes whose **input and display intervals both round to one refresh**. The slower trace then remained unchanged but two additional stationary dates appeared in the faster one. In both cases a missing packet arrived just after a four-pixel step had spent its full distance.
+
+Use [one known pixel](DMCadence.h) to cover such a gap. When the regular movement enters the filter from above its lag limit, retain the last pixel of an already received movement. Keep that much in reserve during the adjacent fast movement if eligible. If no new event arrives, the next tick reaches the exact current target. There is no extension beyond the target, prediction of movement or change during touch. This gives up a small amount of responsiveness at the transition. Preserve the two earlier variants in the analysis.
+
+The final rule for the next comparison is `carry`. On the original four gestures the largest speed change was 3 px per tick. There were 334 fractional momentum positions versus 402 for the older filter. Across the original 32 shifted phases it introduced no additional stationary dates. Two faster legs still had larger total speed variation. These phases are now development data.
+
+Freeze this revision and run all 8,334 possible integer-microsecond phase offsets within one 120 Hz refresh, including the development phases. Also run the six interruption sets plus another independent set, check direction and recontact over other input sequences, and verify every required image with Metal. All cost comparisons still need the same new positions on every arm. The device controls and decision rules are unchanged. Keep results for every phase, including any losses.
