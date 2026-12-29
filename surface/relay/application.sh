@@ -10,10 +10,25 @@ cp surface/relay/Layer.h "$out/owner/"
 if ! cmp -s build/tile/scroll.metallib "$out/scroll.metallib"; then
   cp build/tile/scroll.metallib "$out/"
 fi
-xcrun clang -std=gnu11 -O3 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=26.0 \
-  -I"$out/owner" -Isurface/arrival/narrow -Isurface/center -Isurface/bands -Isurface/arrival -Isurface/relay -Ibuild/tile -Isrc -Isurface/tile \
+# Build the measured R and guarded G owners from independent headers.
+# Match the same patches used by the offline clients.
+mkdir -p "$out/guard"
+phase=surface/arrival/phase
+patch -s -o "$out/guard/Relay-step.h" "$out/owner/Relay.h" <"$phase/relay.patch"
+patch -s -o "$out/guard/Relay.h" "$out/guard/Relay-step.h" <"$phase/risk.patch"
+patch -s -o "$out/guard/Arrival-step.h" surface/arrival/Arrival.h <"$phase/clock.patch"
+patch -s -o "$out/guard/Arrival.h" "$out/guard/Arrival-step.h" <"$phase/tie.patch"
+patch -s -o "$out/guard/Glide.h" src/Glide.h <"$phase/glide.patch"
+cp surface/relay/Layer.h "$out/guard/"
+for binary in demo guarded; do
+    headers="$out/owner"
+    if [ "$binary" = guarded ]; then headers="$out/guard"; fi
+    xcrun clang -std=gnu11 -O3 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=26.0 \
+  -I"$headers" -Isurface/arrival/narrow -Isurface/center -Isurface/bands -Isurface/arrival -Isurface/relay -Ibuild/tile -Isrc -Isurface/tile \
   -framework CoreText -framework AppKit -framework Metal -framework QuartzCore -framework IOSurface \
-  surface/relay/demo.m build/tile/Renderer.m src/Pack.c build/tile/Metal4.m build/tile/libscroll.a -o "$out/demo"
+  surface/relay/demo.m build/tile/Renderer.m src/Pack.c build/tile/Metal4.m build/tile/libscroll.a -o "$out/$binary"
+done
+test "$("$out/guarded" --check-config --on-input --cards)" = '1 1 0 32 8 1531 961 1'
 test "$("$out/demo" --check-config)" = '1 1 0 32 8 1531 961 0'
 test "$("$out/demo" --check-config --list --manual --screen 1)" = '0 0 1 32 8 1440 900 0'
 test "$("$out/demo" --check-config --on-input --cards)" = '1 1 0 32 8 1531 961 1'

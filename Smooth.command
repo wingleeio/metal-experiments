@@ -9,11 +9,17 @@ case "${1-}" in
         echo "Experimental presentation path. A WindowServer crash occurred during testing. Use only an isolated test session." >&2
         if [ "${1-}" = "--relay" ]; then
             shift
-            if [ ! -x build/relay/demo ] || [ ! -f build/relay/scroll.metallib ]; then
+            variant=demo
+            if [ "${1-}" = "--guarded" ]; then
+                shift
+                variant=guarded
+                set -- --on-input "$@"
+            fi
+            if [ ! -x "build/relay/$variant" ] || [ ! -f build/relay/scroll.metallib ]; then
                 echo "The handoff comparison needs a source checkout. Build with ./surface/tile/build.sh and ./surface/relay/application.sh." >&2
                 exit 2
             fi
-            exec build/relay/demo --live "$@"
+            exec "build/relay/$variant" --live "$@"
         fi
         exec /usr/bin/python3 -B lab/manual.py --smooth "$@"
         ;;
@@ -21,6 +27,7 @@ case "${1-}" in
         echo "Default: review the M5 Max traces offline. Use --html FILE for an offline frame viewer."
         echo "Live tests are experimental. A WindowServer crash occurred during testing."
         echo "The source checkout adds --live --relay [--on-input] [--compact-page] [--manual] [--screen N] [--list] for 120 Hz."
+        echo "Put --guarded immediately after --relay for the revised on-input timing on full-width cards."
         echo "The --on-input option can install known movement before the next callback."
         echo "The --compact-page option uses the 10.89 MiB cache on the tested cards. Other layouts use the full page."
         echo "Space switches manual and automatic movement. Esc closes the relay window."
