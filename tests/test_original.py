@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from surface.original import run, report
+from surface.original import run, report, precise
 
 
 class RetainedComparison(unittest.TestCase):
@@ -23,6 +23,19 @@ class RetainedComparison(unittest.TestCase):
         pairs = Counter(a + b for s in orders for a, b in zip(s, s[1:]))
         self.assertEqual(len(pairs), 12)
         self.assertEqual(set(pairs.values()), {2})
+
+    def test_precise_clock_preserves_the_original_baseline(self):
+        before = run.BENCH, run.FILES
+        with precise.clock_variant():
+            self.assertEqual(run.BENCH.parent.name, "precise")
+            self.assertTrue(all(f in run.FILES for f in before[1]))
+            self.assertIn("surface/original/precise.patch", run.FILES)
+        self.assertEqual(before, (run.BENCH, run.FILES))
+        for arm in "BCD":
+            name = f"{arm}.images.csv"
+            self.assertEqual(
+                (run.HERE / "data" / name).read_bytes(), (run.HERE / "precise" / name).read_bytes()
+            )
 
     def test_images_and_accounting(self):
         data = run.sequences()

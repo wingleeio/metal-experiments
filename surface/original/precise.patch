@@ -1,0 +1,59 @@
+--- build/original/main.m
++++ build/precise/main.m
+@@ -128,6 +128,24 @@
+     return u;
+ }
+ 
++#include <sys/event.h>
++#include <errno.h>
++
++// A one-shot timer per recorded due time, in this test process only. A
++// display link owns production scheduling. Never busy-wait for a deadline.
++static void recordedTime(int queue, uint64_t when) {
++    if (mach_absolute_time() >= when) return;
++    struct kevent change, fired;
++    EV_SET(&change, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_ABSOLUTE | NOTE_MACHTIME | NOTE_CRITICAL,
++           (intptr_t)when, NULL);
++    struct timespec limit = {5, 0};
++    int countReady;
++    do {
++        countReady = kevent(queue, &change, 1, &fired, 1, &limit);
++    } while (countReady < 0 && errno == EINTR);
++    assert(countReady == 1 && fired.ident == 1 && !(fired.flags & EV_ERROR));
++}
++
+ static void submit(MetalFour *b, id<MTLTexture> tex, Sample *t) {
+     unsigned k = t->slot;
+     t->begin = CACurrentMediaTime();
+@@ -201,6 +219,8 @@
+     mach_timebase_info(&tb);
+     double scale = 1.e9 * tb.denom / tb.numer;
+     mach_wait_until(mach_absolute_time() + (uint64_t)(.35 * scale));
++    int clockQueue = kqueue();
++    assert(clockQueue >= 0);
+     MemoryUsage pre = memoryUsage();
+     struct rusage_info_v6 ru0 = account();
+     double beginCPU = cpu();
+@@ -212,7 +232,7 @@
+         @autoreleasepool {
+             Sample *t = &ticks[i];
+             uint64_t due = origin + (uint64_t)(scale * t->due);
+-            if (mach_absolute_time() < due) mach_wait_until(due);
++            recordedTime(clockQueue, due);
+             unsigned k = 0;
+             while (k < Inflight && dispatch_semaphore_wait(freeSlot[k], DISPATCH_TIME_NOW) != 0)
+                 k++;
+@@ -232,11 +252,12 @@
+     }
+     double drained = CACurrentMediaTime();
+     uint64_t finish = origin + (uint64_t)(duration * scale);
+-    if (mach_absolute_time() < finish) mach_wait_until(finish);
++    recordedTime(clockQueue, finish);
+     double end = CACurrentMediaTime();
+     double used = cpu() - beginCPU;
+     struct rusage_info_v6 ru1 = account();
+     MemoryUsage post = memoryUsage();
++    assert(!close(clockQueue));
+     long thermal = NSProcessInfo.processInfo.thermalState;
+     assert(ru1.ri_energy_nj >= ru0.ri_energy_nj && used > 0);
+     printf(

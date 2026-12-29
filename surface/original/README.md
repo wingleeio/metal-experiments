@@ -9,7 +9,33 @@ The [original card replay](../baseline/REPORT.md) gave Scroll 830 submissions an
 | C · Smooth | Map, Metal 4, 32 × 4 | 1,093 | Original extended response |
 | D · Taper | Direct operations, Metal 4, 32 × 8 | 1,091 | Tapered response to small endings |
 
-All four reference the same 1,129 scripted inputs on the same 1531 × 961 card document. The [plan](PLAN.md) schedules original measured commit times, including work that did not make it to the display. Only D changes the time to exact rest. The [motion study](../finish/README.md) explains the change and the remaining regressions. This test times rendering into two private textures on an M5 Max, macOS 26.4. It excludes input delivery, filter calculations, AppKit, display callbacks, drawables, the compositor and scanout.
+All four reference the same 1,129 scripted inputs on the same 1531 × 961 card document. The [plan](PLAN.md) schedules original measured commit times, including work that did not make it to the display. A and B keep the original timing. D shortens part of C’s response. The [motion study](../finish/README.md) explains the change and the remaining regressions. This test times rendering into two private textures on an M5 Max, macOS 26.4. It excludes input delivery, filter calculations, AppKit, display callbacks, drawables, the compositor and scanout.
+
+## Tighter replay clock
+
+**The CPU, process energy and memory improvements held up. GPU time and whole-device GPU power got worse.** We repeated the full comparison with the [predefined timing change](PRECISE.md). At each recorded time the harness requests a one-shot absolute timer with less coalescing. The application does not use this timer. Only 39 of 30,752 starts were more than 1 ms late compared with 25,508 on the first clock. None were a full nominal period late, and one D command finished beyond a period from its due time. There were no slot waits. This counts test timing errors, without attributing presentation to an offscreen image.
+
+| Path | Process CPU ms | GPU ms | Submit P99 µs | GPU P99 µs | End MiB | Process mJ | Whole GPU mW |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A · Scroll | 148.9 | 166.6 | 107.5 | 990 | 202.9 | 241.0 | 778 |
+| B · Direct | 94.2 | 153.2 | 78.4 | 829 | 148.7 | 148.7 | 837 |
+| C · Smooth | 121.6 | 231.7 | 77.3 | 913 | 149.3 | 189.7 | 834 |
+| D · Taper | 132.1 | 260.7 | 83.0 | 1,092 | 148.7 | 182.1 | 820 |
+
+The top table is the median of eight runs. Below, each cell gives the median of the eight **within-block** percentage changes, with the number of lower-cost pairs in parentheses. Marginal medians and paired percentages can even differ in sign.
+
+| Comparison | CPU | GPU | End footprint | Process energy | Whole GPU power |
+|---|---:|---:|---:|---:|---:|
+| B vs A, same images | −37.2% (8) | −14.5% (4) | −26.7% (8) | −33.5% (8) | +5.0% (2) |
+| C vs A, Smooth | −21.7% (7) | +19.9% (3) | −26.4% (8) | −22.1% (6) | +3.5% (2) |
+| D vs A, 261 extra draws | −14.2% (8) | +28.7% (3) | −26.7% (8) | −25.6% (8) | +13.3% (1) |
+| D vs C, fractional variants | +10.6% (2) | −2.7% (4) | −0.4% (8) | +3.1% (3) | +4.7% (3) |
+
+**The middle of the distribution hides long GPU intervals.** A's median run-level per-draw GPU time was 135.1 µs and D's was 44.5 µs. Summing all the durations is very different. For example, D's third run took 867 ms of reported GPU time compared with 48 ms in its fifth, even though the two command medians were about 45 and 44 µs. A had 1,237 intervals at least 500 µs long, D had 2,146. The CPU wall interval through submission reached 300 µs on one A command and eight D commands. These are real timing tails. They cannot identify which component of the system caused each delay.
+
+The first and second studies ran at different times with other system activity. Differences across the two studies cannot be assigned entirely to the timer. D's GPU and power regressions in this more accurately paced comparison rule out claiming a repeatable saving in those metrics. The [composition experiment](../composition/README.md) separately charges the extra updates on a Metal-painted layer cache. Its local compositor and serial fences give it a different accounting boundary.
+
+[All tighter-clock trials](precise/trials.csv) · [Cost summary](precise/summary.csv) · [Every paired change](precise/changes.csv) · [Whole-device samples](precise/energy.csv) · [Environment and fingerprints](precise/environment.json)
 
 ## Original replay clock
 
@@ -49,10 +75,14 @@ Run the audit on archived files from the project root. The native motion reconst
 
 ```sh
 python3 -B surface/original/report.py
+python3 -B surface/original/precise.py
 
 ./build.sh
 ./surface/tile/build.sh
 ./surface/original/build.sh
 python3 -B surface/original/run.py build/new-original
 python3 -B surface/original/report.py build/new-original --write
+
+./surface/original/precise.sh
+python3 -B surface/original/precise.py build/new-precise --measure
 ```
