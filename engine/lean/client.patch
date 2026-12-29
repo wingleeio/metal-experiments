@@ -1,0 +1,127 @@
+--- client.m
++++ lean.m
+@@ -4,6 +4,7 @@
+ #undef main
+ #import "Events.h"
+ #include "Admission.h"
++#include "DMPreview.h"
+ 
+ // All allocations for tracing happen before measurement.
+ typedef struct {
+@@ -14,6 +15,7 @@
+ typedef struct {
+     unsigned tick, source, accepted, owner, install, early, waited, active;
+     unsigned reserve, freeMask, retiring, inflight, slot;
++    unsigned prepare1, prepare2, lane;
+     int code;
+     double date, enter, decision, sent, lease;
+ } Ticket;
+@@ -34,6 +36,7 @@
+ static char arm;
+ static bool protect, origins;
+ #import "Direct.h"
++#import "Viewport.h"
+ 
+ static void loadTape(void) {
+     Instruction x;
+@@ -121,6 +124,9 @@
+     assert(r->q == x.q && owner.accepted == x.event);
+     if (x.release) lease = due + x.release * 1.e-9;
+     t->lease = lease;
++    // Check the actual pose and packet only after sampling the latest input.
++    t->lane = completedLane(t, r->q);
++    bool readOnly = t->lane || (arm != 'F' && !(r->q & 65535u));
+     unsigned slot = cursor;
+     if (protect) {
+         for (unsigned k = 0; k < N; k++)
+@@ -128,10 +134,12 @@
+         t->reserve = 0;
+         t->decision = CACurrentMediaTime();
+         if (t->decision < lease) t->freeMask = 0;
+-        t->code = admit(t->decision, deadline, t->reserve, t->freeMask);
++        t->code = admit(t->decision, deadline, t->reserve, readOnly ? 3u : t->freeMask);
+         if (t->code != Accepted) return false;
+-        if (!(t->freeMask & (1u << slot))) slot ^= 1;
+-        assert(!pending[slot] && t->freeMask & (1u << slot));
++        if (!readOnly) {
++            if (!(t->freeMask & (1u << slot))) slot ^= 1;
++            assert(!pending[slot] && t->freeMask & (1u << slot));
++        }
+     } else {
+         if (t->enter < lease) {
+             t->waited = 1;
+@@ -141,12 +149,12 @@
+         t->decision = CACurrentMediaTime();
+         if (r->waited) t->waited |= 2;
+     }
+-    assert(!pending[slot]);
+-    t->slot = slot;
+-    cursor = slot ^ 1;
+-    // Only a free slot reaches the output pass.
+-    Input noUpdate = {.blocked = 1};
+-    outputFrame(r, slot, epoch + when, &noUpdate);
++    if (!readOnly) {
++        assert(!pending[slot]);
++        t->slot = slot;
++        cursor = slot ^ 1;
++    }
++    viewportFrame(r, t->slot, t);
+     assert(!protect || !r->waited);
+     t->sent = r->returned;
+     t->inflight = !!pending[0] + !!pending[1];
+@@ -160,14 +168,14 @@
+ 
+ static void printLog(void) {
+     puts("i,tick,request,accepted,q16,owner,install,early,active,slot,waited,reserve,retired,free,inflight,"
+-         "code,due,entry,decision,submit,returned,start,end,lease");
++         "code,due,entry,decision,submit,returned,start,end,lease,prepare1,prepare2,lane");
+     for (unsigned i = 0; i < frames; i++) {
+         Ticket t = traces[i];
+         Tick r = rows[i];
+-        printf("%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n", i,
++        printf("%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u,%u,%u\n", i,
+                t.tick, t.source, t.accepted, r.q, t.owner, t.install, t.early, t.active, t.slot, t.waited,
+                t.reserve, t.retiring, t.freeMask, t.inflight, t.code, t.date, t.enter, t.decision, r.arrive,
+-               t.sent, r.caStart, r.caEnd, t.lease);
++               t.sent, r.caStart, r.caEnd, t.lease,t.prepare1,t.prepare2,t.lane);
+     }
+     puts("EVENTS");
+     puts("id,action,target,begin,end");
+@@ -188,7 +196,7 @@
+     setupCPU = cpu();
+     setupWall = CACurrentMediaTime();
+     @autoreleasepool {
+-        setupDirect(arm);
++        setupViewport();
+     }
+     setupWall = CACurrentMediaTime() - setupWall;
+     setupCPU = cpu() - setupCPU;
+@@ -200,7 +208,7 @@
+         cached = YES;
+         fprintf(stderr,"layout %c %u %u %zu\n",arm,pageWidth,pageHeight,storageBytes);
+         if (origins) {
+-            checkOrigins();
++            viewportOrigins();
+             if (image[0]) CFRelease(image[0]);
+             free(output);
+             free(reference);
+@@ -210,8 +218,8 @@
+     }
+     for (unsigned i = 0; i < 16; i++)
+         @autoreleasepool {
+-            Tick initial = {0};
+-            outputFrame(&initial, i % N, epoch - 1. + i / 120., NULL);
++            Tick initial = {.q = (i & 1u) << 15};
++            viewportFrame(&initial, i % N, NULL);
+             finishSlot(i % N, NULL);
+         }
+     pace(CACurrentMediaTime() + .15);
+@@ -270,7 +278,7 @@
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FXAP", argv[1][0]) || strlen(argv[2]) != 1 ||
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FQLA", argv[1][0]) || strlen(argv[2]) != 1 ||
+         !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+         !chooseShape("6"))
+         return 2;

@@ -202,7 +202,7 @@ def group(rows, other="J"):
         )
 
 
-def aggregate(data, other="J", cached_changes=982, additional=()):
+def aggregate(data, other="J", cached_changes=982, additional=(), animations=25):
     sums = (
         "frames",
         "actions",
@@ -226,7 +226,7 @@ def aggregate(data, other="J", cached_changes=982, additional=()):
             assert (total["frames"], total["actions"], total["animations"]) == (
                 2430,
                 2430 if arm == "S" else 2 * cached_changes,
-                0 if arm == "S" else 50,
+                0 if arm == "S" else 2 * animations,
             )
             assert total["commands"] == total["frames"] * (2 if arm == "S" else 1)
             yield dict(

@@ -18,21 +18,20 @@ HERE = package.HERE
 ADDITIONAL = ("events", "contacts", "callbacks", "flushed_before", "flushed_1ms")
 
 
-def schedule():
-    with patch.object(stats.run, "Random", lambda unused: Random(package.SEED)):
+def schedule(seed=package.SEED):
+    with patch.object(stats.run, "Random", lambda unused: Random(seed)):
         return [v.replace("J", "R").replace("j", "r") for v in stats.run.order()]
 
 
-def read(folder, reference=None):
+def read(folder, reference=None, guarded=None):
+    kit = guarded or package
     meta = json.loads((folder / "environment.json").read_text())
     manifest = folder / "KIT.sha256"
-    inputs = package.files(False)
+    inputs = kit.files(False)
     recorded = paired.manifest(manifest)
     assert set(recorded) == set(package.cost.SOURCES) | set(inputs)
     source = meta["source"]
-    assert set(source) == set(package.FILES) and all(
-        len(bytes.fromhex(v)) == 32 for v in source.values()
-    )
+    assert set(source) == set(kit.FILES) and all(len(bytes.fromhex(v)) == 32 for v in source.values())
     assert sha(manifest) == source["KIT.sha256"]
     refs = [reference] if reference else [package.cost.HERE / "m4", package.cost.HERE / "m5"]
     refpath = None
@@ -59,15 +58,18 @@ def read(folder, reference=None):
         else:
             assert k.startswith("build/tile/") and old[k] == v
     assert source["build/paired/scroll.metallib"] == old["build/tile/scroll.metallib"]
-    assert source["build/paired/bench.m"] == ref["source"]["build/paired/bench.m"]
-    with TemporaryDirectory() as d:
-        base = Path(d) / "base.m"
-        client = Path(d) / "client.m"
-        package.cost.prior.modify(
-            base, ROOT / "surface/switch/client.m", ROOT / "surface/balance/client.patch"
-        )
-        package.cost.prior.modify(client, base, HERE / "client.patch")
-        assert sha(client) == source["build/paired/client.m"]
+    if guarded:
+        guarded.verify_sources(source)
+    else:
+        assert source["build/paired/bench.m"] == ref["source"]["build/paired/bench.m"]
+        with TemporaryDirectory() as d:
+            base = Path(d) / "base.m"
+            client = Path(d) / "client.m"
+            package.cost.prior.modify(
+                base, ROOT / "surface/switch/client.m", ROOT / "surface/balance/client.patch"
+            )
+            package.cost.prior.modify(client, base, HERE / "client.patch")
+            assert sha(client) == source["build/paired/client.m"]
     assert set(meta["sha256"]) == {
         "energy.csv",
         "frames.csv.gz",
@@ -77,7 +79,7 @@ def read(folder, reference=None):
         "audit-R.csv.gz",
     }
     assert all(sha(folder / k) == v for k, v in meta["sha256"].items())
-    assert meta["order"] == schedule()[: 64 if meta["probe"] else 1024]
+    assert meta["order"] == schedule(kit.SEED)[: 64 if meta["probe"] else 1024]
     assert meta["quiet"] == stats.run.QUIET and meta["gap"] == stats.run.GAP
     assert set(meta["clients"]) == set("SsRr")
     tapes = {}
@@ -86,7 +88,18 @@ def read(folder, reference=None):
     for arm in "SR":
         file = f"input-{arm}.txt"
         assert (folder / file).read_bytes() == inputs[file]
-        assert sha(folder / file) == ref["positions"][arm]
+        if arm == "S" or not guarded:
+            assert sha(folder / file) == ref["positions"][arm]
+        else:
+            # G changes five layer actions. The input and Q16 samples
+            # must still match every previous on-receipt request.
+            prior = package.files(False)[file]
+            assert digest(prior) == ref["positions"][arm]
+
+            def strip_action(data):
+                return [row.rsplit(b" ", 1)[0] for row in data.splitlines()]
+
+            assert strip_action(inputs[file]) == strip_action(prior)
         with (refpath / f"{arm}.images.csv").open() as f:
             pixels = list(csv.DictReader(f))
         assert sha(refpath / f"{arm}.images.csv") == ref["images"][arm]["sha256"]
@@ -103,17 +116,23 @@ def read(folder, reference=None):
             assert not pause and 10 <= tick <= 1737
             if arm == "S":
                 parts[(tick - 10) // 27].append(i)
-            if arm == "R" and action == 2:
+            # The additional G installation runs during a sample.
+            from_callback = bool(guarded and arm == "R" and tick in guarded.CALLBACK_INSTALLS)
+            if from_callback:
+                assert action == 2 and flags & 1
+            if arm == "R" and action == 2 and not from_callback:
                 assert idx not in targets
                 targets[idx] = tick
-            rows.append((float(delay), q, idx, int(bool(flags & 1) and action == 1)))
+            rows.append(
+                (float(delay), q, idx, 2 if from_callback else int(bool(flags & 1) and action == 1))
+            )
     assert len(targets) == 25 and len(tapes["S"]) == 1215
     assert [r[:3] for r in tapes["S"]] == [r[:3] for r in tapes["R"]]
     return meta, tapes, ref, parts, targets
 
 
-def windows(folder, reference=None):
-    meta, tapes, ref, parts, targets = read(folder, reference)
+def windows(folder, reference=None, guarded=None):
+    meta, tapes, ref, parts, targets = read(folder, reference, guarded)
     inputs = script("continuous")
     endpoints = [sum(t * 120 <= (9 + 27 * i) * 1000000 for t, *_ in inputs) for i in range(65)]
     assert (endpoints[0], endpoints[-1]) == (0, 1129)
@@ -149,13 +168,13 @@ def windows(folder, reference=None):
                     before += gap > 0
                     lead += gap >= 0.001
             assert prev <= f["arrive"] and seen == f["accepted"]
-            callbacks += int(f["action"])
+            callbacks += int(bool(f["action"]))
             prev = f["returned"]
         assert seen == hi
         changes = contacts + curves + callbacks if use_cache else len(calls)
         return (
             changes,
-            curves,
+            curves + sum(f["action"] == 2 for f in calls),
             dict(
                 events=hi - lo,
                 contacts=contacts,
@@ -176,17 +195,19 @@ def windows(folder, reference=None):
     return meta, rows
 
 
-def verify(folder, write=False, reference=None):
+def verify(folder, write=False, reference=None, guarded=None):
     if not __debug__:
         raise RuntimeError("Use assertions")
-    meta, rows = windows(folder, reference)
+    meta, rows = windows(folder, reference, guarded)
     grouped = list(stats.group(rows, "R"))
-    totals = list(stats.aggregate(rows, "R", 1222, ADDITIONAL))
+    totals = list(
+        stats.aggregate(rows, "R", 1218 if guarded else 1222, ADDITIONAL, 26 if guarded else 25)
+    )
     for r in totals:
         assert (r["events"], r["contacts"], r["callbacks"]) == (
             2258,
             1592,
-            802 if r["arm"] == "R" else 1318,
+            (794 if guarded else 802) if r["arm"] == "R" else 1318,
         )
     print(
         meta["machine"],

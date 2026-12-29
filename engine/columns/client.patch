@@ -1,0 +1,23 @@
+--- client.m
++++ client.m
+@@ -188,7 +188,10 @@
+     setupCPU = cpu();
+     setupWall = CACurrentMediaTime();
+     @autoreleasepool {
+-        setupDirect(arm);
++        setupDirect(arm == 'F' ? 'F' : 'X');
++        // Release the one-time compute queue before the first draw.
++        if (arm != 'F') caQueue = [device newCommandQueueWithMaxCommandBufferCount:8];
++        assert(caQueue);
+     }
+     setupWall = CACurrentMediaTime() - setupWall;
+     setupCPU = cpu() - setupCPU;
+@@ -270,7 +273,7 @@
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FXAP", argv[1][0]) || strlen(argv[2]) != 1 ||
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FPLB", argv[1][0]) || strlen(argv[2]) != 1 ||
+         !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+         !chooseShape("6"))
+         return 2;

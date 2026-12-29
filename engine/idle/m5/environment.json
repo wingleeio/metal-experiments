@@ -1,0 +1,17 @@
+{
+  "binary": "91c57857c7a49dbfb5707f8d1b7fa88a0d3b3079773252ecc7564b90b7c49d38",
+  "data": "297b1bef543789b10dc03f3aed8d39b02e7f8d6c0b93b9df21e28eaaa99bd57e",
+  "headers": {
+    "Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "Direct.h": "0aa9acfefca9c1c01d47a853c18a8e906ea45d410a24c9e5d7a9883c1988c1fa",
+    "Glide.h": "76db714d3e2557feb3cd797a965a68e11a8ba57eb21d9f4ee842ca2f13fe8b0a",
+    "Relay.h": "b6631f9981f07dec61ec88c122e9f4d34dbc4a46fcad4f0a2b72bf19aafa80f6",
+    "bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "direct.metallib": "8d3371859043b62e986946f42a49f2772c70eb99948f094440b1fbefdef2e390"
+  },
+  "host": "6618180955de9a25a9b5536641f2d8b7ea6ce2bff76b707eb9815eee8d3995b0",
+  "kit": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a",
+  "machine": "Apple M5 Max",
+  "os": "26.4",
+  "runner": "fbd0f79d46fc09f683897c24efae3f2ec20d4f9a70809bb917fd06ecaa43daea"
+}

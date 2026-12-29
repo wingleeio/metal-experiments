@@ -9,9 +9,9 @@ def table(file):
         return list(csv.DictReader(f))
 
 
-def device(root, key, name):
-    totals = table(root / "power" / key / "totals.csv")
-    (verdict,) = table(root / "power" / key / "summary.csv")
+def device(root, key, name, study="power"):
+    totals = table(root / study / key / "totals.csv")
+    (verdict,) = table(root / study / key / "summary.csv")
     pair = [[r for r in totals if r["arm"] == k] for k in "SR"]
     for g in pair:
         assert [int(r["round"]) for r in g] == list(range(1, 17))
@@ -36,6 +36,8 @@ def device(root, key, name):
     print(
         f"  CPU {change('cpu_ms'):+.1f}%   GPU {change('gpu_ms'):+.1f}%   late {late[0]} → {late[1]} of 38,880"
     )
+    if study == "guarded":
+        return
     costs = table(root / "narrow" / ("cost-" + key) / "trials.csv")
     pair = [[r for r in costs if r["arm"] == k] for k in "RN"]
     assert all([int(t["block"]) for t in branch] == list(range(1, 9)) for branch in pair)
@@ -44,11 +46,250 @@ def device(root, key, name):
     print(f"  Smaller vs full cache saved {memory:.2f} MiB   late {counts[0]} → {counts[1]} of 9,720")
 
 
+def final_pass(root):
+    print("\nMetal output textures. The control changes by study. Compare rows within a group.")
+    print("CPU and GPU are ms over one replay. Power covers all clients. Memory is process MiB.")
+    print("Normal and stress misses count skips and completions after 8.33 ms.")
+    groups = (
+        ("Direct", "direct", "NFXD", ("Local CA", "Page", "Packed", "Dictionary")),
+        ("Queue", "slots", "DXMZ", ("Dict", "Packed", "Dict 4", "Packed 4")),
+        ("Encoder", "dispatch", "FDTK", ("Page draw", "Dict draw", "Page write", "Dict write")),
+        ("Component", "component", "FXAP", ("Page", "Packed", "Page API", "Packed API")),
+        ("Viewport", "views", "FVDC", ("Page", "Alias", "Draw twice", "Alias+draw")),
+        ("Column", "columns", "FPLB", ("Page", "Packed", "Column map", "Strips")),
+        ("Paint", "lean", "FQLA", ("Page draw", "Staged", "One paint", "Early")),
+        ("Precompute", "batch", "FQPB", ("Page draw", "Current", "One ahead", "Two ahead")),
+        ("Ending", "candidate", "FTVQ", ("Page draw", "Page write", "Alias draw", "Alias write")),
+    )
+    for label, path, keys, names in groups:
+        print(
+            f"\n  {label:<9} Output         CPU     GPU     mW     End    Peak   Miss/9720  Stress/4860"
+        )
+        for chip, name in (("m4", "M4 Pro"), ("m5", "M5 Max")):
+            folder = (root.parents[1] / "engine" if path == "component" else root / path) / chip
+            if path in ("views", "columns", "candidate", "batch", "lean"):
+                folder = root.parents[1] / "engine" / path / chip
+            runs = table(folder / "trials.csv")
+            rows = table(folder / "summary.csv")
+            assert len(runs) == 48 and len(rows) == 8
+            for k, tag in zip(keys, names):
+                aggregate = next(r for r in rows if r["arm"] == k and r["scenario"] == "normal")
+                counts = []
+                for clock, size in (("normal", 8), ("stress", 4)):
+                    selected = [r for r in runs if r["arm"] == k and r["scenario"] == clock]
+                    assert [int(r["block"]) for r in selected] == list(range(1, size + 1))
+                    for r in selected:
+                        assert int(r["missed"]) == int(r["skipped"]) + int(r["late"])
+                        assert (
+                            int(r["submitted"]) + int(r["skipped"]) - int(r["retry_submitted"]) == 1215
+                        )
+                    counts.append(sum(int(r["missed"]) for r in selected))
+                normal = [r for r in runs if r["arm"] == k and r["scenario"] == "normal"]
+
+                def cost(field):
+                    value = median(float(r[field]) for r in normal)
+                    assert abs(value - float(aggregate[field])) < 0.00002
+                    return value
+
+                mw = sum(float(r["gpu_mj"]) for r in normal) / sum(float(r["seconds"]) for r in normal)
+                assert abs(mw - float(aggregate["pooled_mw"])) < 0.003
+                assert counts[0] == int(aggregate["missed"])
+                print(
+                    f"  {name:<9} {tag:<11} {cost('cpu_ms'):6.1f} {cost('gpu_ms'):7.1f} {mw:6.1f}"
+                    f" {cost('end_mib'):7.1f} {cost('peak_mib'):7.1f} {counts[0]:>8} {counts[1]:>12}"
+                )
+    print("Direct compares local composition with drawing once per request from a prepared source.")
+    print("Queue uses Metal 4 for the rows marked 4. Encoder uses a compute pass for each write.")
+    print("Component compares the reusable API with the same original full and packed draws.")
+    print("Viewport tests handing off a read-only texture and the cost of drawing from it.")
+    print("Column compares packed-page addressing with a map or instanced vertical strips.")
+    print("Ending uses the bounded 0.4 px rule on all rows. Alias skips GPU work on whole pixels.")
+    print(
+        "Paint compares the staged source with the direct paint. Early offers one extra position on autonomous motion."
+    )
+    print(
+        "Precompute prepares known fractional movement in the current command. Every unused image is charged."
+    )
+    print("Each group has separate runs on a shared power meter. All launches are included.")
+
+
+def ending_review(root):
+    folder = root.parents[1] / "engine/finish"
+    rows = table(folder / "data/stops.csv")
+    assert len(rows) == 4 * 312
+    print("\nStop comparison using earlier presentation opportunities in ms.")
+    print("Only the original positions were presented. Other rows are estimates from the same clocks.")
+    groups = {}
+    five = table(folder.parent / "five/data/stops.csv")
+    rows.extend(r for r in five if r["path"] == "five")
+    for k in ("extended", "taper", "bounded", "five", "half"):
+        group = [r for r in rows if r["path"] == k]
+        groups[k] = group
+        assert len(group) == 312 and all(int(r["resolved"]) for r in group)
+        dates = [float(r["exact_ms"]) for r in group if r["group"] == "direct"]
+        assert len(dates) == 4
+        print(f"  {k:<10} " + " ".join(f"{n:7.2f}" for n in dates) + f"     worst {max(dates):7.2f}")
+    for prior in ("extended", "taper"):
+        a, b = groups[prior], groups["bounded"]
+        assert all((x["trial"], x["leg"]) == (y["trial"], y["leg"]) for x, y in zip(a, b))
+
+        def count(name, sign):
+            return sum((float(y[name]) - float(x[name])) * sign > 0.000001 for x, y in zip(a, b))
+
+        print(
+            f"  Bounded vs {prior} for 312 ends   {count('exact_ms', -1)} earlier   {count('exact_ms', 1)} later   {count('last_step_px', 1)} larger last steps"
+        )
+    test = next(
+        r
+        for r in table(folder / "shifted/summary.csv")
+        if r["arm"] == "bounded" and r["group"] == "all"
+    )
+    print(
+        f"  Shifted 120 Hz test vs guarded   {test['stops']} endings   {test['earlier']} earlier   {test['later']} later   {test['longer_hold']} longer holds"
+    )
+
+    delta = table(folder.parent / "five/data/comparison.csv")
+    assert len(delta) == 312
+    print(
+        f"  Five vs bounded   {sum(float(r['ms']) < 0 for r in delta)} earlier   {sum(int(r['larger_final']) for r in delta)} larger last steps"
+    )
+    layer = table(folder / "handoff/endpoints.csv")
+    stopped = [r for r in layer if r["scenario"].split("-")[1] in ("5", "10", "20", "50")]
+    assert len(stopped) == 32
+    print(
+        f"  Bounded on local layers after 5–50 ms stalls   {sum(int(r['added']) <= 0 for r in stopped)}/32 on schedule   slowest {max(float(r['exact_ms']) for r in stopped):.3f} ms"
+    )
+    print("\nLocal changed images in the last 250 ms through rest at 120 Hz.")
+    print(
+        "Each row includes 32 ordinary stops across eight processes. Availability uses CPU return and GPU completion."
+    )
+    for r in table(root.parents[1] / "lab/playout/summary.csv"):
+        if (
+            r["study"] in ("candidate", "batch", "lean")
+            and r["width"] == "250"
+            and r["budget"] == "period"
+            and r["scenario"] == "normal"
+        ):
+            print(
+                f"  {r['chip']} {r['study']:<9} {r['arm']}   changes lost {r['lost']:>2}   longer holds {r['longer']:>2}   later stops {r['slower']:>2}   peak {float(r['peak']):.3f} px"
+            )
+
+
+def residency(root):
+    print("\nThree repeated offscreen comparisons. Draw → staged views and compute, 24 pairs per GPU.")
+    print(
+        "Whole uses only moving runs of at least one second on integer origins. Activity and power cover all GPU clients."
+    )
+    rows = [r for r in table(root.parents[1] / "lab/residency/summary.csv") if r["study"] == "all"]
+    assert len(rows) == 4 and all(r["arm"] == "Q" and r["pairs"] == "24" for r in rows)
+    for r in rows:
+        name = "Whole" if r["scope"] == "whole" else "All  "
+        print(
+            f"  {r['chip']} {name}   commands {r['ref_commands']} → {r['test_commands']}"
+            f"   misses {r['ref_missed']} → {r['test_missed']} of {r['ref_requests']}"
+            f"   active {float(r['ref_active_pct']):.2f}% → {float(r['test_active_pct']):.2f}%"
+            f"   mW {float(r['ref_gpu_mw']):.2f} → {float(r['test_gpu_mw']):.2f}"
+        )
+
+
+def wake_cost(root):
+    print("\nOne-second idle and eight local requests. Each row has 12 independent wakeups.")
+    print("Hot keeps the queue. New replaces it. Bridge uses shared textures during GPU startup.")
+    print("Cost is per wakeup. The extra priming command counts. Positions exclude downstream display.")
+    for chip, name in (("m4", "M4 Pro"), ("m5", "M5 Max")):
+        directory = root.parents[1] / "engine" / "wake" / chip
+        cases = table(directory / "processes.csv")
+        frames = table(directory / "samples.csv")
+        print(f"{name:<8}     Idle MiB  Peak MiB   CPU ms   GPU ms  Worst first ms   Missed/96")
+        assert len(cases) == 72 and len(frames) == 576
+        for format_name, arm in (("Page", "A"), ("Pack", "P")):
+            for mode, label in (("H", "Hot"), ("E", "New"), ("B", "Bridge")):
+                group = [r for r in cases if r["arm"] == arm + mode]
+                assert [int(row["block"]) for row in group] == list(range(1, 13))
+                early = []
+                misses = 0
+                times = []
+                for row in group:
+                    matches = [
+                        x for x in frames if x["arm"] == row["arm"] and x["block"] == row["block"]
+                    ]
+                    assert [int(x["index"]) for x in matches] == list(range(8))
+                    gpu = float(row["prime_end"]) - float(row["prime_start"])
+                    for index, k in enumerate(matches):
+                        start, finish = float(k["gpu_start"]), float(k["gpu_end"])
+                        assert finish >= start and k["route"] in ("B", "G", "S")
+                        gpu += finish - start
+                        delay = max(finish, float(k["returned"])) - float(k["due"])
+                        misses += k["route"] == "S" or delay > 1 / 120
+                        if not index and k["route"] != "S":
+                            early.append(1000 * delay)
+                    times.append(gpu * 1000)
+
+                def med(key):
+                    return median(float(x[key]) for x in group)
+
+                print(
+                    f"{format_name} {label:<7} {med('idle') / 2**20:7.1f}  {med('peak') / 2**20:8.1f}"
+                    f"  {1000 * med('cpu'):7.2f} {median(times):8.2f} {max(early, default=float('nan')):15.3f} {misses:11}"
+                )
+
+
+def uninterrupted(root):
+    print("\nGuarded handoff vs same-position redraw. Uninterrupted gestures on a local GPU.")
+    print("Paired median changes in 16 blocks. Pooled whole-GPU power counts all clients.")
+    for chip, name in (("m4", "M4 Pro"), ("m5", "M5 Max")):
+        folder = root / "continuous" / chip
+        trials = table(folder / "trials.csv")
+        ends = table(folder / "ends.csv")
+        (decision,) = table(folder / "decision.csv")
+        groups = [[r for r in trials if r["arm"] == k] for k in "SR"]
+        for g in groups:
+            assert [int(x["block"]) for x in g] == list(range(1, 17))
+            assert all(int(r["frames"]) == 1215 and int(r["events"]) == 1129 for r in g)
+        assert all(r["phase"] == s["phase"] for r, s in zip(*groups))
+
+        def sumcol(key):
+            return [sum(float(x[key]) for x in g) for g in groups]
+
+        def delta(key):
+            z = median(100 * (float(b[key]) / float(a[key]) - 1) for a, b in zip(*groups))
+            assert abs(z - float(decision[key])) < 0.002
+            return z
+
+        power = [a / b for a, b in zip(sumcol("gpu_mj"), sumcol("seconds"))]
+        assert abs((power[1] - power[0]) - float(decision["pooled_mw"])) < 0.002
+        missed = [int(v) for v in sumcol("past_period")]
+        print(
+            f"{name}   CPU {delta('cpu_ms'):+.1f}%   GPU {delta('gpu_ms'):+.1f}%   memory {delta('end_mib'):+.1f}%   process energy {delta('process_mj'):+.1f}%"
+        )
+        print(
+            f"  GPU power {power[0]:.2f} → {power[1]:.2f} mW   late {missed[0]} → {missed[1]} of 19,440"
+        )
+        times = [float(r["exact_ms"]) for r in ends if r["arm"] == "R"]
+        assert len(times) == 64
+        print(
+            f"  Guarded exact stops, local texture only   median {median(times):.2f} ms   longest {max(times):.2f} ms"
+        )
+        print(
+            f"  All four costs lower in {decision['four']}/16 pairs, {decision['no_more_late']}/16 with no more late images."
+        )
+        print(
+            "  Resource test",
+            "passed" if int(decision["cost_pass"]) else "failed",
+            "  Timing test",
+            "passed" if int(decision["timing_pass"]) else "failed",
+        )
+
+
 def describe(root):
+    uninterrupted(root)
     print("\nWhole-GPU power at matched work, including quiet sections and other GPU clients.")
     print("Groups of four use two copies per method. CPU and GPU are paired changes.")
     for k, n in (("m4", "M4 Pro"), ("m5", "M5 Max")):
         device(root, k, n)
+    print("\nGuarded handler against the same-position redraw, separate 16-round test.")
+    for k, n in (("m4", "M4 Pro"), ("m5", "M5 Max")):
+        device(root, k, n, "guarded")
     print("\nRevised momentum owner on local 120 Hz clocks. These pauses are scripted.")
     ends = table(root / "admission/images/endpoints.csv")
     lead = [r for r in ends if r["scenario"].split("-")[1] in ("5", "10", "20", "50")]
@@ -90,4 +331,8 @@ def describe(root):
                 f"  {name:<8} {total('missed'):>9} {total('skipped'):>9} {total('behind'):>8} {max(int(r['longest']) for r in reps):>12} {total('waits'):>7}"
             )
     print("Each row includes 4,860 requests. Stale counts dates without the requested completed image.")
+    ending_review(root)
+    final_pass(root)
+    residency(root)
+    wake_cost(root)
     print("Only the first window comparison contains physical presentation timestamps.")

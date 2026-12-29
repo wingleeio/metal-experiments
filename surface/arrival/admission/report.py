@@ -39,7 +39,24 @@ def read(file):
     return json.loads(meta), rows, events
 
 
-def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
+def costs(
+    folder,
+    meta,
+    spec,
+    ops,
+    samples,
+    energy,
+    previous,
+    *,
+    policy=None,
+    readonly_rows=False,
+    previews=False,
+    require_return=False,
+):
+    # A ready immutable texture can bypass render slots. Never charge it a
+    # fictional GPU interval or offer it before the host has handed it off.
+    assert not previews or readonly_rows
+    assert not readonly_rows or (require_return and policy == "N")
     scenario, block, phase, arm = spec
     name = f"{scenario}-{block}-{arm}"
     path = folder / (name + ".log.gz")
@@ -110,6 +127,10 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
         assert r["entry"] >= due + ns * 1.0e-9 - EPS and prior <= r["entry"] <= r["decision"]
         total += 1
         prior = r["decision"]
+        # The batch verifier separately proves the source, time and
+        # completion of each speculative texture. An ordinary arm cannot
+        # gain fractional credit through the extra lane field.
+        view = (readonly_rows and not (q & 65535)) or (previews and r["lane"])
         if skip:
             assert not r["waited"]
             for k in range(2):
@@ -129,7 +150,7 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
             limit = due + PERIOD
             room = limit - prior
             guard = r["reserve"] * 1.0e-6
-            code = 1 if room <= 0 else 2 if not r["free"] else 3 if room <= guard else 0
+            code = 1 if room <= 0 else 2 if not (view or r["free"]) else 3 if room <= guard else 0
             assert r["code"] == code or abs(room) < EPS or abs(room - guard) < EPS
         else:
             assert not r["code"] and not r["free"] and not r["reserve"] and not r["retired"]
@@ -146,14 +167,18 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
             )
             continue
         slot = int(r["slot"])
-        if busy[cursor]:
-            cursor ^= 1
-        assert slot == cursor and busy[slot] is None
-        cursor ^= 1
         assert prior <= r["submit"] <= r["returned"] <= m["drain"]
-        assert r["submit"] <= r["start"] < r["end"] <= m["drain"]
+        if view:
+            assert r["slot"] == 2 and r["start"] == r["end"] == 0
+        else:
+            if busy[cursor]:
+                cursor ^= 1
+            assert slot == r["slot"] == cursor and busy[slot] is None
+            cursor ^= 1
+            assert r["submit"] <= r["start"] < r["end"] <= m["drain"]
+            busy[slot] = r
         prior = r["returned"]
-        busy[slot] = r
+        r["ready"] = max(prior, r["end"]) if require_return else r["end"]
         assert r["inflight"] == sum(bool(x) for x in busy)
         ended.append(r)
         dirty = 0
@@ -163,13 +188,19 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
     assert m["final"] == meta["last"] and ended[-1]["q16"] == wanted[-1]["q16"]
     # Credits use completed images only. A visible position can match a
     # repeated request even if no new command was submitted for that date.
-    assert all(a["end"] <= b["end"] for a, b in zip(ended, ended[1:]))
+    commands = [r for r in ended if r["end"]]
+    assert all(a["end"] <= b["end"] for a, b in zip(commands, commands[1:]))
+    # A newer CPU result can be ready before an older command. Use the
+    # newest completed request at each deadline, never roll back on retirement.
+    arrivals = sorted(range(len(ended)), key=lambda i: ended[i]["ready"])
+    pos = 0
     at = -1
     streak = longest = stale = 0
     errors = []
     for r in wanted:
-        while at + 1 < len(ended) and ended[at + 1]["end"] <= r["due"] + PERIOD:
-            at += 1
+        while pos < len(arrivals) and ended[arrivals[pos]]["ready"] <= r["due"] + PERIOD:
+            at = max(at, arrivals[pos])
+            pos += 1
         if at >= 0:
             errors.append(abs(displacement(r["q16"] / Q16, ended[at]["q16"] / Q16)))
         if at < 0 or ended[at]["q16"] != r["q16"]:
@@ -179,7 +210,7 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
         else:
             streak = 0
     declined = Counter(int(r["code"]) for r in wanted)
-    late = sum(r["code"] == 0 and r["end"] > r["due"] + PERIOD for r in wanted)
+    late = sum(r["code"] == 0 and r["ready"] > r["due"] + PERIOD for r in wanted)
     issued = sum(r["code"] == 0 for r in wanted)
     misses = late + 1215 - issued
     total_time = m["end"] - m["start"]
@@ -187,7 +218,7 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
     assert counters["energy_coverage"] >= 0.8
     last_end = 0.0
     gpu = 0.0
-    for item in sorted(ended, key=lambda y: y["start"]):
+    for item in sorted(commands, key=lambda y: y["start"]):
         gpu += max(0.0, item["end"] - max(last_end, item["start"]))
         last_end = max(last_end, item["end"])
     return dict(
@@ -205,7 +236,7 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
         retries=len(rows) - 1215,
         retry_submitted=len(ended) - issued,
         expired_submissions=sum(r["submit"] >= r["due"] + PERIOD for r in ended),
-        late_retries=sum(not r["request"] and r["end"] > r["due"] + PERIOD for r in ended),
+        late_retries=sum(not r["request"] and r["ready"] > r["due"] + PERIOD for r in ended),
         waits=sum(bool(r["waited"]) for r in rows),
         gpu_waits=sum(bool(int(r["waited"]) & 2) for r in rows),
         behind=stale,
@@ -214,8 +245,8 @@ def costs(folder, meta, spec, ops, samples, energy, previous, *, policy=None):
         gate_p99_us=pct([1.0e6 * (r["decision"] - r["entry"]) for r in rows]),
         gate_max_ms=max(1000 * (r["decision"] - r["entry"]) for r in rows),
         through_submit_p99_us=pct([1.0e6 * (r["returned"] - r["entry"]) for r in ended]),
-        gpu_p99_us=pct([1.0e6 * (r["end"] - r["start"]) for r in ended]),
-        overdue_max_ms=max(1.0e3 * (r["end"] - r["due"]) for r in ended),
+        gpu_p99_us=pct([1.0e6 * (r["end"] - r["start"]) for r in commands]),
+        overdue_max_ms=max(1.0e3 * (r["ready"] - r["due"]) for r in ended),
         receipt_p99_us=pct([1.0e6 * (e["end"] - e["begin"]) for e in receipts]),
         contact_p99_us=pct(
             [

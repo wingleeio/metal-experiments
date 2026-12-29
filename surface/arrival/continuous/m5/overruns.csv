@@ -1,0 +1,5 @@
+arm,block,tick,packet,movement,stage,arrival_ms,host_end_ms,first_start_ms,after_host_ms,compositor_ms,end_ms
+S,5,424,205,coast,start,5.142042,5.401709,12.649417,7.292875,0.080708,12.775292
+S,5,425,206,coast,start,4.494251,4.982876,8.603126,3.883083,0.099,8.964959
+R,5,455,233,coast,start,6.26,6.466584,15.444209,8.977625,0.086333,15.530542
+R,5,456,233,coast,start,7.008166,7.435833,9.295083,1.85925,0.08475,9.379833

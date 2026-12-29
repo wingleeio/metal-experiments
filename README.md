@@ -10,15 +10,69 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
-## Which version to use
+## Best measured local result so far
+
+[Paint once and prepare one known step](engine/lean/README.md) met every scheduled image change during the last 250 ms through all 96 stops in this trial, including the delayed cases. It compared the same movement with a full-page draw. Each chip ran eight ordinary and four stress blocks. These results end at the application's texture, before a downstream reader or physical presentation.
+
+| Ordinary runs, draw → A | Paired CPU time | Paired GPU time | End footprint | Peak footprint | Process energy | Late or skipped requests |
+|---|---:|---:|---:|---:|---:|---:|
+| M4 Pro | −61.6% | −77.5% | −14.0% | −0.8% | −57.3% | 15 → 6 of 9,720 |
+| M5 Max | −68.2% | −67.5% | −18.2% | −11.7% | −64.5% | 8 → 0 of 9,720 |
+
+The same candidate had lower whole-GPU power in five of eight M4 Pro pairs and six of eight M5 Max pairs. The direction changed with launch order on both. M5 Max missed the 500 µs GPU P99 goal in three ordinary runs. Earlier in the gesture the motion rule introduced a 0.5 px then 9.5 px step. The app has no new live pass.
+
+Use `./Metal.command replay` to check [583,200 recorded requests](lab/playout/README.md) and [activity over 24 repeated pairs per GPU](lab/residency/README.md). Use `./Metal.command lean audit` for a fresh pixel check and `./Metal.command lean time` to repeat the experiment. [Mac setup](lab/METAL.md)
+
+## Testing the stop that took 80.88 ms
+
+On the [original recording](engine/finish/README.md), the first positive presentation after that last input was 39.22 ms later. Smooth spent another five intervals on 1.006 px. A shorter response would have spent three. At the same recorded opportunities the fourth exact stop moves to **64.22 ms** and the worst of the four to **76.81 ms**. The new pixels were measured with Metal. The new screen times are estimates. No window was used to measure the alternative.
+
+In 312 archived endings, 156 were earlier and none later. The last step increased in 155. Four first exact attempts landed on dates with no confirmed presentation. In the [independent 5,120 delayed endings](engine/finish/shifted/summary.csv) the same rule plus the guarded handoff reached exact rest earlier than the prior handoff in 1,746, with no new reversals, steps over one pixel, longer holds or later stops.
+
+A [separate five-sample response](engine/five/README.md) brings the worst estimate for the original four stops down to **68.48 ms**. It takes a larger final step. The more conservative version is now built into the experimental relay. [Offscreen tests with Core Animation](engine/finish/HANDOFF.md) measured all 20,655 images including 5–50 ms pauses. Of 32 interrupted endings, 28 reached their uninterrupted date and four were late.
+
+For the earlier four-method comparison use `./Metal.command candidate audit` for images or `./Metal.command candidate time` for the complete measured replay. [Mac setup and portable kit](lab/METAL.md) · [The four paths](engine/candidate/README.md) · [Stop records](engine/finish/data/stops.csv)
+
+## Earlier trial with a separate staging page
+
+The [combined path](engine/candidate/README.md) returns a ready texture on whole positions and filters the fractions with a Dream compute pass. It avoids up to 705 of the 1,215 submissions. The control draws the same offsets from the same page. Changes in time and memory are medians of eight pairs. The power column covers the **whole GPU**, pooled across all runs.
+
+| Combined vs draw | CPU time | GPU time | End footprint | Peak footprint | Pooled GPU power | Late or skipped requests |
+|---|---:|---:|---:|---:|---:|---:|
+| M4 Pro | −53.4% | −62.6% | −18.0% | +18.1% | 5,131 → 843 mW | 19 → 36 of 9,720 |
+| M5 Max | −60.7% | −34.6% | −20.9% | −16.6% | 453 → 462 mW | 14 → 2 of 9,720 |
+
+On the shared M4 Pro, the meter varied by watts between runs. The renderer’s share of the power change is unknown. The M5 Max combined method used less GPU energy in six of eight pairs. It failed the power criterion. Both Macs delivered all 32 ordinary exact stops on time. Both still lost one change in the preceding 250 ms. The [deadline reconstruction](lab/playout/README.md) identifies the specific events. One missed before encoding started, the other during GPU execution.
+
+## Same motion with a local compositor
+
+[Sixteen uninterrupted pairs per Mac](surface/arrival/continuous/README.md) compared a cached page with a Metal redraw at exactly the same positions, both including a local compositor. Median paired CPU time fell 38% on M4 Pro and 34% on M5 Max. GPU time fell 33% and 30%. End memory fell 33% and 35%. All three costs and whole-GPU power fell together in 12 and 13 pairs respectively. **Neither cleared the full timing test.** M4 Pro had 44 late local finishes out of 19,440, M5 Max had two. The worst M4 Pro stop took 67.07 ms. That final request spent 15.69 ms in the local compositor before the GPU ran for 0.24 ms.
+
+Whole-GPU power includes other apps. The M4 Pro pooled result is sensitive to multi-watt outliers. M5 Max saved just 5.92 mW pooled and used *more* power in the shorter repeated sections. These offscreen tests cannot update the earlier live stop time.
+
+## Which path to integrate
+
+* For a static, opaque page that the system compositor can move independently, use the [guarded handoff](surface/arrival/admission/README.md) for isolated evaluation. It changes when known movement becomes available, with no prediction past the latest target. The [power comparison](surface/arrival/guarded/README.md) prices this specific handler against a same-position redraw.
+* If your app needs to produce its own final texture, start with the [standalone Dream draw](engine/README.md). Use a full-width page for arbitrary content. For eligible static regions the packed path retains one row or column per constant span. Its paint worker releases the temporary command queue as soon as setup is complete. [Why the lifetime matters](surface/arrival/slots/README.md)
+* If the final destination can sample a source texture with an offset, use one draw into it. [Returning a separate view](engine/views/README.md) and then drawing again cost CPU, GPU time and memory on both chips. [Column runs](engine/columns/README.md) are a separate single-pass option for content with many repeated columns.
+* If memory pressure is the main constraint and the destination supports shader writes, the [dictionary compute pass](surface/arrival/dispatch/README.md) measured the smallest active process among the four final encoders. Its median end footprint was 94.56 MiB on M4 Pro and 142.98 MiB on M5 Max. On the same schedule it missed 110 of 9,720 local requests on M4 Pro and zero on M5 Max. It needs a supported scene representation.
+
+**Inspect the results** with `./Review.command` or `python3 -B lab/metal.py` in the checkout. The latter reports median and worst per-run P99s and which normal checks failed. [Find the timing boundary for each miss](lab/metal/README.md). **Run an offscreen GPU test** using [the Mac instructions](lab/METAL.md). With Dream and the build dependencies available, `./Metal.command component audit` checks rendered images and `./Metal.command component time` adds 48 timed trials. These commands never open a presentation window. Commit and GPU completion by themselves cannot certify the physical display interval.
+
+## What changed near rest
 
 The best evidence for a static, opaque scrolling group favors a full-width page drawn once with Metal, immediate handling of contact and a bounded Core Animation handoff for momentum. The new code is available for [isolated testing](surface/arrival/admission/README.md). No new window results have superseded the 80.88 ms live stop. The following results are for **offscreen** destinations.
 
 * **Late movement.** A callback could arrive after the opportunity to cover a known movement. [The new rule](surface/arrival/phase/README.md) lets that movement continue through an interruption. On M5 Max the [rendered peak step](surface/arrival/admission/images/jumps.csv) went from 2.000 to 0.402 px in the final 250 ms of 21 selected problematic cases. Across 3,840 shifted stops it reached exact rest sooner 583 times and later zero times. It produced a larger last step in 426 cases and a longer hold in 35.
-* **Power.** The [16-round comparison](surface/arrival/power/README.md) measures the prior on-input policy R versus redrawing the same subpixel positions. With every input charged, CPU time fell 37.3% on M4 Pro and 34.0% on M5 Max. GPU execution fell 31.1% and 37.1%. Pooled whole-GPU power fell **11.69% and 1.08%**. Both passed the planned checks for the balanced sections. The [continuous runs](surface/arrival/cost/README.md) did not. G, the new timing candidate, has a separate cost comparison.
+* **CPU, GPU and power.** In the [balanced test of G](surface/arrival/guarded/README.md), CPU time, GPU execution and process energy fell in every one of 16 matched rounds on both Macs. Against redrawing the same positions, CPU and GPU time fell 37.7% and 26.7% on M4 Pro and 34.3% and 33.2% on M5 Max. Whole-GPU power fell 4.1% on M4 Pro and **rose 5.9% on M5 Max**. Neither met the full power criterion. The [earlier R result](surface/arrival/power/README.md) applies to a different handler.
 * **Memory.** Reducing the cache to [10.89 MiB](surface/arrival/narrow/README.md) saved another 6.55 MiB of physical footprint on each Mac compared with a full page. It increased CPU time on all eight M4 Pro pairs and six of eight M5 Max pairs. Both chips had more late completions. Keep this option for memory pressure.
 
-## Measured cost of processing every scroll event
+## First input after idle
+
+[Keeping the render queue warm](engine/idle/README.md) met every first and second local date in the one-second wake test. Recreating it between interactions saved 117–180 MiB for a packed page but delayed output on M4 Pro. [Using a CPU-filled Metal texture](engine/wake/README.md) reduced those misses in an eight-date follow-up while increasing peak memory. [Making the copy on its own queue before the first draw](engine/early/README.md) saved 80 and 128 MiB of peak memory over making it at the pause. The warm path still used less CPU time and process energy. Run `./Metal.command wake audit` to check the pixels on another Mac.
+
+## Earlier measurements of the on-input handler
+
 
 The strongest candidate for a static opaque group is to paint it once with Metal, apply direct contacts immediately and let Core Animation finish only movement already received. [Installing on input](surface/arrival/README.md) kept **26 of 32** tested stops on schedule during 5–50 ms pauses between delivery and the next sample. Waiting for the callback kept zero on schedule. Pausing before delivery delayed all eight controls on both paths. The worst irregular end still took 114.57 ms with a 50 ms pause.
 

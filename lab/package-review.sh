@@ -11,7 +11,20 @@ cp lab/recorded.py lab/evidence.py lab/continuous.py lab/finish.py lab/fixture.p
 cp scripts/analyze.py "$out/scripts/"
 cp lab/fixtures/continuous.csv "$out/lab/fixtures/"
 cp surface/baseline/data/cards/* "$out/surface/baseline/data/cards/"
+mkdir -p "$out/engine/finish/data" "$out/engine/finish/shifted"
+mkdir -p "$out/lab/residency" "$out/lab/playout" "$out/engine/five/data" "$out/engine/finish/handoff"
+cp lab/residency/summary.csv "$out/lab/residency/"
+cp lab/playout/summary.csv "$out/lab/playout/"
+cp engine/five/data/stops.csv engine/five/data/comparison.csv "$out/engine/five/data/"
+cp engine/finish/handoff/endpoints.csv "$out/engine/finish/handoff/"
+cp engine/finish/data/stops.csv "$out/engine/finish/data/"
+cp engine/finish/shifted/summary.csv "$out/engine/finish/shifted/"
 for device in m5 m4; do
+    for study in views columns candidate batch lean; do
+        dest="$out/engine/$study/$device"
+        mkdir -p "$dest"
+        cp "engine/$study/$device/trials.csv" "engine/$study/$device/summary.csv" "$dest/"
+    done
     dest="$out/surface/replica/$device"
     mkdir -p "$dest"
     cp "surface/replica/$device/trials.csv" "surface/replica/$device/environment.json" "$dest/"
@@ -21,9 +34,21 @@ for device in m5 m4; do
     dest="$out/surface/arrival/cost/$device"
     mkdir -p "$dest"
     cp "surface/arrival/cost/$device/trials.csv" "surface/arrival/cost/$device/environment.json" "$dest/"
-    for area in power/$device narrow/cost-$device; do
+    mkdir -p "$out/engine/$device"
+    cp "engine/$device/trials.csv" "engine/$device/summary.csv" "$out/engine/$device/"
+    for study in direct slots dispatch; do
+        dest="$out/surface/arrival/$study/$device"
+        mkdir -p "$dest"
+        cp "surface/arrival/$study/$device/trials.csv" "surface/arrival/$study/$device/summary.csv" "$dest/"
+    done
+    mkdir -p "$out/engine/wake/$device"
+    cp "engine/wake/$device/processes.csv" "engine/wake/$device/samples.csv" "$out/engine/wake/$device/"
+    mkdir -p "$out/surface/arrival/continuous/$device"
+    cp "surface/arrival/continuous/$device/"{trials,ends,decision}.csv "$out/surface/arrival/continuous/$device/"
+    for area in guarded/$device power/$device narrow/cost-$device; do
         mkdir -p "$out/surface/arrival/$area"
     done
+    cp "surface/arrival/guarded/$device/summary.csv" "surface/arrival/guarded/$device/totals.csv" "$out/surface/arrival/guarded/$device/"
     cp "surface/arrival/power/$device/summary.csv" "surface/arrival/power/$device/totals.csv" "$out/surface/arrival/power/$device/"
     cp "surface/arrival/narrow/cost-$device/trials.csv" "$out/surface/arrival/narrow/cost-$device/"
 done
@@ -41,8 +66,9 @@ cp lab/REVIEW.md "$out/README.md"
 git rev-parse HEAD >"$out/REVISION"
 (
     cd "$out"
-    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv scripts/*.py surface/baseline/data/cards/* surface/replica/*/* surface/relay/paired/*/* surface/arrival/cost/*/* surface/arrival/data/endpoints.csv \
-        surface/arrival/power/*/*.csv surface/arrival/narrow/*/*.csv surface/arrival/phase/boundary/*.csv \
+    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv lab/playout/*.csv lab/residency/*.csv scripts/*.py surface/baseline/data/cards/* surface/replica/*/* surface/relay/paired/*/* surface/arrival/cost/*/* surface/arrival/data/endpoints.csv \
+        surface/arrival/continuous/*/*.csv surface/arrival/guarded/*/*.csv surface/arrival/power/*/*.csv surface/arrival/narrow/*/*.csv surface/arrival/phase/boundary/*.csv \
+        engine/*/*.csv engine/*/*/*.csv surface/arrival/direct/*/*.csv surface/arrival/slots/*/*.csv surface/arrival/dispatch/*/*.csv \
         surface/arrival/admission/*/*.csv > REVIEW.sha256
     ./Review.command
 )

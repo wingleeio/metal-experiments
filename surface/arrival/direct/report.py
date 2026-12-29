@@ -31,7 +31,7 @@ def readcsv(p):
         return list(csv.DictReader(f))
 
 
-def sources(meta, folder, build, tapes, kit=package, directory="direct"):
+def sources(meta, folder, build, tapes, kit=package, directory="direct", *, extension=None):
     inputs = meta["inputs"]
     assert inputs["KIT.sha256"] == sha(folder / "KIT.sha256")
     manifest = {}
@@ -44,7 +44,14 @@ def sources(meta, folder, build, tapes, kit=package, directory="direct"):
     for k, raw in files.items():
         assert manifest[k] == digest(raw), k
 
-    prefix = f"build/{directory}/"
+    # An extension can replace the final program and the compiled library.
+    # Reconstruct the exact underlying component client before patching it.
+    target, shader, update, *headers = extension or (
+        directory,
+        manifest[f"build/{directory}/direct.metallib"],
+        None,
+    )
+    prefix = f"build/{target}/"
 
     def match(name, value):
         assert inputs[prefix + name] == value, name
@@ -53,7 +60,7 @@ def sources(meta, folder, build, tapes, kit=package, directory="direct"):
         match(name, sha(build / name))
     match("Layer.h", sha(ROOT / "surface/relay/Layer.h"))
     match("scroll.metallib", manifest["build/tile/scroll.metallib"])
-    match("direct.metallib", manifest[prefix + "direct.metallib"])
+    match("direct.metallib", shader)
     layers = [
         ("base.m", "surface/center/bench.m", "surface/relay/bench.patch"),
         ("bench.m", build / "base.m", "surface/relay/paired/bench.patch"),
@@ -71,12 +78,24 @@ def sources(meta, folder, build, tapes, kit=package, directory="direct"):
                 ),
             ]
         )
+    if extension:
+        assert directory == "component"
+        layers.append(("extended.m", build / "client.m", update))
+        if headers:
+            assert len(headers) == 1
+            layers.append(("extended.h", build / "Direct.h", headers[0]))
     for name, src, p in layers:
         with (ROOT / p).open("rb") as patch:
             subprocess.run(
                 ["patch", "-s", "-o", build / name, ROOT / src], stdin=patch, check=True, cwd=ROOT
             )
-        if name not in ("base.m", "standard.m"):
+        if name == "extended.m":
+            match("client.m", sha(build / name))
+        elif name == "extended.h":
+            match("Direct.h", sha(build / name))
+        elif name == "Direct.h" and headers:
+            continue
+        elif name not in ("base.m", "standard.m") and not (extension and name == "client.m"):
             match(name, sha(build / name))
     if directory == "direct":
         match("client.m", sha(build / "standard.m"))
@@ -180,7 +199,9 @@ def pairs(rows, comparisons=PAIRS):
         )
 
 
-def trials(folder, m, points, tapes, order=host.ordering, unpainted="D"):
+def trials(
+    folder, m, points, tapes, order=host.ordering, unpainted="D", *, view_arm=None, precalculated=""
+):
     assert m["mode"] in ("time", "probe")
     plan = list(order())
     if m["mode"] == "probe":
@@ -201,6 +222,9 @@ def trials(folder, m, points, tapes, order=host.ordering, unpainted="D"):
             energy,
             previous,
             policy="N",
+            require_return=view_arm is not None,
+            readonly_rows=view_arm is not None and k in view_arm,
+            previews=k in precalculated,
         )
         q, frames, events = base.read(folder / f"{group}-{n}-{k}.log.gz")
         assert (
@@ -215,6 +239,10 @@ def trials(folder, m, points, tapes, order=host.ordering, unpainted="D"):
         assert all(not r["waited"] and r["inflight"] <= 2 for r in frames)
         assert row["skipped"] + row["late"] == row["missed"] and row["retries"] >= 0
         actual = [r for r in frames if not r["code"]]
+
+        def ready(r):
+            return max(r["returned"], r["end"]) if view_arm is not None else r["end"]
+
         # G retains all movement even if the destination has no free slot.
         # On direct arms the counters refer to the logical motion owner only.
         row.update(
@@ -223,7 +251,7 @@ def trials(folder, m, points, tapes, order=host.ordering, unpainted="D"):
             paint_ms=q["paint_ms"],
             setup_cpu_ms=q["setup_cpu_ms"],
             setup_ms=q["setup_ms"],
-            due_p99_us=base.pct([1.0e6 * (r["end"] - r["due"]) for r in actual]),
+            due_p99_us=base.pct([1.0e6 * (ready(r) - r["due"]) for r in actual]),
         )
         yield row
 

@@ -10,9 +10,9 @@ case "${1-}" in
         if [ "${1-}" = "--relay" ]; then
             shift
             variant=demo
-            if [ "${1-}" = "--guarded" ]; then
+            if [ "${1-}" = "--guarded" ] || [ "${1-}" = "--bounded" ]; then
+                variant="${1#--}"
                 shift
-                variant=guarded
                 set -- --on-input "$@"
             fi
             if [ ! -x "build/relay/$variant" ] || [ ! -f build/relay/scroll.metallib ]; then
@@ -28,6 +28,7 @@ case "${1-}" in
         echo "Live tests are experimental. A WindowServer crash occurred during testing."
         echo "The source checkout adds --live --relay [--on-input] [--compact-page] [--manual] [--screen N] [--list] for 120 Hz."
         echo "Put --guarded immediately after --relay for the revised on-input timing on full-width cards."
+        echo "Use --bounded in that position for the shorter 120 Hz ending with the same guarded input."
         echo "The --on-input option can install known movement before the next callback."
         echo "The --compact-page option uses the 10.89 MiB cache on the tested cards. Other layouts use the full page."
         echo "Space switches manual and automatic movement. Esc closes the relay window."

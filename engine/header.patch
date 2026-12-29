@@ -1,0 +1,50 @@
+--- Direct.h
++++ Direct.h
+@@ -56,6 +56,7 @@
+     pageHeight = map.height;
+ }
+ 
++#import "Trial.h"
+ static void setupDirect(char client) {
+     pageWidth = W;
+     pageHeight = PERIOD + 2;
+@@ -65,7 +66,7 @@
+         return;
+     }
+     Renderer *r = nil;
+-    if (client == 'F') {
++    if (client == 'F' || client == 'A') {
+         prepareSource();
+         MTLTextureDescriptor *d =
+             [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+@@ -76,7 +77,7 @@
+         d.storageMode = MTLStorageModeShared;
+         sheet = [device newTextureWithDescriptor:d iosurface:image[0] plane:0];
+     } else {
+-        assert(client == 'X' || client == 'D');
++        assert(client == 'X' || client == 'D' || client == 'P');
+         r = make(GlideMap);
+         device = r->device;
+         assert(!r->sharedMap && compactMode == 'D');
+@@ -87,6 +88,10 @@
+     NSError *error = nil;
+     id<MTLLibrary> library = [device newLibraryWithURL:url error:&error];
+     assert(library && caQueue);
++    if (client == 'A' || client == 'P') {
++        setupComponent(r,library);
++        return;
++    }
+     NSString *fragment = @"sheetFull";
+     if (client == 'X') {
+         compressPage(r, library);
+@@ -124,6 +129,10 @@
+ }
+ 
+ static void outputFrame(Tick *r, unsigned k, double local, Input *input) {
++    if (component) {
++        componentFrame(r,k);
++        return;
++    }
+     if (arm == 'N') {
+         submitFrame(r, k, local, input);
+         return;

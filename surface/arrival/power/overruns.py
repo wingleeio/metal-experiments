@@ -60,8 +60,8 @@ def late(folder):
         assert next(log, None) is None
 
 
-def check(folder, write=False, reference=None):
-    report.verify(folder, reference=reference)
+def check(folder, write=False, reference=None, guarded=None):
+    report.verify(folder, reference=reference, guarded=guarded)
     rows = list(late(folder))
     if rows:
         table(folder / "overruns.csv", rows, write)
@@ -81,6 +81,14 @@ if __name__ == "__main__":
     p.add_argument("folders", nargs="*", type=Path)
     p.add_argument("--reference", type=Path)
     p.add_argument("--write", action="store_true")
+    p.add_argument(
+        "--guarded", action="store_true", help="Use the guarded movement handler and results."
+    )
     args = p.parse_args()
-    for folder in args.folders or (report.HERE / "m4", report.HERE / "m5"):
-        check(folder.resolve(), args.write, args.reference)
+    guarded = None
+    if args.guarded:
+        from surface.arrival.guarded import package as guarded
+
+    here = guarded.HERE if guarded else report.HERE
+    for folder in args.folders or (here / "m4", here / "m5"):
+        check(folder.resolve(), args.write, args.reference, guarded)

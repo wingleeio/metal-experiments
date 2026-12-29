@@ -1,0 +1,34 @@
+--- run.py
++++ run.py
+@@ -1,4 +1,4 @@
+-"""Collect after validating the component kit. With no arguments, audit the archive."""
++"""Compare the prepaint mirror in a validated component kit. Audit with engine/early/study.py."""
+ 
+ import argparse
+ import csv
+@@ -13,10 +13,10 @@
+ HERE = Path(__file__).resolve().parent
+ BIN = Path("build/component/resume")
+ INPUT = ("DMWake.m", "DMWake.h", "check.m", "resume.m", "run.py", "collect.sh")
+-KEYS = ("AH", "PE", "AB", "PH", "AE", "PB")
++KEYS = ("AH", "PB", "AM", "PT", "PH", "AB", "PM", "AT")
+ STATS = (
+     "block,arm,warm,changed,idle,active,peak,extra,change,change_cpu,change_nj,"
+-    "capture,rest,start,prime_start,prime_end,cpu,nj,elapsed,thermal,last,retired,retire_cpu,sha256"
++    "capture,rest,start,prime_start,prime_end,cpu,nj,elapsed,thermal,last,retired,retire_cpu,mirror,mirror_cpu,mirror_nj,sha256"
+ )
+ SAMPLES = "block,arm,index,q16,route,due,entry,returned,gpu_start,gpu_end"
+ PIXELS = "i,q16,sha256,max_error,different,numerator,denominator"
+@@ -25,9 +25,9 @@
+ def order():
+     # Each case appears twice at each position. Each ordered pair of
+     # distinct cases occurs twice at adjacent positions within a block.
+-    for block in range(12):
+-        for step in (0, 1, 5, 2, 4, 3):
+-            yield block + 1, KEYS[(block + step) % 6]
++    for block in range(16):
++        for step in (0, 1, 7, 2, 6, 3, 5, 4):
++            yield block + 1, KEYS[(block + step) % 8]
+ 
+ 
+ def sha(p):

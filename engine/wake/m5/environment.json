@@ -1,0 +1,31 @@
+{
+  "data": {
+    "A.csv": "61cf5537d68409bde8acb1769c1b40350157c7fdb16966739b819a92843a45d3",
+    "P.csv": "61cf5537d68409bde8acb1769c1b40350157c7fdb16966739b819a92843a45d3",
+    "processes.csv": "657ebcaa8a42fccc931488eb5b83d446fe09561a49825c0caa94512c17e5ad1c",
+    "samples.csv": "a3763c42c827ab4d757ca74e2981afb06e4931c582940ec788fad7d34db8c209"
+  },
+  "device": "Apple M5 Max",
+  "images_only": false,
+  "kit": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a",
+  "native": {
+    "Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "Direct.h": "0aa9acfefca9c1c01d47a853c18a8e906ea45d410a24c9e5d7a9883c1988c1fa",
+    "Glide.h": "76db714d3e2557feb3cd797a965a68e11a8ba57eb21d9f4ee842ca2f13fe8b0a",
+    "Relay.h": "b6631f9981f07dec61ec88c122e9f4d34dbc4a46fcad4f0a2b72bf19aafa80f6",
+    "bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "bridge-check": "08e551b19af7ec874e0f9cfc14430c66f0bf9e12808fd732fe06c1d88424c0a7",
+    "direct.metallib": "8d3371859043b62e986946f42a49f2772c70eb99948f094440b1fbefdef2e390",
+    "resume": "158bbd693c081fba10ab4e9ce8df3b9d9038f4e69ce9985800b3bea8cdae5048"
+  },
+  "os": "26.4",
+  "probe": false,
+  "sources": {
+    "DMWake.h": "ace5cfcf468b2798a2a5fffe60e04157e59448892f43493e21d3a66452c460e3",
+    "DMWake.m": "61e4217b2f7e914beb39eee83ca91033d95a17237d4544c3772d04c50fd4dbf5",
+    "check.m": "e688dbf9d0bdc9b74f99cbcefb64cd467ace61de59f49ea4b4702031e7749bc6",
+    "collect.sh": "00352a623d2533910c461b2c1f606b7e2e8bac6eefa2e10a9e11873d913375c6",
+    "resume.m": "7380f82cac214dd935b9eec7a8040d7a497b57044acefa44145c1e21df566344",
+    "run.py": "0930c957bd77a580732f6500bb9d49c93275ab08274695db9ce32d4c12563f25"
+  }
+}

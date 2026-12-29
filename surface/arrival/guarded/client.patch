@@ -1,0 +1,15 @@
+--- client.m
++++ client.m
+@@ -51,9 +51,9 @@
+     assert(!u->blocked && u->ident == u->accepted);
+     if (i + 1 == count) {
+         assert(delivered == ContactCount && handler.accepted == ContactCount);
+-        assert(handler.callbacks == (cached ? 401 : 659));
+-        assert(handler.mutations == (cached ? 1222 : 1455));
+-        assert(handler.installs == (cached ? 25 : 0) && handler.early == handler.installs);
++        assert(handler.callbacks == (cached ? 397 : 659));
++        assert(handler.mutations == (cached ? 1218 : 1455));
++        assert(handler.installs == (cached ? 26 : 0) && handler.early == (cached ? 25 : 0));
+     }
+     if (audit) {
+         finishSlot(i % N, NULL);

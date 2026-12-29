@@ -1,0 +1,92 @@
+--- client.m
++++ viewport.m
+@@ -34,6 +34,7 @@
+ static char arm;
+ static bool protect, origins;
+ #import "Direct.h"
++#import "Viewport.h"
+ 
+ static void loadTape(void) {
+     Instruction x;
+@@ -121,6 +122,8 @@
+     assert(r->q == x.q && owner.accepted == x.event);
+     if (x.release) lease = due + x.release * 1.e-9;
+     t->lease = lease;
++    // Only whole-row V can deliver without touching a dynamic target.
++    bool readOnly = arm == 'V' && !(r->q & 65535u);
+     unsigned slot = cursor;
+     if (protect) {
+         for (unsigned k = 0; k < N; k++)
+@@ -128,10 +131,12 @@
+         t->reserve = 0;
+         t->decision = CACurrentMediaTime();
+         if (t->decision < lease) t->freeMask = 0;
+-        t->code = admit(t->decision, deadline, t->reserve, t->freeMask);
++        t->code = admit(t->decision, deadline, t->reserve, readOnly ? 3u : t->freeMask);
+         if (t->code != Accepted) return false;
+-        if (!(t->freeMask & (1u << slot))) slot ^= 1;
+-        assert(!pending[slot] && t->freeMask & (1u << slot));
++        if (!readOnly) {
++            if (!(t->freeMask & (1u << slot))) slot ^= 1;
++            assert(!pending[slot] && t->freeMask & (1u << slot));
++        }
+     } else {
+         if (t->enter < lease) {
+             t->waited = 1;
+@@ -141,12 +146,12 @@
+         t->decision = CACurrentMediaTime();
+         if (r->waited) t->waited |= 2;
+     }
+-    assert(!pending[slot]);
+-    t->slot = slot;
+-    cursor = slot ^ 1;
+-    // Only a free slot reaches the output pass.
+-    Input noUpdate = {.blocked = 1};
+-    outputFrame(r, slot, epoch + when, &noUpdate);
++    if (!readOnly) {
++        assert(!pending[slot]);
++        t->slot = slot;
++        cursor = slot ^ 1;
++    }
++    viewportFrame(r, t->slot);
+     assert(!protect || !r->waited);
+     t->sent = r->returned;
+     t->inflight = !!pending[0] + !!pending[1];
+@@ -188,7 +193,7 @@
+     setupCPU = cpu();
+     setupWall = CACurrentMediaTime();
+     @autoreleasepool {
+-        setupDirect(arm);
++        setupViewport();
+     }
+     setupWall = CACurrentMediaTime() - setupWall;
+     setupCPU = cpu() - setupCPU;
+@@ -200,7 +205,7 @@
+         cached = YES;
+         fprintf(stderr,"layout %c %u %u %zu\n",arm,pageWidth,pageHeight,storageBytes);
+         if (origins) {
+-            checkOrigins();
++            viewportOrigins();
+             if (image[0]) CFRelease(image[0]);
+             free(output);
+             free(reference);
+@@ -210,8 +215,8 @@
+     }
+     for (unsigned i = 0; i < 16; i++)
+         @autoreleasepool {
+-            Tick initial = {0};
+-            outputFrame(&initial, i % N, epoch - 1. + i / 120., NULL);
++            Tick initial = {.q = (i & 1u) << 15};
++            viewportFrame(&initial, i % N);
+             finishSlot(i % N, NULL);
+         }
+     pace(CACurrentMediaTime() + .15);
+@@ -270,7 +275,7 @@
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FXAP", argv[1][0]) || strlen(argv[2]) != 1 ||
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FVDC", argv[1][0]) || strlen(argv[2]) != 1 ||
+         !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+         !chooseShape("6"))
+         return 2;

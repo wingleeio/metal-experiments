@@ -1,0 +1,17 @@
+{
+  "binary": "d8c955f3ab9dd349a9bcf95f8d200fe187af382b69d27d638789d280b57691b1",
+  "data": "4d6be34ffc02703c2b1bcc6e2e20e81a6a0e4d88d3aff1c077a0df90f31a587e",
+  "headers": {
+    "Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "Direct.h": "0aa9acfefca9c1c01d47a853c18a8e906ea45d410a24c9e5d7a9883c1988c1fa",
+    "Glide.h": "76db714d3e2557feb3cd797a965a68e11a8ba57eb21d9f4ee842ca2f13fe8b0a",
+    "Relay.h": "b6631f9981f07dec61ec88c122e9f4d34dbc4a46fcad4f0a2b72bf19aafa80f6",
+    "bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "direct.metallib": "8d3371859043b62e986946f42a49f2772c70eb99948f094440b1fbefdef2e390"
+  },
+  "host": "6618180955de9a25a9b5536641f2d8b7ea6ce2bff76b707eb9815eee8d3995b0",
+  "kit": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a",
+  "machine": "Apple M4 Pro",
+  "os": "27.0.1",
+  "runner": "fbd0f79d46fc09f683897c24efae3f2ec20d4f9a70809bb917fd06ecaa43daea"
+}

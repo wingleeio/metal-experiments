@@ -1,0 +1,85 @@
+--- Direct.h
++++ Direct.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ #include "Coordinates.h"
++#import "DMColumns.h"
++static DMColumns *vertical;
+ 
+ // The final render target is application-owned. Nothing in this client
+ // requests a drawable or talks to a display. Keep its format, flags and
+@@ -17,7 +19,12 @@
+     Coordinates map;
+     assert((cards ? scroll_glide_cards : scroll_rows)(q, COUNT * QUADS, W, 0, 0));
+     assert(planCoordinates(&map, W, q, COUNT * QUADS));
+-    bindings = [device newBufferWithBytes:map.sample
++    bool column = arm == 'L' || arm == 'B';
++    if (column) {
++        map.height = PERIOD + 1;
++        for (unsigned i=0; i <= PERIOD; ++i)
++            map.original[map.width+i] = i % PERIOD;
++    } else bindings = [device newBufferWithBytes:map.sample
+                                    length:(W + PERIOD) * sizeof(uint16_t)
+                                   options:MTLResourceStorageModeShared];
+     id<MTLBuffer> input = [device newBufferWithBytes:map.original
+@@ -34,7 +41,7 @@
+     NSError *error = nil;
+     id<MTLComputePipelineState> paint =
+         [device newComputePipelineStateWithFunction:[library newFunctionWithName:@"sheetPrepare"] error:&error];
+-    assert(sheet && paint && input && bindings && r->atlas && r->scenes[0]);
++    assert(sheet && paint && input && (column || bindings) && r->atlas && r->scenes[0]);
+     id<MTLCommandBuffer> command = [caQueue commandBuffer];
+     id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
+     [encoder setComputePipelineState:paint];
+@@ -51,7 +58,14 @@
+     assert(command.status == MTLCommandBufferStatusCompleted);
+     totalPaint = command.GPUEndTime - command.GPUStartTime;
+     assert(totalPaint > 0);
+-    storageBytes = sheet.allocatedSize + bindings.allocatedSize;
++    if (column) {
++        vertical = [[DMColumns alloc] initWithTexture:sheet width:W cuts:map.original count:map.width
++                                                 mode:arm == 'L' ? DMColumnTable : DMColumnStrips
++                                              library:library];
++        assert(vertical && vertical.period==PERIOD);
++        if (validation) fprintf(stderr, "instances %lu\n", (unsigned long)vertical.instances);
++    }
++    storageBytes = sheet.allocatedSize + (vertical ? vertical.bindingBytes : bindings.allocatedSize);
+     pageWidth = map.width;
+     pageHeight = map.height;
+ }
+@@ -108,7 +122,7 @@
+     d.vertexFunction = [library newFunctionWithName:@"sheetVertex"];
+     d.fragmentFunction = [library newFunctionWithName:fragment];
+     d.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+-    pipeline = [device newRenderPipelineStateWithDescriptor:d error:&error];
++    if (!vertical) pipeline = [device newRenderPipelineStateWithDescriptor:d error:&error];
+     MTLTextureDescriptor *dest =
+         [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                            width:W
+@@ -121,7 +135,7 @@
+     pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+     pass.colorAttachments[0].texture = target;
+-    assert(sheet && pipeline && target && pass && storageBytes);
++    assert(sheet && (pipeline || vertical) && target && pass && storageBytes);
+ }
+ 
+ static inline size_t metalPointer(id obj) {
+@@ -142,9 +156,14 @@
+     id<MTLCommandBuffer> command = [caQueue commandBuffer];
+     id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
+     assert(encoder);
+-    if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:0];
+-    ScrollView params = {W, H, r->q, 0};
+-    scroll_encode(metalPointer(encoder), metalPointer(pipeline), metalPointer(sheet), 0, params);
++    if (vertical) {
++        BOOL ok = [vertical encode:encoder height:H q16:r->q inverted:YES];
++        assert(ok);
++    } else {
++        if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:0];
++        ScrollView params = {W, H, r->q, 0};
++        scroll_encode(metalPointer(encoder), metalPointer(pipeline), metalPointer(sheet), 0, params);
++    }
+     [command commit];
+     composing[k] = command;
+     pending[k] = r;

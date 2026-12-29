@@ -1,0 +1,191 @@
+{
+  "device": "Apple M5 Max",
+  "energy": "3303abe0fa369f169088dbb628658baeaa8e64af58ad835c4260931c233fa0b2",
+  "images": {
+    "R": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+    "S": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d"
+  },
+  "meter": "4685d53c290c926b3971a6fbdd543331551b8cf4306a7fcec1a60d86003a1a23",
+  "order": [
+    [
+      1,
+      "R",
+      6
+    ],
+    [
+      1,
+      "S",
+      6
+    ],
+    [
+      2,
+      "S",
+      5
+    ],
+    [
+      2,
+      "R",
+      5
+    ],
+    [
+      3,
+      "R",
+      3
+    ],
+    [
+      3,
+      "S",
+      3
+    ],
+    [
+      4,
+      "R",
+      7
+    ],
+    [
+      4,
+      "S",
+      7
+    ],
+    [
+      5,
+      "S",
+      2
+    ],
+    [
+      5,
+      "R",
+      2
+    ],
+    [
+      6,
+      "S",
+      0
+    ],
+    [
+      6,
+      "R",
+      0
+    ],
+    [
+      7,
+      "S",
+      4
+    ],
+    [
+      7,
+      "R",
+      4
+    ],
+    [
+      8,
+      "R",
+      1
+    ],
+    [
+      8,
+      "S",
+      1
+    ],
+    [
+      9,
+      "R",
+      5
+    ],
+    [
+      9,
+      "S",
+      5
+    ],
+    [
+      10,
+      "S",
+      1
+    ],
+    [
+      10,
+      "R",
+      1
+    ],
+    [
+      11,
+      "S",
+      7
+    ],
+    [
+      11,
+      "R",
+      7
+    ],
+    [
+      12,
+      "S",
+      6
+    ],
+    [
+      12,
+      "R",
+      6
+    ],
+    [
+      13,
+      "R",
+      4
+    ],
+    [
+      13,
+      "S",
+      4
+    ],
+    [
+      14,
+      "R",
+      2
+    ],
+    [
+      14,
+      "S",
+      2
+    ],
+    [
+      15,
+      "S",
+      3
+    ],
+    [
+      15,
+      "R",
+      3
+    ],
+    [
+      16,
+      "R",
+      0
+    ],
+    [
+      16,
+      "S",
+      0
+    ]
+  ],
+  "os": "26.4",
+  "probe": false,
+  "reference": "2f2808fa813b470cd0a041fbc12afa6c076e2d8b5cd3d790143dbd7f96cfef84",
+  "runner": "52d113ab23ef43a0ef1d63f287e9c2dbf40e2f086ca75621a8ea8e333a3fc961",
+  "seed": 25817492,
+  "source": {
+    "KIT.sha256": "5352eeb2130f941a6244be2ac60c3df4314d54e1c43b0f580dd08c7d4a967fa2",
+    "build/paired/Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "build/paired/Events.h": "02a2e6675e184c1468be1800347eff17bcc61ffd75ce8ca78fe8c7655d954ba7",
+    "build/paired/Glide.h": "76db714d3e2557feb3cd797a965a68e11a8ba57eb21d9f4ee842ca2f13fe8b0a",
+    "build/paired/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "build/paired/Relay.h": "b6631f9981f07dec61ec88c122e9f4d34dbc4a46fcad4f0a2b72bf19aafa80f6",
+    "build/paired/bench.m": "19d2415ac43f090278f25408f5fb5a07258e66ecda7621090f0f916bd04957c2",
+    "build/paired/client": "284ae336737599c6f756bbd969b37981109b5b79c5f15ad44c27d5275cb43a62",
+    "build/paired/client.m": "0b5e7ca3951d3803636be1562b0991ac96ee55390950a4ecd3d5ed45161c2275",
+    "build/paired/meter": "3672f4bb20b9b379af122d19624755d5880ea279a8e9db7482e5afe9baaeb9e3",
+    "build/paired/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/paired/test": "3e9116aa224bee5fc0bdc24da9b143ac9ad22325eaeed7395f73422b27efb076"
+  },
+  "status": 0
+}

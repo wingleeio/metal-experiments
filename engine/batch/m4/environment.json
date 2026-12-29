@@ -1,0 +1,435 @@
+{
+  "checks": {
+    "B": {
+      "arm": "B",
+      "changed": 9,
+      "error_px": 0.002597006842506744,
+      "extra": 0,
+      "fractional": 1,
+      "height": 4032,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "origins": 3072,
+      "passed": true,
+      "reverse": 0,
+      "sha256": "7b0ee37ac265ed7648a16b25b54aa449fdd7487bae2f2cc6af0504da46b6e1ca",
+      "stopped": 0,
+      "storage": 37306368,
+      "whole": 0,
+      "width": 1531
+    },
+    "F": {
+      "arm": "F",
+      "changed": 0,
+      "error_px": 0.002597006842506744,
+      "extra": 0,
+      "fractional": 1,
+      "height": 3074,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "origins": 3072,
+      "passed": true,
+      "reverse": 0,
+      "sha256": "a0d453837003602cf26ca74f6c986d03fcd728757412e289f0047dbc66e9bffe",
+      "stopped": 0,
+      "storage": 18890752,
+      "whole": 0,
+      "width": 1531
+    },
+    "P": {
+      "arm": "P",
+      "changed": 9,
+      "error_px": 0.002597006842506744,
+      "extra": 0,
+      "fractional": 1,
+      "height": 4032,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "origins": 3072,
+      "passed": true,
+      "reverse": 0,
+      "sha256": "7b0ee37ac265ed7648a16b25b54aa449fdd7487bae2f2cc6af0504da46b6e1ca",
+      "stopped": 0,
+      "storage": 31014912,
+      "whole": 0,
+      "width": 1531
+    },
+    "Q": {
+      "arm": "Q",
+      "changed": 9,
+      "error_px": 0.002597006842506744,
+      "extra": 0,
+      "fractional": 1,
+      "height": 4032,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "origins": 3072,
+      "passed": true,
+      "reverse": 0,
+      "sha256": "7b0ee37ac265ed7648a16b25b54aa449fdd7487bae2f2cc6af0504da46b6e1ca",
+      "stopped": 0,
+      "storage": 24723456,
+      "whole": 0,
+      "width": 1531
+    }
+  },
+  "inputs": {
+    "BATCH.sha256": "cada606d3d7220fa3656a165fa81446c1aa616eb88cbff7ecf32919c7449027c",
+    "KIT.sha256": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a",
+    "build/batch/Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "build/batch/Direct.h": "0aa9acfefca9c1c01d47a853c18a8e906ea45d410a24c9e5d7a9883c1988c1fa",
+    "build/batch/Events.h": "c12a3b8eabc9a009e59766c259438783a329ee5f18e1972637592339d8e13acd",
+    "build/batch/Glide.h": "64475dc7810aeff07b9910c70e0c852213661a836e79c1803cbf49511231cb46",
+    "build/batch/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "build/batch/Relay.h": "6ca3d3aa11ba2e15c829e5e9d4031edd79c8e812f1b72aadd8b17d30ca8f2e2e",
+    "build/batch/bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "build/batch/check": "4c45d8abce1d6ddb2ef3836544f969a830b81fb172cb3c7f103e14a2b2595d23",
+    "build/batch/client.m": "a5b48d34c982b22f0bf4437bb8d84a73807b948b24272dcc7ef7f5e38999b72c",
+    "build/batch/direct.metallib": "c9be8afdab80b2e1bbb85c92dc93cbbc6d09277f88936173e8723c38f52a6f95",
+    "build/batch/energy": "4acffd56239c27b2458ecf013a586589b5d24a2493942c52288bcfa0a1a8c9fe",
+    "build/batch/run": "7c6f8bdc4dcb428a54b7d4c8061acac8c9d357c29dc03d0f36b8bc3a4679b091",
+    "build/batch/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/batch/test": "3ce0b772ea0e11f45096e47d40d7e43235e8aa6be2fa3415830a6a1940ad8b3c"
+  },
+  "logs": {
+    "normal-1-B": "e2e6357eab6cc0337bb23a8bef03497657fda03cd00d206e6bd8df00d26ba0b2",
+    "normal-1-F": "6e8acd0e9a0c0622fca3aeafb5f439a43841be6775ff5f728cc2546355147a5b",
+    "normal-1-P": "3835b036314c80f8662b023b4ce9f52eac901714c3341bd12a853faa7f567536",
+    "normal-1-Q": "ee6098e649c7ee00748e5e965ad877fc08112bef31b9fa3f16624b4f7dd54703",
+    "normal-2-B": "27e6492c51d2d8a3ff27737333aca9ee4cf6beead578b930018036a1e79ebbdc",
+    "normal-2-F": "12f1969d0b93792dd732b89458953e13d2ab3bbe5202dbdf9a0e09ee6ee99b74",
+    "normal-2-P": "c7918a2def8babbaa98817678766b29545a21b68274ed9d497b0f84982131d97",
+    "normal-2-Q": "53646783f3802e7372042d4e414147fcc5e14c8d4aafca6b4045618a5f3b7d52",
+    "normal-3-B": "33e8f3e75827c60cec635310ddf47a6029abca56d5cd2bc4d97c2157be8ee9e3",
+    "normal-3-F": "96e8f8ba9dae8b0341c7b5c30ad6ec588d791b7e58a8c1b17c84084e79c279f9",
+    "normal-3-P": "bf65bd53e02764e91e73aff6215796f9c498a3d93d1c2521e6a13bee46448eea",
+    "normal-3-Q": "267d6f75d70cbea581d87b3a2f7e229380f7304726b922e4d24d9a845b339586",
+    "normal-4-B": "c4f0effd41a366e7008619fb2a6e245cdbec27d3009257732de97625ae26ee1e",
+    "normal-4-F": "c0cc3cf3ee2342f88021f720e08964721713ee3ebd0f69e57644482fda6127d5",
+    "normal-4-P": "64ee01aac1ab664ee76017c2549f0efc7b3e1b5f64419a532739dba24ac38c2f",
+    "normal-4-Q": "023d83eb8f318506e062c432b1ebff276bac79433124996d522f9934bbb1d024",
+    "normal-5-B": "5877e24c2f95990a57d4c46d48868cbcdaa877e59b933b708056374a26edaf0a",
+    "normal-5-F": "effb82c723221982947d0478a69a5cfdf16a3f6187415d4dae9c44f37b7a05d0",
+    "normal-5-P": "68dc10d1c2b71836297af9ec12b1ed048c3174aa52c0b740708419a0a0bfbe9d",
+    "normal-5-Q": "551ae2a8c8face3af06ab5b8bc4367f8e4e27f547dcfd968c38c9f003a2e96a1",
+    "normal-6-B": "1f1d1162121007c42ba23c9651381ab411d4442618f4133a2174e53fec1ca192",
+    "normal-6-F": "ea90b7c06ab71ae2b597acee43d44c42638434ca85dca299acb9ab189e9bcf4b",
+    "normal-6-P": "f1ca3eeb329bcf83162f797d673228c608a630e0fd27cea6e26b7459f43e5fad",
+    "normal-6-Q": "00950d9a17e3d0b327afeee9d5f6a99a1016637988e2796005026590844bd6b2",
+    "normal-7-B": "b1f731bd7411ef4330d8e23c3c1396f04e1a8ba044cfe39ca4d90defea6eae90",
+    "normal-7-F": "859067b0407004aa19e9db3a58f071d40cdabc7e280d8e580d0642d92eba2573",
+    "normal-7-P": "ba2042664b1c0a5df8cce3bf9101079e170bbe26db4fc9c288bd7ac44612995c",
+    "normal-7-Q": "d0ef24b2fd41ba383a885e0b236c0c61da2949aa3491084d20871f02aa1af5d1",
+    "normal-8-B": "d78c12c02bb918abc0b11071b5b84a913244bc86cedf70a419bcfd09a2bd7700",
+    "normal-8-F": "96f4f782a732dce7c07383cf793e3e43f3907c4d4fe1f6b2dce71faa473507ac",
+    "normal-8-P": "d7981cb728dcaeb509bcf5392dcb201632c3b56fa20e332d263bb79d647b86c8",
+    "normal-8-Q": "dd3304a6a3ba6a6ff3ddca3aa8021f4284bf1229270b67e12f57462e198529bd",
+    "stress-1-B": "c29614035a056339e804889f6a9b6a17981bf9bd26b1a75e0d2ea5a0a2654f37",
+    "stress-1-F": "457344b57f017c700ff795736b9dbc0f109f71814093132e0933b0bbbf3493a6",
+    "stress-1-P": "69102f89a05837a4d1bf130c9c473a23ac2ea04c2cd4709e25821ccca6e560d2",
+    "stress-1-Q": "09321a88533a33cb0c378fdc9f5a50f62cb05530b8f485536f008dd8621d59a0",
+    "stress-2-B": "a047541507fa01873c4f8eaa20897da2900f1af8a2dd76d1241fc2ffb4a06ff7",
+    "stress-2-F": "d4bf3bfbd1f21dc639ba77223140e9b72cc1417abdbd7389b4a9f9d640d3164d",
+    "stress-2-P": "6f193fd1ff25c2b2b232846ebbfad3ee1f3a16cd8b2ed3f4ce89d628ecf971ad",
+    "stress-2-Q": "2e4ea8cb4b039581ec86630e4255ba29bd5bb8dc9352116f14a28c4108642dac",
+    "stress-3-B": "cdaf3db803e0afa15aae5d66947275582c048d9b6f23b4889f589413e683e2af",
+    "stress-3-F": "835c918f32d5231f00ec7162726b69eea9d126a64ba3f47210a7d9520cd15b01",
+    "stress-3-P": "b907fb3b03960e0cfd55f6743f47f3331527df57834bf5c81e673dfe918f5494",
+    "stress-3-Q": "de68c4ba4dfa516b6a6bb7219908137efac2152442a1ffc4d41c3c6e2a71fe2c",
+    "stress-4-B": "a05ff3076e57dfafcc88a951c51038cd8fca05d8868df51d7fc5948f6bf41e4b",
+    "stress-4-F": "12d4896d2c02a889bf60fe2ba2be50957927c18a4d94c503c03c5e006a71dd9b",
+    "stress-4-P": "19bce58a0399516323b88a86ae3edfdb138ff716a038461ed9441bd305f3a475",
+    "stress-4-Q": "f6d73e1f5552321a46086f0c17d679bf360a82c460dc9abf74cf841d6a3261b9"
+  },
+  "machine": "Apple M4 Pro",
+  "meter": "afa188e61614a32cde482b3dc07ca0c03089688a294ecc341ef86569f57f9f4b",
+  "mode": "time",
+  "os": "27.0.1",
+  "schedule": [
+    [
+      "normal",
+      1,
+      0,
+      "F"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "Q"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "P"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "B"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "B"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "P"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "Q"
+    ],
+    [
+      "normal",
+      2,
+      1,
+      "F"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "Q"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "B"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "F"
+    ],
+    [
+      "normal",
+      3,
+      2,
+      "P"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "P"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "F"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "B"
+    ],
+    [
+      "normal",
+      4,
+      3,
+      "Q"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "B"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "P"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "Q"
+    ],
+    [
+      "normal",
+      5,
+      4,
+      "F"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "F"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "Q"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "P"
+    ],
+    [
+      "normal",
+      6,
+      5,
+      "B"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "P"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "F"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "B"
+    ],
+    [
+      "normal",
+      7,
+      6,
+      "Q"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "Q"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "B"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "F"
+    ],
+    [
+      "normal",
+      8,
+      7,
+      "P"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "F"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "Q"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "P"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "B"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "Q"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "B"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "F"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "P"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "B"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "P"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "Q"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "F"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "P"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "F"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "B"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "Q"
+    ]
+  ],
+  "status": 0
+}

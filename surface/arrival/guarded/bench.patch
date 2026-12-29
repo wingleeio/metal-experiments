@@ -1,0 +1,15 @@
+--- bench.m
++++ bench.m
+@@ -394,9 +394,9 @@
+             }
+         }
+     assert(delivered == ContactCount && handler.accepted == ContactCount);
+-    assert(handler.callbacks == (handler.manual ? 659 : handler.allow ? 401 : 426));
+-    assert(handler.installs == (handler.manual ? 0 : 25) && handler.early == (handler.allow ? 25 : 0));
+-    assert(handler.mutations == (handler.manual ? 1455 : 1222));
++    assert(handler.callbacks == (handler.manual ? 659 : handler.allow ? 397 : 426));
++    assert(handler.installs == (handler.manual ? 0 : 26) && handler.early == (handler.allow ? 25 : 0));
++    assert(handler.mutations == (handler.manual ? 1455 : 1218));
+     if (validation) {
+         if (sweep) {
+             assert(count == PERIOD);

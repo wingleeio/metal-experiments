@@ -1,0 +1,11 @@
+--- client.m
++++ client.m
+@@ -270,7 +270,7 @@
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("NFXD", argv[1][0]) || strlen(argv[2]) != 1 ||
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("FXAP", argv[1][0]) || strlen(argv[2]) != 1 ||
+         !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+         !chooseShape("6"))
+         return 2;
