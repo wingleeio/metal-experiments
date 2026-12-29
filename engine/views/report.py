@@ -61,6 +61,10 @@ def sources(folder, m, build, tapes, kit=package, headers=(), materials=None):
     if materials is None:
         materials = kit.files()
     assert hashes == {k: digest(v) for k, v in materials.items()}
+    # Some final clients are composed from previously checked source
+    # patches. Rebuild the client from exactly the packaged patch bytes.
+    client = build / "verified-client.patch"
+    client.write_bytes(materials[f"{name}/client.patch"])
     direct.sources(
         m,
         folder,
@@ -68,7 +72,7 @@ def sources(folder, m, build, tapes, kit=package, headers=(), materials=None):
         tapes,
         package.component,
         "component",
-        extension=(name, shader, getattr(kit, "CLIENT_PATCH", kit.HERE / "client.patch"), *headers),
+        extension=(name, shader, client, *headers),
     )
     assert len(bytes.fromhex(m["inputs"][f"build/{name}/check"])) == 32
 

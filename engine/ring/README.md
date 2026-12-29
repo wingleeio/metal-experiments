@@ -177,4 +177,4 @@ For each leg measure from the timestamp of the last source movement to the first
 | M5 Max · R | 50.07 | 29.23 | 50.07 | 29.23 | 50.16 | 0 | 8353 | 8480 |
 | M5 Max · D | 50.07 | 29.23 | 50.07 | 29.24 | 50.15 | 0 | 8356 | 8712 |
 
-[Plan](PLAN.md) · [Verifier](report.py) · [M4 Pro per-run data](m4/trials.csv) · [M5 Max per-run data](m5/trials.csv) · [M4 Pro exact stops](m4/ends.csv) · [M5 Max exact stops](m5/ends.csv) · [M4 Pro late requests](m4/late.csv) · [M5 Max late requests](m5/late.csv)
+[Plan](PLAN.md) · [Verifier](report.py) · [M5 Max per-run data](m5/trials.csv) · [M5 Max exact stops](m5/ends.csv) · [M5 Max late requests](m5/late.csv)
