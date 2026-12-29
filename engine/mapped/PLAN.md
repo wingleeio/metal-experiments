@@ -1,0 +1,14 @@
+# Is the last GPU write necessary on unified memory?
+
+The [combined comparison](../delivery/README.md) made direct input faster. On the work M4 Pro the adaptive dictionary encoder also took more GPU time and held three ordinary momentum changes. Keep the independent clock and input policy. Change how the final BGRA8 image is produced. This is a distinct experiment, decided before the first mapped trial. It does not revise the combined comparison.
+
+The four methods have three leased destinations at 1,531 × 961 physical pixels. The layer owner can keep the selected output through the next deadline. A superseded early offer may retire only after replacement before its scheduled date. The two Metal writers keep their two-command limit. Every method receives the same 1,129 packets, independent of a delayed observer. Compare eight fresh, balanced ordinary blocks and four blocks with delayed callbacks. Keep every launch, the 1,215 dates per launch, the six momentum sections, the five accepted stops including the four card endings, and the last 250 ms checks.
+
+* M samples a full-width page into an independent render target on the GPU.
+* D decodes the same compact dictionary as before into an independent shader-writable Metal texture.
+* C decodes two rows at a time on startup and patches one private ring on the CPU. Copy the entire viewport into an independently writable shared Metal buffer texture on every accepted image, including superseded writes. No dependency on the previous contents of the destination is allowed.
+* R uses three separate ring backings with read-only Metal views. This is a different consumer contract. Keep each backing exclusive until release. No copy is needed.
+
+Use M → C as the primary test and D → C for the same shader-writable contract. Compare M → R and C → R separately. Verify every audit image, including early contact positions, through a real GPU read. Check the output against the standalone full-width reference with exact whole positions, at most one code of fractional error per channel, less than 0.004 physical pixels of reference error and no reversal. Require identical image bytes from C and R. No consumer read or display is included in the timed loop for any method. Keep actual writes separate from GPU commands. No fabricated GPU timestamps for CPU work.
+
+Keep the paired cost, motion and contact tests and the absolute P99 limits from [delivery](../delivery/PLAN.md). Report measured GPU energy, both launch orders and pooled changes. Show the primary GPU reading on its own when the other counter is unavailable. Retain the requirement for agreement before claiming a confirmed device power reduction. Zero GPU submissions means zero application GPU work inside this measured phase. A consumer still has to use the result. Do not extrapolate to scanout, presentation latency or power during display.
