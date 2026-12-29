@@ -43,6 +43,10 @@ The lower-memory [surface path](../src/Surface.h) paints once with Metal into an
 
 The [equal-work study](cache/README.md) compares six GPU representations across both Macs at high throughput. It includes 1,228,800 offscreen passes. A private prepainted texture helped the M4 Pro, especially on cards. Its extra 17–18 MiB bought little on the M5 Max. Always check that finding again in a real window.
 
+## Holding motion identical
+
+The [recorded-position comparison](compact/README.md) also feeds every submission from two extended runs into four Metal implementations with equal input, including retries and zero presentation times. Two new kernels share repeated 32-pixel groups. The smallest table used just 428 KiB on cards. End process footprint only fell about 1 MiB against the original map. The experiment measures texture rendering on the M5 Max with no presentation or scrolling window.
+
 ## When the content changes
 
 The [document queue test](paint/REPORT.md) shares the shape index across revisions and writes a 1 KiB palette in each free generation slot. It compares a precisely timed clock and a sequence of flicks with new content and injected document delays. The [two-display experiment](placement/REPORT.md) shows how much screen location changed both timing and power even at a fixed drawable size. For the steady-state test, changing which screen showed the same content had more effect on command time than changing that content.

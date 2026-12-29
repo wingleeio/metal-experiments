@@ -1,0 +1,219 @@
+{
+  "images": {
+    "cards": {
+      "compared_bytes": 19297452756,
+      "reference_matches": 158,
+      "sha256": "f88ecc6b9ea7f413e46eedee29279cdb9d721fdd4a131de0bee591a647d0c512",
+      "steps": 1093
+    },
+    "edge": {
+      "compared_bytes": 68360544,
+      "reference_matches": 0,
+      "sha256": "d7cce30d6da7a260c126cb62c9bce9e543739324b99d31cfc898a01c3cb3d29f",
+      "steps": 56
+    },
+    "list": {
+      "compared_bytes": 16842816000,
+      "reference_matches": 153,
+      "sha256": "baaa3ba558c15ab66c546ae192d148eef5f81f22235768857fbd55f95ece0d06",
+      "steps": 1083
+    }
+  },
+  "machine": "Apple M5 Max",
+  "meter_sha256": "7e88847a5af0ed8a6b9e83f1556bf02c46d2fd97a16a691d8c2c0cb7ee42a3d3",
+  "meter_status": 0,
+  "positions": {
+    "cards": "0a271513eedfccf1885b7899b8dee61066217d5f7a3c7fca90b3c9f038f77921",
+    "edge": "0b6fd03c6194341b01c5e17b93520b02fbef333ea799ed5b061004de191716c5",
+    "list": "2ea1702fef9d3f20e02665cef6a1c519df5b7313a755768db9e17a49e5f3c551"
+  },
+  "schedule": [
+    [
+      1,
+      "list",
+      "M"
+    ],
+    [
+      1,
+      "list",
+      "L"
+    ],
+    [
+      1,
+      "list",
+      "D"
+    ],
+    [
+      1,
+      "list",
+      "S"
+    ],
+    [
+      1,
+      "cards",
+      "S"
+    ],
+    [
+      1,
+      "cards",
+      "D"
+    ],
+    [
+      1,
+      "cards",
+      "L"
+    ],
+    [
+      1,
+      "cards",
+      "M"
+    ],
+    [
+      2,
+      "cards",
+      "D"
+    ],
+    [
+      2,
+      "cards",
+      "M"
+    ],
+    [
+      2,
+      "cards",
+      "S"
+    ],
+    [
+      2,
+      "cards",
+      "L"
+    ],
+    [
+      2,
+      "list",
+      "L"
+    ],
+    [
+      2,
+      "list",
+      "S"
+    ],
+    [
+      2,
+      "list",
+      "M"
+    ],
+    [
+      2,
+      "list",
+      "D"
+    ],
+    [
+      3,
+      "list",
+      "S"
+    ],
+    [
+      3,
+      "list",
+      "D"
+    ],
+    [
+      3,
+      "list",
+      "L"
+    ],
+    [
+      3,
+      "list",
+      "M"
+    ],
+    [
+      3,
+      "cards",
+      "M"
+    ],
+    [
+      3,
+      "cards",
+      "L"
+    ],
+    [
+      3,
+      "cards",
+      "D"
+    ],
+    [
+      3,
+      "cards",
+      "S"
+    ],
+    [
+      4,
+      "cards",
+      "L"
+    ],
+    [
+      4,
+      "cards",
+      "S"
+    ],
+    [
+      4,
+      "cards",
+      "M"
+    ],
+    [
+      4,
+      "cards",
+      "D"
+    ],
+    [
+      4,
+      "list",
+      "D"
+    ],
+    [
+      4,
+      "list",
+      "M"
+    ],
+    [
+      4,
+      "list",
+      "S"
+    ],
+    [
+      4,
+      "list",
+      "L"
+    ]
+  ],
+  "sources": {
+    "build/compact/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "build/compact/scroll.metallib": "5ba082a5976e171eaa3a002d5164d8130d05613fddd1dbb1e50a0d07337c33fa",
+    "build/compact/test": "fe32cf6d71b229e268610b9f57e00e951dec05eda1e3176ec18b516473344c4e",
+    "build/libscroll.a": "e96de5aba4f3a7af3ba07f7cf4ea096919ccc77573fe2189e45bfcdbfae6c4cc",
+    "build/scroll.h": "62aaec35206e75ef279bc07a70e07c445398182412be3d139e63aef80243fed6",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Metal4.m": "f95c25f18bb16ea19d4913ce663ce41689f06f5b0913df40686ff9d9595373eb",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Renderer.h": "8c8d7bf3dd77e80cc04597c921d4b653314a5c8e127965be395c59cb6df625e7",
+    "src/Renderer.m": "9bf3c194d491a052371533ccc429d3316ff94f95c379ebe8af88e982457d85a9",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/scroll.dream": "d6d61e1f57de288511fac48253adac49a32b18a8be2257edd4c5529e95863647",
+    "src/scroll.metal": "389cc987f225c5ea444bd1c97bf2f64227eab4a164e4049e1f2de9107ed08c1a",
+    "surface/compact/Dictionary.h": "88f38e2b2cc49697b4c3c58710a36f15f223bf24e1540959c43a4cad5f9559f4",
+    "surface/compact/PLAN.md": "633fd0ccbcbe18a6bff5a4b9fb0e54aedffea49664dfc0fe3b01591f00d70887",
+    "surface/compact/build.sh": "365cb554d82f52e3b9b85848364238b87424eebafef4d63ae025b5e755158e66",
+    "surface/compact/inputs.py": "0ab006c9048813b17b056747a44781b5f7705face9357ab64e41344809567d59",
+    "surface/compact/kernels.metal": "6e67308210da0c67ffee1d12ea5e8197dcf8f2574043be24f5022f7691e56d95",
+    "surface/compact/main.m": "4aa83cf29803e21d9d1349ffe1099682df49b146e48946a551f5d72134f0dbc7",
+    "surface/compact/renderer.patch": "3d0e4c1e1258ca84d1292e0449c4a2de2a340a36a6f32e5260f6fd65c2bdd3f2",
+    "surface/compact/run.py": "3f2b151dc9ab782b05b576b5973b6a2cc2b51e078b054e7f33305fd931c53df0"
+  },
+  "system": "26.4"
+}

@@ -16,6 +16,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 from surface import bench, report
 from surface.cache import report as offscreen
+from surface.compact import report as compact, load as throughput
 from surface.wake import sweep
 from surface.stop import pair, positions
 from surface.paint import stalls, contact
@@ -325,6 +326,13 @@ def verify():
                 assert 0 < int(t["changed_bytes"]) <= 11 * size
                 assert int(t["compared_bytes"]) == size * 12 * 8 * 2
                 counts["repaint_bytes"] += int(t["compared_bytes"])
+    # These are offscreen controls. Never include them in the number of
+    # windowed processes, displayed frames or missed updates.
+    saved = HERE / "compact/data"
+    for key, value in compact.verify(saved).items():
+        counts["compact_" + key] += value
+    for key, value in throughput.verify(HERE / "compact/throughput", saved).items():
+        counts["throughput_" + key] += value
     return counts
 
 
