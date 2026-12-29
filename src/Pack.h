@@ -104,6 +104,13 @@ typedef struct {
     uint16_t owners[];
 } LookupScene;
 
+// A shape-stable generation can change just these 1,024 bytes. The
+// immutable texture and ownership indices can serve all in-flight slots.
+typedef struct {
+    uint16_t ink[64][4], paper[64][4];
+} LookupColors;
+void lookupColors(LookupColors *out, const uint32_t colors[64]);
+
 // Count first with a NULL destination. Return zero on an unsupported shape.
 // Capacity and the returned count are both in 16-bit words after the header.
 size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, uint32_t width);

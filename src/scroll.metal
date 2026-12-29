@@ -328,15 +328,16 @@ struct LookupScene {
 };
 static_assert(sizeof(LookupScene) == 45640, "compute table ABI");
 
-inline half4 shadeOwner(uint id, device const LookupScene &scene,
+template<typename Colors>
+inline half4 shadeOwner(uint id, device const LookupScene &scene, device const Colors &colors,
                          constant Viewport &v, texture2d<half> atlas, uint2 p, uint y) {
     half3 rgb;
     if (id < 64u) {
-        rgb = scene.ink[id].xyz;
+        rgb = colors.ink[id].xyz;
     } else {
         uint2 q = scene.source.quads[id - 64u];
-        half3 front = scene.ink[q.x >> 26].xyz;
-        half3 back = scene.paper[(q.y >> 24) & 63].xyz;
+        half3 front = colors.ink[q.x >> 26].xyz;
+        half3 back = colors.paper[(q.y >> 24) & 63].xyz;
         half fraction = half(float(v.offset >> 16) / 65536.0f);
         half coverage = q.y & (1u << 30) ? 1.0h - fraction : fraction;
         if (q.y & (1u << 31)) {
@@ -361,7 +362,7 @@ kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
     device const ushort *line = data + sizeof(LookupScene) / sizeof(ushort) + scene.lines[y];
     uint id = line[p.x / 32u];
     if (id & 32768u) id = line[(id - 32768u) + (p.x & 31u)];
-    output.write(shadeOwner(id, scene, v, atlas, p, y), p);
+    output.write(shadeOwner(id, scene, scene, v, atlas, p, y), p);
 }
 
 // Most groups are a single opaque color. Encode it in the first read so
@@ -378,7 +379,7 @@ inline half4 shadeMap(uint entry, device const uint *data, uint groups,
         device const ushort *words = reinterpret_cast<device const ushort *>(body + sizeof(LookupScene) / 4u);
         id = words[id + (p.x & 31u)];
     }
-    return shadeOwner(id, scene, v, atlas, p, y);
+    return shadeOwner(id, scene, scene, v, atlas, p, y);
 }
 
 kernel void mapCompute(constant Viewport &v [[buffer(0)]],
@@ -411,4 +412,30 @@ kernel void pairCompute(constant Viewport &v [[buffer(0)]],
         half4 right = (entry & 0xc0000000u) ? shadeMap(entry, data, groups, v, atlas, p, y) : left;
         output.write(right, p);
     }
+}
+
+// Same ownership index as mapCompute. In a group with immutable shape
+// the solid cells carry palette IDs. A new generation is one small binding.
+struct LookupColors {
+    half4 ink[64], paper[64];
+};
+static_assert(sizeof(LookupColors) == 1024, "Metal colors ABI");
+kernel void paintCompute(constant Viewport &v [[buffer(0)]],
+                         device const LookupColors &colors [[buffer(1)]],
+                         device const uint *data [[buffer(2)]],
+                         texture2d<half> atlas [[texture(0)]],
+                         texture2d<half, access::write> output [[texture(1)]],
+                         uint2 p [[thread_position_in_grid]]) {
+    uint y = p.y + (v.offset & 65535u);
+    if (y >= 3072u) y -= 3072u;
+    uint groups = (v.width + 31u) / 32u;
+    uint entry = data[y * groups + p.x / 32u];
+    device const uint *body = data + groups * 3072u;
+    device const LookupScene &scene = *reinterpret_cast<device const LookupScene *>(body);
+    uint id = entry & 0x3fffffffu;
+    if (entry & 0x80000000u) {
+        device const ushort *words = reinterpret_cast<device const ushort *>(body + sizeof(LookupScene) / 4u);
+        id = words[id + (p.x & 31u)];
+    }
+    output.write(shadeOwner(id, scene, colors, v, atlas, p, y), p);
 }

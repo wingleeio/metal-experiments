@@ -182,10 +182,11 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                          : fractional(m)     ? @"glide"
                                              : @"glyph";
         if (indexedScene(m)) {
-            check(!verify && n == 1 && w <= LookupWidth, @"static lookup layout", nil);
-            NSString *kernel = m == GlidePair  ? @"pairCompute"
-                               : m == GlideMap ? @"mapCompute"
-                                               : @"lookupCompute";
+            check(!verify && (n == 1 || (m == GlideMap && !cards)) && w <= LookupWidth, @"lookup layout", nil);
+            NSString *kernel = n > 1            ? @"paintCompute"
+                               : m == GlidePair ? @"pairCompute"
+                               : m == GlideMap  ? @"mapCompute"
+                                                : @"lookupCompute";
             compute = [device newComputePipelineStateWithFunction:[lib newFunctionWithName:kernel] error:&err];
             check(compute && compute.maxTotalThreadsPerThreadgroup >= 128, @"lookup compute pipeline", err);
         } else
@@ -209,7 +210,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                          m == GlideLinear || m == GlideSpans || m == GlideBatches || m == GlideCompact ||
                              indexedScene(m) || m == GlideEmpty,
                          tight ? used : NULL);
-        if (n > 1 && (m == GlideSpans || m == GlideBatches)) {
+        if (n > 1 && (m == GlideSpans || m == GlideBatches || m == GlideMap)) {
             paintStorage = [NSMutableData dataWithLength:sizeof(ColorMap)];
             paintMap = paintStorage.mutableBytes;
         }
@@ -220,6 +221,17 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
             check((cards ? scroll_glide_cards : scroll_rows)(initial, COUNT * QUADS, width, 0, 0) &&
                       spanScene(&compiled, initial, boxes, width, scratch, sizeof(scratch)),
                   @"lookup spans", nil);
+            if (n > 1) {
+                // spanScene trims in place. Capture the original untrimmed
+                // input so a future generation must pass a full shape check.
+                check(scroll_rows(initial, COUNT * QUADS, width, 0, 0) &&
+                          captureMap(paintMap, initial, compiled.colors, compiled.prefix[PaletteCount]),
+                      @"color-only source", nil);
+                // Solid groups need stable references across recolors.
+                // Mixed and edge groups already carry ownership indices.
+                for (unsigned i = 0; i < 64; ++i)
+                    compiled.colors[i] = i;
+            }
             size_t words = lookupScene(NULL, 0, &compiled, width);
             check(words > 0, @"lookup bounds", nil);
             size_t entries = m == GlideLookup ? 0 : mapCount(width);
@@ -232,6 +244,14 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
             check(lookupScene(body, words, &compiled, width) == words &&
                       (!entries || mapScene(start, entries, body, words, width)),
                   @"lookup index", nil);
+            if (n > 1) {
+                sharedMap = scenes[0];
+                for (unsigned i = 0; i < n; ++i) {
+                    scenes[i] = [device newBufferWithLength:sizeof(LookupColors)
+                                                    options:MTLResourceStorageModeShared];
+                    check(scenes[i] && [self prepareScene:i generation:0], @"color slot", nil);
+                }
+            }
         } else if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = (m == Packed || m == GlideCompact) ? sizeof(PackedScene)
@@ -282,7 +302,8 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
             }
         }
     }
-    resourceBytes = (atlas.buffer ? atlas.buffer.allocatedSize : atlas.allocatedSize) + strip.allocatedSize;
+    resourceBytes = (atlas.buffer ? atlas.buffer.allocatedSize : atlas.allocatedSize) + strip.allocatedSize +
+                    sharedMap.allocatedSize;
     for (int i = 0; i < SLOTS; ++i)
         resourceBytes += dynamic[i].allocatedSize;
     for (int i = 0; i < SCENES; ++i)
@@ -290,8 +311,17 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     return self;
 }
 - (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
-    if (indexedScene(mode) || i >= sceneCount || !scenes[i]) return NO;
+    if (i >= sceneCount || !scenes[i]) return NO;
     ScrollQuad temp[COUNT * QUADS];
+    if (sharedMap) {
+        uint32_t colors[64] = {0};
+        if (!scroll_rows(temp, COUNT * QUADS, width, 0, generation) || !recolor(paintMap, temp, colors))
+            return NO;
+        lookupColors(scenes[i].contents, colors);
+        if (generation) atomic_fetch_add_explicit(&recolors, 1, memory_order_relaxed);
+        return YES;
+    }
+    if (indexedScene(mode)) return NO;
     ScrollQuad *dst = (packed[i] || spans[i] || batches[i]) ? temp : scenes[i].contents;
     bool (*prepare)(ScrollQuad *, size_t, uint32_t, uint32_t, uint32_t) =
         cards ? (fractional(mode) ? scroll_glide_cards : scroll_cards) : scroll_rows;
@@ -346,11 +376,12 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
           mode:(DrawMode)kind {
     ScrollView v = {width, (uint32_t)target.height, fractional(kind) ? offset : offset % PERIOD, COUNT};
     if (indexedScene(kind)) {
-        if (scene || !compute || !atlas || !scenes[0] || !target) return NO;
+        if (scene >= sceneCount || !compute || !atlas || !scenes[scene] || !target) return NO;
         id<MTLComputeCommandEncoder> encoder = [cmd computeCommandEncoder];
         if (!encoder) return NO;
-        scroll_lookup(address(encoder), address(compute), address(scenes[0]), address(atlas), address(target),
-                      v, kind == GlidePair ? 2 : 1);
+        if (sharedMap) [encoder setBuffer:sharedMap offset:0 atIndex:2];
+        scroll_lookup(address(encoder), address(compute), address(scenes[scene]), address(atlas),
+                      address(target), v, kind == GlidePair ? 2 : 1);
         return YES;
     }
     if (kind == GlideCompute) {

@@ -366,6 +366,21 @@ static Range rangeOf(const PackedQuad q, unsigned id) {
     return (Range){q.position & 16383, y - (unsigned)mask, width, height, value};
 }
 
+_Static_assert(sizeof(LookupColors) == 1024, "Metal colors ABI");
+void lookupColors(LookupColors *dest, const uint32_t colors[64]) {
+    // Match the different precision at the vertex output and the
+    // BGRA8 destination read. Keep the two rounding points explicit.
+    for (unsigned i = 0; i < 64; i++) {
+        for (unsigned k = 0; k < 4; k++) {
+            unsigned byte = k == 3 ? 255 : (colors[i] >> (16 - 8 * k)) & 255u;
+            _Float16 ink = (float)byte * (float)(_Float16)(1.0f / 255.0f);
+            _Float16 paper = (float)byte * (1.0f / 255.0f);
+            memcpy(&dest->ink[i][k], &ink, sizeof(ink));
+            memcpy(&dest->paper[i][k], &paper, sizeof(paper));
+        }
+    }
+}
+
 size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, uint32_t width) {
     if (!width || width > LookupWidth || !source || source->prefix[0] || source->prefix[PackRows] > SpanLimit)
         return 0;
@@ -373,17 +388,10 @@ size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, 
     if (capacity > LookupLimit) capacity = LookupLimit;
     if (dest) {
         memcpy(&dest->source, source, sizeof(*source));
-        // Match the different precision at the vertex output and the
-        // BGRA8 destination read. Keep the two rounding points explicit.
-        for (unsigned i = 0; i < 64; i++) {
-            for (unsigned k = 0; k < 4; k++) {
-                unsigned byte = k == 3 ? 255 : (source->colors[i] >> (16 - 8 * k)) & 255u;
-                _Float16 ink = (float)byte * (float)(_Float16)(1.0f / 255.0f);
-                _Float16 paper = (float)byte * (1.0f / 255.0f);
-                memcpy(&dest->ink[i][k], &ink, sizeof(ink));
-                memcpy(&dest->paper[i][k], &paper, sizeof(paper));
-            }
-        }
+        LookupColors paint;
+        lookupColors(&paint, source->colors);
+        memcpy(dest->ink, paint.ink, sizeof(paint.ink));
+        memcpy(dest->paper, paint.paper, sizeof(paint.paper));
     }
     uint16_t owner[LookupWidth];
     const size_t groups = (width + GroupX - 1) / GroupX;

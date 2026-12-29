@@ -115,6 +115,11 @@ typedef struct {
 
 // Process-lifetime instance. Handlers contain only pointers into preallocated
 // storage. No captured block is created from the display link's callback.
+typedef struct {
+    double began, awake, prepared;
+    atomic_bool published;
+} Production;
+
 @interface Lab : NSObject <CAMetalDisplayLinkDelegate> {
   @public
     Settings config;
@@ -154,6 +159,8 @@ typedef struct {
     unsigned generations[SCENES];
     atomic_int pending;
     atomic_uint published, docSkipped, docStarted, inputs;
+    unsigned productionLimit;
+    Production *production;
     atomic_ullong packet, motion[8];
     atomic_bool sleeping, stopping;
     _Atomic(double) gridAnchor;
@@ -504,6 +511,13 @@ static void deliver(void *context) {
             fprintf(stderr, "Stage timestamp sampling unavailable\n");
             exit(2);
         }
+    }
+    if (config.csv && config.document != None) {
+        productionLimit = (unsigned)ceil((config.duration + config.warmup + 6.) * config.documentHz);
+        production = calloc(productionLimit, sizeof(Production));
+        if (!production) exit(2);
+        for (unsigned i = 0; i < productionLimit; ++i)
+            atomic_init(&production[i].published, false);
     }
     atomic_init(&pending, -1);
     atomic_init(&stopping, false);
@@ -955,16 +969,27 @@ static void deliver(void *context) {
 }
 - (void)publish {
     unsigned gen = atomic_fetch_add(&docStarted, 1) + 1;
+    Production *span = gen <= productionLimit ? &production[gen - 1] : NULL;
+    if (span) span->began = now();
     if (config.stallMS) usleep((useconds_t)config.stallMS * 1000); // Deliberate fault in producer only.
+    if (span) span->awake = now();
     if (atomic_load(&stopping)) return;
     for (unsigned i = 0; i < SCENES; ++i) {
         unsigned expected = 0;
         if (!atomic_compare_exchange_strong(&sceneRefs[i], &expected, 1)) continue;
-        if (![renderer prepareScene:i generation:gen]) abort();
+        if (![renderer prepareScene:i generation:gen]) {
+            // Reject a revision outside the shape contract before publishing.
+            // The presenter keeps the most recent complete generation.
+            atomic_fetch_sub_explicit(&sceneRefs[i], 1, memory_order_release);
+            atomic_fetch_add(&docSkipped, 1);
+            return;
+        }
+        if (span) span->prepared = now();
         generations[i] = gen;
         int old = atomic_exchange_explicit(&pending, (int)i, memory_order_acq_rel);
         if (old >= 0) atomic_fetch_sub(&sceneRefs[old], 1);
         atomic_fetch_add(&published, 1);
+        if (span) atomic_store_explicit(&span->published, true, memory_order_release);
         [self resume];
         return;
     }
@@ -1497,6 +1522,18 @@ static void deliver(void *context) {
         printf("\"edge_width\":1,\"cache_gpu_us\":%.3f,\"cache_extra_bytes\":%zu,", sheet->gpuSeconds * 1e6,
                sizeof(*sheet));
     if (config.cadence) printf("\"deferred_samples\":%u,\"late_samples\":%u,", deferredSamples, lateSamples);
+    if (production) {
+        printf("\"producer_times\":[");
+        unsigned n = MIN(atomic_load(&docStarted), productionLimit);
+        bool comma = false;
+        for (unsigned i = 0; i < n; ++i) {
+            Production *span = &production[i];
+            if (!atomic_load_explicit(&span->published, memory_order_acquire)) continue;
+            printf("%s[%u,%.9f,%.9f,%.9f]", comma ? "," : "", i + 1, span->began, span->awake, span->prepared);
+            comma = true;
+        }
+        printf("],");
+    }
     reportUsage(usageStart, usageEnd);
     reportMemory("start", startMemory);
     reportMemory("end", endMemory);
@@ -1776,8 +1813,7 @@ static Settings options(int argc, const char **argv) {
         (c.retireMS &&
          (c.retireMS < 100 || c.retireMS > 60000 || c.verify || c.lean || c.counters ||
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
-        (colorCache(c.mode) && c.four) ||
-        ((colorCache(c.mode) || indexedScene(c.mode)) && (c.counters || c.document != None)) ||
+        (colorCache(c.mode) && c.four) || ((colorCache(c.mode) || indexedScene(c.mode)) && c.counters) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
         (c.fields && (c.input != Wheel || c.record || c.motion || !c.csv || !strcmp(c.csv, c.fields) ||
                       c.verify || !fractional(c.mode) || c.delayMS || c.leadMS)) ||
@@ -1820,7 +1856,8 @@ static Settings options(int argc, const char **argv) {
         c.stallMS > 100 || c.tapeHz < 10 || c.tapeHz > 1000 || c.documentHz < 1 || c.documentHz > 60 ||
         c.lateUS < 0 || c.lateUS > 50000 || c.lateEvery < 1 ||
         (c.document != None && c.mode != Retained && c.mode != Packed && c.mode != Trimmed &&
-         c.mode != GlideLinear && c.mode != GlideCompact && c.mode != GlideSpans) ||
+         c.mode != GlideLinear && c.mode != GlideCompact && c.mode != GlideSpans &&
+         !(c.mode == GlideMap && !c.cards && c.driver == Split)) ||
         (c.lean && c.input != ClockMotion && c.input != Tape) || (c.png && !c.verify) ||
         (c.admission && (c.lean || c.driver >= Legacy)))
         usage(2);

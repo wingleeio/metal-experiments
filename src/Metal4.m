@@ -23,6 +23,7 @@ static inline size_t address(id obj) {
     uniforms = [device newBufferWithLength:256 * SLOTS options:MTLResourceStorageModeShared];
     if (!resources || !uniforms) return nil;
     [resources addAllocation:uniforms];
+    if (base->sharedMap) [resources addAllocation:base->sharedMap];
     if (base->atlas.buffer)
         [resources addAllocation:base->atlas.buffer];
     else
@@ -34,7 +35,7 @@ static inline size_t address(id obj) {
     commands = [self newPresentationQueue];
     if (!commands) return nil;
     MTL4ArgumentTableDescriptor *a = [MTL4ArgumentTableDescriptor new];
-    a.maxBufferBindCount = 2;
+    a.maxBufferBindCount = base->sharedMap ? 3 : 2;
     a.maxTextureBindCount = indexedScene(base->mode) ? 2 : 1;
     a.initializeBindings = YES;
     for (unsigned i = 0; i < SLOTS; ++i) {
@@ -44,6 +45,7 @@ static inline size_t address(id obj) {
         if (!buffers[i] || !allocators[i] || !tables[i]) return nil;
         [tables[i] setAddress:uniforms.gpuAddress + 256 * i atIndex:0];
         [tables[i] setTexture:base->atlas.gpuResourceID atIndex:0];
+        if (base->sharedMap) [tables[i] setAddress:base->sharedMap.gpuAddress atIndex:2];
         if (!indexedScene(base->mode)) {
             passes[i] = [MTL4RenderPassDescriptor new];
             passes[i].renderTargetWidth = base->width;

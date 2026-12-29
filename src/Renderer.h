@@ -48,7 +48,7 @@ static inline bool foldBackground(DrawMode m) {
     id<MTLRenderPipelineState> glyphs, blit, fills;
     id<MTLComputePipelineState> compute;
     id<MTLTexture> atlas, strip;
-    id<MTLBuffer> scenes[SCENES], dynamic[SLOTS];
+    id<MTLBuffer> scenes[SCENES], dynamic[SLOTS], sharedMap;
     MTLRenderPassDescriptor *passes[SLOTS];
     uint32_t width, height;
     NSUInteger sceneCount;

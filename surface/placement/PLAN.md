@@ -1,0 +1,3 @@
+# Separate the scene and display
+
+Earlier runs changed the scene, screen, time and drawable size together. Use exactly the same 1,129-event contact replay, indexed Metal 4 dispatch, cadence policy and extended filter for all four combinations of list or cards with display 0 or 1. Keep the viewport at 1531 × 961 physical pixels on both 120 Hz displays. Keep the windows at the same lower-right inset. Use four blocks of four fresh launches, each pair in opposite order. Retain busy and thermally affected runs and include the workload and screen as separate factors. Report within-block direction counts, not just pooled totals. Activity on the surrounding desktop remains uncontrolled.
