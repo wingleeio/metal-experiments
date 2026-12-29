@@ -1,0 +1,6 @@
+label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,gap_consecutive,gap_gpu_before_previous,gap_present_before_previous,gap_both_before_previous,gap_consecutive_early,gap_regular_input_early,gap_consecutive_with_margin,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
+lookup,1338,179,0,1159,0,179,0,45,57,0,0,179,179,179,179,179,115,179,216,64,216,205,11,0,0
+map,1396,120,0,1276,0,120,0,37,37,0,0,120,120,120,120,120,55,120,245,65,245,150,95,0,0
+opaque,1329,186,0,1143,0,186,0,49,69,0,0,186,186,186,186,186,113,186,277,73,277,242,35,0,0
+original,1366,151,0,1215,36,115,0,0,87,0,0,115,151,151,151,115,89,115,247,62,247,118,129,0,0
+pair,1324,194,0,1130,0,194,0,39,83,0,0,194,194,194,194,194,116,194,300,78,300,257,43,0,0

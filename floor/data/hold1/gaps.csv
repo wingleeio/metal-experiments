@@ -1,5 +1,5 @@
-label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
-opaque,2108,157,0,1951,54,103,49,0,55,0,0,167,76,167,57,110,0,0
-original,2120,157,0,1963,51,106,57,0,44,0,0,172,78,172,41,131,0,0
-serial,2191,80,0,2111,0,80,0,14,56,0,0,85,17,85,78,7,0,0
-serialPlain,2134,129,0,2005,0,129,0,34,48,0,0,152,57,152,98,54,0,0
+label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,gap_consecutive,gap_gpu_before_previous,gap_present_before_previous,gap_both_before_previous,gap_consecutive_early,gap_regular_input_early,gap_consecutive_with_margin,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
+opaque,2108,157,0,1951,54,103,49,0,55,0,0,56,156,156,156,56,53,56,167,76,167,57,110,0,0
+original,2120,157,0,1963,51,106,57,0,44,0,0,49,157,157,157,49,44,49,172,78,172,41,131,0,0
+serial,2191,80,0,2111,0,80,0,14,56,0,0,80,80,80,80,80,63,80,85,17,85,78,7,0,0
+serialPlain,2134,129,0,2005,0,129,0,34,48,0,0,129,129,129,129,129,72,129,152,57,152,98,54,0,0

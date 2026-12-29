@@ -1,0 +1,6 @@
+label,pairs,long,short,regular,gap_zero_between,gap_no_zero,gap_skip_between,gap_fetch_long,gap_submit_regular,gap_late_gpu,gap_late_present,gap_consecutive,gap_gpu_before_previous,gap_present_before_previous,gap_both_before_previous,gap_consecutive_early,gap_regular_input_early,gap_consecutive_with_margin,step_error_regular,step_error_irregular,regular_error_input_irregular,regular_error_sample_irregular,regular_error_sample_regular,equal_source,display_nonmonotonic
+lookup,1519,1,0,1518,0,1,0,0,1,0,0,1,1,1,1,1,1,1,1,0,1,1,0,0,0
+map,1517,3,0,1514,0,3,0,0,3,0,0,3,3,3,3,3,3,3,2,0,2,2,0,0,0
+opaque,1520,0,0,1520,0,0,0,0,0,0,0,0,0,0,0,0,0,0,21,0,21,0,21,0,0
+original,1510,10,0,1500,1,9,6,0,3,0,0,3,10,10,10,3,3,3,88,1,88,3,85,0,0
+pair,1518,1,0,1517,0,1,0,0,1,0,0,1,1,1,1,1,1,1,1,0,1,1,0,0,0
