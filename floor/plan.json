@@ -145,5 +145,85 @@
       "classic": "--mode glide-batches",
       "worker": "--mode glide-batches --metal4 --driver demand --drawables 2 --submit-on-worker --retry-final"
     }
+  },
+  "hold0": {
+    "rounds": 6,
+    "warmup": 2,
+    "seconds": 13,
+    "seed": 743816,
+    "base": "--input replay --replay-motion lab/fixtures/continuous.csv --filter paced --cards --width 1531 --height 961 --screen 0",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4 --confirm-first",
+      "serialPlain": "--mode glide-linear --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serial": "--mode glide-spans --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker"
+    }
+  },
+  "hold1": {
+    "rounds": 6,
+    "warmup": 2,
+    "seconds": 13,
+    "seed": 743817,
+    "base": "--input replay --replay-motion lab/fixtures/continuous.csv --filter paced --cards --width 1531 --height 961 --screen 1",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4 --confirm-first",
+      "serialPlain": "--mode glide-linear --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serial": "--mode glide-spans --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker"
+    }
+  },
+  "large": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 93671,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --screen 0 --width 2608 --height 1600",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4 --confirm-first",
+      "serialPlain": "--mode glide-linear --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
+      "serial": "--mode glide-spans --metal4 --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker"
+    }
+  },
+  "sixty": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 746924,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --screen 1 --hz 60 --width 1531 --height 961",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4 --confirm-first"
+    }
+  },
+  "producer": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 74481,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --screen 1 --width 1531 --height 961 --document worker --doc-hz 30",
+    "cases": {
+      "original0": "--mode glide-linear --metal4 --stall 0",
+      "opaque0": "--mode glide-spans --metal4 --confirm-first --stall 0",
+      "original5": "--mode glide-linear --metal4 --stall 5",
+      "opaque5": "--mode glide-spans --metal4 --confirm-first --stall 5",
+      "original10": "--mode glide-linear --metal4 --stall 10",
+      "opaque10": "--mode glide-spans --metal4 --confirm-first --stall 10",
+      "original20": "--mode glide-linear --metal4 --stall 20",
+      "opaque20": "--mode glide-spans --metal4 --confirm-first --stall 20",
+      "original50": "--mode glide-linear --metal4 --stall 50",
+      "opaque50": "--mode glide-spans --metal4 --confirm-first --stall 50"
+    }
+  },
+  "late": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 211915,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --screen 0 --width 1531 --height 961 --late-us 11000 --late-every 23",
+    "cases": {
+      "original": "--mode glide-linear --metal4",
+      "opaque": "--mode glide-spans --metal4 --confirm-first"
+    }
   }
 }
