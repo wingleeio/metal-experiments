@@ -11,3 +11,5 @@ results/desktop-*.txt whitespace=-blank-at-eol
 # Preserve the exact source hashes of the measured compositor build scripts.
 surface/bands/build.sh whitespace=-blank-at-eof
 surface/center/build.sh whitespace=-blank-at-eof
+# Preserve the exact source hash of the two-device shader comparison.
+surface/arrival/direct/page.metal whitespace=-blank-at-eof

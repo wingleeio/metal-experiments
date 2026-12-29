@@ -1,0 +1,122 @@
+--- test.m
++++ client.m
+@@ -32,7 +32,8 @@
+ static CompletionHistory history;
+ static int timer;
+ static char arm;
+-static bool protect;
++static bool protect, origins;
++#import "Direct.h"
+ 
+ static void loadTape(void) {
+     Instruction x;
+@@ -50,6 +51,7 @@
+ }
+ 
+ static void install(bool cancel) {
++    if (arm != 'N') return;
+     if (owner.state.autonomous) {
+         assert(relayAnimate(moving, &owner.curve, H, scale, epoch + owner.target));
+     } else {
+@@ -123,7 +125,7 @@
+     if (protect) {
+         for (unsigned k = 0; k < N; k++)
+             if (tryRetire(k, t)) t->freeMask |= 1u << k;
+-        t->reserve = arm == 'A' ? reserveMicros(&history) : 0;
++        t->reserve = 0;
+         t->decision = CACurrentMediaTime();
+         if (t->decision < lease) t->freeMask = 0;
+         t->code = admit(t->decision, deadline, t->reserve, t->freeMask);
+@@ -142,9 +144,9 @@
+     assert(!pending[slot]);
+     t->slot = slot;
+     cursor = slot ^ 1;
+-    // submitFrame sees an empty slot. It cannot enter the prior wait path.
++    // Only a free slot reaches the output pass.
+     Input noUpdate = {.blocked = 1};
+-    submitFrame(r, slot, epoch + when, &noUpdate);
++    outputFrame(r, slot, epoch + when, &noUpdate);
+     assert(!protect || !r->waited);
+     t->sent = r->returned;
+     t->inflight = !!pending[0] + !!pending[1];
+@@ -183,19 +185,33 @@
+     assert(timer >= 0);
+     cached = YES;
+     eventInit(&owner, true);
+-    prepareSource();
++    setupCPU = cpu();
++    setupWall = CACurrentMediaTime();
+     @autoreleasepool {
+-        prepareCompositor();
++        setupDirect(arm);
+     }
++    setupWall = CACurrentMediaTime() - setupWall;
++    setupCPU = cpu() - setupCPU;
++    afterSetup = memoryUsage().footprint;
+     epoch = CACurrentMediaTime() + 3600.;
+     if (validation) {
++        cached = image[0] != NULL;
+         originalRows();
++        cached = YES;
++        fprintf(stderr,"layout %c %u %u %zu\n",arm,pageWidth,pageHeight,storageBytes);
++        if (origins) {
++            checkOrigins();
++            if (image[0]) CFRelease(image[0]);
++            free(output);
++            free(reference);
++            return close(timer);
++        }
+         puts("i,q16,sha256,max_error,different,numerator,denominator");
+     }
+     for (unsigned i = 0; i < 16; i++)
+         @autoreleasepool {
+             Tick initial = {0};
+-            submitFrame(&initial, i % N, epoch - 1. + i / 120., NULL);
++            outputFrame(&initial, i % N, epoch - 1. + i / 120., NULL);
+             finishSlot(i % N, NULL);
+         }
+     pace(CACurrentMediaTime() + .15);
+@@ -233,7 +249,10 @@
+     readTarget(hex);
+     assert(!close(timer) && frames && contacts == 1129 && requests == 1215 && (!protect || !validation));
+     if (!validation) {
+-        printf("{\"arm\":\"%c\",\"phase\":%u,\"incomplete\":%u,\"requests\":%u,\"attempts\":%u,\"zero\":%.9f,"
++        printf("{\"sheet_width\":%u,\"sheet_height\":%u,\"storage\":%zu,\"paint_ms\":%.6f,"
++               "\"setup_ms\":%.6f,\"setup_cpu_ms\":%.6f,\"ready\":%llu,",
++               pageWidth,pageHeight,storageBytes,totalPaint*1000.,setupWall*1000.,setupCPU*1000.,afterSetup);
++        printf("\"arm\":\"%c\",\"phase\":%u,\"incomplete\":%u,\"requests\":%u,\"attempts\":%u,\"zero\":%.9f,"
+                "\"start\":%.9f,\"drain\":%.9f,\"end\":%.9f,\"cpu_ms\":%.6f,\"instructions\":%llu,\"process_"
+                "nj\":%llu,\"peak\":%llu,\"footprint\":%llu,\"thermal\":%ld,\"mutations\":%u,\"early\":%u,"
+                "\"installs\":%u,\"callbacks\":%u,\"final\":\"%s\"}\n",
+@@ -244,25 +263,21 @@
+         printLog();
+     }
+     ca.layer = nil;
+-    CFRelease(image[0]);
++    if (image[0]) CFRelease(image[0]);
+     free(output);
+     free(reference);
+     return fflush(stdout) || thermal >= NSProcessInfoThermalStateSerious ? 3 : 0;
+ }
+ 
+ int main(int argc, const char **argv) {
+-    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("RGNA", argv[1][0]) || strlen(argv[2]) != 1 ||
+-        !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run")) ||
++    if (argc != 4 || strlen(argv[1]) != 1 || !strchr("NFXD", argv[1][0]) || strlen(argv[2]) != 1 ||
++        !strchr("01234567", argv[2][0]) || (strcmp(argv[3], "audit") && strcmp(argv[3], "run") && strcmp(argv[3], "sweep")) ||
+         !chooseShape("6"))
+         return 2;
+     arm = argv[1][0];
+-    protect = arm == 'N' || arm == 'A';
+-    validation = !strcmp(argv[3], "audit");
+-#ifdef ORIGINAL_OWNER
+-    assert(arm == 'R');
+-#else
+-    assert(arm != 'R');
+-#endif
++    origins = !strcmp(argv[3], "sweep");
++    validation = origins || !strcmp(argv[3],"audit");
++    protect = !validation;
+     loadTape();
+     @autoreleasepool {
+         return trial(argv[2][0] - '0');
