@@ -14,6 +14,8 @@ xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/policy.c "
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/pack.c src/Pack.c "$OUT/libscroll.a" \
   -framework Foundation -framework Metal -o "$OUT/pack"
 "$OUT/pack"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/cadence.c -o "$OUT/cadence"
+"$OUT/cadence"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561

@@ -1,5 +1,5 @@
-#import "Renderer.h"
-#import "Glide.h"
+#import "Surface.h"
+#import "Cadence.h"
 #import "Flick.h"
 #import "Gesture.h"
 #import "WheelFields.h"
@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <string.h>
 
-enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMotion };
+enum Driver { Split, Main, Legacy, Ahead, Ticket, Demand, CoreAnimation, LayerMotion, Surface };
 static BOOL dedicated(enum Driver d) {
     return d == Split || d == Ahead || d == Ticket || d == Demand;
 }
@@ -36,7 +36,7 @@ typedef struct {
     enum Driver driver;
     enum Input input;
     enum Document document;
-    BOOL admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
+    BOOL cadence, admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
     const char *csv, *png, *record, *motion, *fields;
 } Settings;
 
@@ -121,6 +121,11 @@ typedef struct {
     NSWindow *window;
     CAMetalLayer *layer;
     CALayer *animated;
+    atomic_ullong prior;
+    unsigned deferredSamples, lateSamples;
+    Frame *held;
+    id<CAMetalDrawable> heldImage;
+    SurfaceData *sheet;
     double caStart, caEnd;
     InputView *view;
     Renderer *renderer;
@@ -452,6 +457,27 @@ static void deliver(void *context) {
         };
     }
 }
+- (void)installWheel {
+    if (config.input == Wheel || config.input == Flick) {
+        __weak Lab *owner = self;
+        view.wheel = ^(NSEvent *e) {
+            Lab *l = owner;
+            if (!l || atomic_load(&l->stopping)) return;
+            NSEventPhase momentum = e.momentumPhase;
+            BOOL inertial = e.hasPreciseScrollingDeltas && momentum != NSEventPhaseNone &&
+                            !(momentum & NSEventPhaseCancelled) &&
+                            !(e.phase & (NSEventPhaseBegan | NSEventPhaseChanged));
+            l->wheelFlags = (inertial ? 1u : 0u) | (e.hasPreciseScrollingDeltas ? 2u : 0u) |
+                            (momentum & NSEventPhaseEnded ? 4u : 0u) | (e.phase & NSEventPhaseBegan ? 8u : 0u);
+            l->wheelOffset =
+                wrapped(l->wheelOffset - e.scrollingDeltaY * l->scale * (e.hasPreciseScrollingDeltas ? 1 : 32));
+            double delivery = l->wheelFields.samples ? now() - l->epoch : 0;
+            [l inputAt:e.timestamp offset:l->wheelOffset];
+            if (l->wheelFields.samples)
+                captureWheelFields(&l->wheelFields, e, delivery, l->scale, atomic_load(&l->packet));
+        };
+    }
+}
 - (void)start {
     mainThread = pthread_mach_thread_np(pthread_self());
     if (config.fields) {
@@ -485,6 +511,7 @@ static void deliver(void *context) {
     atomic_init(&fetchStarted, false);
     atomic_init(&awaitSlot, false);
     atomic_init(&packet, 0);
+    atomic_init(&prior, 0);
     for (int i = 0; i < 8; ++i)
         atomic_init(&motion[i], 0);
     if ((NSUInteger)config.display >= NSScreen.screens.count) {
@@ -515,8 +542,12 @@ static void deliver(void *context) {
     panel.backgroundColor = [NSColor colorWithWhite:0.1 alpha:1];
     window = panel;
     view = [[InputView alloc] initWithFrame:NSMakeRect(0, 0, rect.size.width, rect.size.height)];
-    if (config.driver == CoreAnimation || config.driver == LayerMotion) {
+    if (config.driver >= CoreAnimation) {
         [self startAnimationInView];
+        if (window.screen != screen) {
+            fprintf(stderr, "Test window opened on the wrong display.\n");
+            exit(2);
+        }
         return;
     }
     layer = [CAMetalLayer layer];
@@ -571,25 +602,7 @@ static void deliver(void *context) {
     }
     epoch = now();
     atomic_store(&packet, samplePacket(0, 0));
-    if (config.input == Wheel || config.input == Flick) {
-        __weak Lab *owner = self;
-        view.wheel = ^(NSEvent *e) {
-            Lab *l = owner;
-            if (!l || atomic_load(&l->stopping)) return;
-            NSEventPhase momentum = e.momentumPhase;
-            BOOL inertial = e.hasPreciseScrollingDeltas && momentum != NSEventPhaseNone &&
-                            !(momentum & NSEventPhaseCancelled) &&
-                            !(e.phase & (NSEventPhaseBegan | NSEventPhaseChanged));
-            l->wheelFlags = (inertial ? 1u : 0u) | (e.hasPreciseScrollingDeltas ? 2u : 0u) |
-                            (momentum & NSEventPhaseEnded ? 4u : 0u) | (e.phase & NSEventPhaseBegan ? 8u : 0u);
-            l->wheelOffset =
-                wrapped(l->wheelOffset - e.scrollingDeltaY * l->scale * (e.hasPreciseScrollingDeltas ? 1 : 32));
-            double delivery = l->wheelFields.samples ? now() - l->epoch : 0;
-            [l inputAt:e.timestamp offset:l->wheelOffset];
-            if (l->wheelFields.samples)
-                captureWheelFields(&l->wheelFields, e, delivery, l->scale, atomic_load(&l->packet));
-        };
-    }
+    [self installWheel];
     if (config.driver == Legacy || config.driver == Ahead || config.driver == Ticket) {
         legacy = [view displayLinkWithTarget:self selector:@selector(tick:)];
     }
@@ -604,7 +617,17 @@ static void deliver(void *context) {
 }
 - (void)startAnimationInView {
     @autoreleasepool {
-        CGImageRef image = [renderer copyRows];
+        if (config.driver == Surface) {
+            sheet = calloc(1, sizeof(*sheet));
+            if (!sheet) exit(2);
+        }
+        CGImageRef image = sheet ? NULL : [renderer copyRows];
+        IOSurfaceRef surface = sheet ? paintSurface(renderer, sheet) : NULL;
+        if (!image && !surface) {
+            fprintf(stderr, "Surface not supported\n");
+            exit(2);
+        }
+        renderer->compute = nil;
         // The cached image is self-contained. Keep only the device for
         // memory accounting after the one-time render.
         renderer->glyphs = nil;
@@ -618,18 +641,40 @@ static void deliver(void *context) {
         root.frame = view.bounds;
         root.masksToBounds = YES;
         const double w = config.width / scale, h = config.height / scale, period = PERIOD / scale;
-        animated = [CALayer layer];
-        animated.frame = CGRectMake(0, h - 2 * period, w, 2 * period);
-        for (int i = 0; i < 2; ++i) {
-            CALayer *page = [CALayer layer];
-            page.frame = CGRectMake(0, i * period, w, period);
-            page.contentsScale = scale;
-            page.opaque = YES;
-            page.contents = (__bridge id)image;
-            [animated addSublayer:page];
+        if (surface) {
+            animated = scrollPages(surface, config.width, config.height, scale);
+            CFRelease(surface);
+        } else {
+            animated = [CALayer layer];
+            animated.frame = CGRectMake(0, h - 2 * period, w, 2 * period);
+            for (int i = 0; i < 2; ++i) {
+                CALayer *page = [CALayer layer];
+                page.frame = CGRectMake(0, i * period, w, period);
+                page.contentsScale = scale;
+                page.opaque = YES;
+                page.contents = (__bridge id)image;
+                [animated addSublayer:page];
+            }
+            CGImageRelease(image);
         }
-        CGImageRelease(image);
         [root addSublayer:animated];
+        if (sheet) {
+            layer = [CAMetalLayer layer];
+            layer.device = renderer->device;
+            layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+            layer.presentsWithTransaction = YES;
+            layer.framebufferOnly = NO;
+            layer.opaque = YES;
+            layer.maximumDrawableCount = config.drawableCount;
+            layer.displaySyncEnabled = YES;
+            layer.contentsScale = scale;
+            layer.frame = CGRectMake(0, 0, 1. / scale, h);
+            layer.drawableSize = CGSizeMake(1, config.height);
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            layer.colorspace = space;
+            CGColorSpaceRelease(space);
+            [root addSublayer:layer];
+        }
         view.layer = root;
         view.wantsLayer = YES;
         window.contentView = view;
@@ -648,6 +693,12 @@ static void deliver(void *context) {
         [CATransaction flush];
     }
     epoch = now();
+    if (config.driver == Surface) {
+        atomic_store(&packet, samplePacket(0, 0));
+        [self installWheel];
+        [self runLink];
+        return;
+    }
     loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
     if (config.driver == LayerMotion) {
         atomic_store(&packet, samplePacket(0, 0));
@@ -932,8 +983,22 @@ static void deliver(void *context) {
         unsigned i = atomic_load(&inputs);
         atomic_store(&motion[i % 8], value);
     }
+    if (config.cadence) atomic_store(&prior, atomic_load(&packet));
     atomic_store(&packet, value);
     atomic_fetch_add(&inputs, 1);
+    // Surface is owned by the main run loop. Use the unspent callback
+    // only if this delivery leaves time to present. The next callback
+    // supersedes it even if no new input arrives.
+    if (sheet && held) {
+        Frame *offer = held;
+        held = NULL;
+        if (canLatch(now(), offer->deadline) && value != lastDrawn) {
+            ++lateSamples;
+            offer->code = 0;
+            [self presentSurface:heldImage trace:offer];
+        }
+        heldImage = nil;
+    }
     if (config.driver == Demand)
         [self requestDrawable];
     else
@@ -981,6 +1046,10 @@ static void deliver(void *context) {
     if (count >= capacity) {
         ++overflow;
         return;
+    }
+    if (sheet && held) {
+        held = NULL;
+        heldImage = nil;
     }
     unsigned index = count++;
     Frame *t = &frames[index];
@@ -1031,12 +1100,111 @@ static void deliver(void *context) {
     atomic_store(&availableQueue, ptr);
     if (arm) [self armColdTimer:config.retireMS * .001];
 }
+- (unsigned)sampleOffset:(Frame *)t {
+    uint64_t input = atomic_load_explicit(&packet, memory_order_acquire);
+    if (config.cadence) {
+        uint64_t choice =
+            contactPacket(lastDrawn, atomic_load(&prior), input, now() - epoch, 1. / config.hz, PERIOD);
+        deferredSamples += choice != input;
+        input = choice;
+    }
+    t->packet = input;
+    t->sampled = now();
+    double y;
+    if (config.input == ClockMotion) {
+        y = wrapped((t->target - epoch) * config.speed);
+    } else {
+        t->input = epoch + (input >> 32) * 1e-6;
+        t->content = t->input;
+        y = ((uint32_t)input & 0x0fffffffu) / 65536.;
+        t->eventFlags = (uint32_t)input >> 28;
+        if (config.delayMS || config.leadMS) {
+            // Anchor interpolation on the display grid, not callback jitter.
+            // Only a fixed cadence CAMetalDisplayLink tape is eligible.
+            unsigned n = atomic_load(&inputs);
+            if (n >= 4) {
+                MotionPoint samples[4];
+                uint64_t item = 0;
+                for (int j = 0; j < 4; ++j) {
+                    item = atomic_load(&motion[(n - 4 + j) % 8]);
+                    samples[j] = (MotionPoint){(item >> 32) * 1e-6, (uint32_t)item / 65536.};
+                }
+                // Fall back to the sampled packet on overlap. Never spin.
+                if (atomic_load(&inputs) == n && input == item) {
+                    double grid = fmin(t->sampled, t->deadline - 1.0 / config.hz);
+                    MotionPoint result =
+                        scroll_sample(samples[0], samples[1], samples[2], samples[3],
+                                      grid - epoch - config.delayMS * 0.001, config.leadMS * 0.001, PERIOD);
+                    y = wrapped(result.y);
+                    t->content = epoch + result.at;
+                }
+            }
+        }
+    }
+    if ((config.input == Coast || config.input == Wheel || config.input == Flick || config.input == Replay) &&
+        y >= PERIOD)
+        y -= PERIOD;
+    t->sourceOffset = y;
+    if (fractional(config.mode) && config.filter != Damped) {
+        const bool driven = config.driver == Demand;
+        y = tailPhaseStep(&tail, driven ? DrawablePaced : config.filter, y, t->input,
+                          driven ? t->sampled : t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0,
+                          (t->eventFlags & 4u) != 0);
+        glideState.pending = tail.count > 0;
+        t->settling = glideState.pending;
+    } else if (fractional(config.mode)) {
+        y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
+        t->settling = glideState.pending;
+    }
+    t->offset = (unsigned)llround(y) % PERIOD;
+    t->visualOffset = fractional(config.mode) ? y : t->offset;
+    return fractional(config.mode) ? glideUniform(y, PERIOD) : t->offset;
+}
+- (void)presentSurface:(id<CAMetalDrawable>)drawable trace:(Frame *)t {
+    t->acquired = now();
+    id<MTLTexture> tex = drawable.texture;
+    if (!tex || tex.storageMode == MTLStorageModePrivate || tex.width != 1 ||
+        tex.height != (NSUInteger)config.height) {
+        t->code = 3;
+        return;
+    }
+    t->decision = t->begin = now();
+    uint32_t packed = [self sampleOffset:t];
+    unsigned first = packed & 65535, f = packed >> 16;
+    [tex replaceRegion:MTLRegionMake2D(0, 0, 1, config.height)
+           mipmapLevel:0
+             withBytes:surfaceColumn(sheet, packed, config.height)
+           bytesPerRow:4];
+    [drawable addPresentedHandler:shownHandlers[t - frames]];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    animated.transform = scrollTransform(first + f / 65536., scale);
+    t->encoded = now();
+    t->present = now();
+    [drawable present];
+    t->presentedCallEnd = now();
+    atomic_store(&t->called, true);
+    t->commit = now();
+    [CATransaction commit];
+    t->returned = now();
+    if (t->packet != lastDrawn) retriesForPacket = 0;
+    lastDrawn = t->packet;
+    lastSubmitted = t;
+}
 - (void)consume:(Frame *)t update:(CAMetalDisplayLinkUpdate *)update {
     unsigned index = (unsigned)(t - frames);
     double arrived = t->callback;
     if (config.rest != Redraw && config.driver != Demand && config.input != ClockMotion &&
         config.input != Tape && !glideState.pending && atomic_load(&packet) == lastDrawn &&
         atomic_load(&pending) < 0) {
+        if (config.cadence && contactActive(lastDrawn, arrived - epoch, 1. / config.hz)) {
+            if (sheet && update && canLatch(arrived, t->deadline)) {
+                held = t;
+                heldImage = update.drawable;
+            }
+            t->code = 5;
+            return;
+        }
         // Stay subscribed until the final drawable has feedback. No redundant
         // Metal work while it is outstanding. Retry only an unshown update.
         if (!lastSubmitted || !atomic_load_explicit(&lastSubmitted->shown, memory_order_acquire)) {
@@ -1055,6 +1223,10 @@ static void deliver(void *context) {
         }
         ++retriesForPacket;
         ++retries;
+    }
+    if (sheet) {
+        [self presentSurface:update.drawable trace:t];
+        return;
     }
     int found = -1;
     for (unsigned j = 0; j < SLOTS; ++j) {
@@ -1125,57 +1297,8 @@ static void deliver(void *context) {
         t->code = 6;
         return;
     }
-    uint64_t input = atomic_load_explicit(&packet, memory_order_acquire);
-    t->packet = input;
-    t->sampled = now();
-    double y;
-    if (config.input == ClockMotion) {
-        y = wrapped((t->target - epoch) * config.speed);
-    } else {
-        t->input = epoch + (input >> 32) * 1e-6;
-        t->content = t->input;
-        y = ((uint32_t)input & 0x0fffffffu) / 65536.;
-        t->eventFlags = (uint32_t)input >> 28;
-        if (config.delayMS || config.leadMS) {
-            // Anchor interpolation on the display grid, not callback jitter.
-            // Only a fixed cadence CAMetalDisplayLink tape is eligible.
-            unsigned n = atomic_load(&inputs);
-            if (n >= 4) {
-                MotionPoint samples[4];
-                uint64_t item = 0;
-                for (int j = 0; j < 4; ++j) {
-                    item = atomic_load(&motion[(n - 4 + j) % 8]);
-                    samples[j] = (MotionPoint){(item >> 32) * 1e-6, (uint32_t)item / 65536.};
-                }
-                // Fall back to the sampled packet on overlap. Never spin.
-                if (atomic_load(&inputs) == n && input == item) {
-                    double grid = fmin(t->sampled, t->deadline - 1.0 / config.hz);
-                    MotionPoint result =
-                        scroll_sample(samples[0], samples[1], samples[2], samples[3],
-                                      grid - epoch - config.delayMS * 0.001, config.leadMS * 0.001, PERIOD);
-                    y = wrapped(result.y);
-                    t->content = epoch + result.at;
-                }
-            }
-        }
-    }
-    if ((config.input == Coast || config.input == Wheel || config.input == Flick || config.input == Replay) &&
-        y >= PERIOD)
-        y -= PERIOD;
-    t->sourceOffset = y;
-    if (fractional(config.mode) && config.filter != Damped) {
-        const bool driven = config.driver == Demand;
-        y = tailStep(&tail, driven ? DrawablePaced : config.filter, y, t->input,
-                     driven ? t->sampled : t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
-        glideState.pending = tail.count > 0;
-        t->settling = glideState.pending;
-    } else if (fractional(config.mode)) {
-        y = glideStep(&glideState, y, t->input, t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0);
-        t->settling = glideState.pending;
-    }
-    t->offset = (unsigned)llround(y) % PERIOD;
-    t->visualOffset = fractional(config.mode) ? y : t->offset;
-    unsigned drawOffset = fractional(config.mode) ? glideUniform(y, PERIOD) : t->offset;
+    unsigned drawOffset = [self sampleOffset:t];
+    uint64_t input = t->packet;
     if (metal4) {
         if (@available(macOS 26.0, *)) {
             MetalFour *backend = metal4;
@@ -1329,7 +1452,9 @@ static void deliver(void *context) {
             ++measured;
             if (t->commit) {
                 ++submitted;
-                if (!done || t->status != MTLCommandBufferStatusCompleted) ++errors;
+                if (config.driver == Surface ? !called
+                                             : (!done || t->status != MTLCommandBufferStatusCompleted))
+                    ++errors;
                 if (!seen)
                     ++unknown;
                 else if (t->actual > 0)
@@ -1358,7 +1483,14 @@ static void deliver(void *context) {
     if (file && fclose(file)) exit(2);
     printf("{\"screen\":%d,\"thermal_state\":%ld,\"ca_image_bytes\":%llu,\"ca_start\":%.4f,\"ca_end\":%.4f,",
            config.display, (long)NSProcessInfo.processInfo.thermalState,
-           animated ? (unsigned long long)config.width * PERIOD * 4 : 0, caStart, caEnd);
+           sheet      ? (unsigned long long)sheet->bytes
+           : animated ? (unsigned long long)config.width * PERIOD * 4
+                      : 0,
+           caStart, caEnd);
+    if (sheet)
+        printf("\"edge_width\":1,\"cache_gpu_us\":%.3f,\"cache_extra_bytes\":%zu,", sheet->gpuSeconds * 1e6,
+               sizeof(*sheet));
+    if (config.cadence) printf("\"deferred_samples\":%u,\"late_samples\":%u,", deferredSamples, lateSamples);
     reportUsage(usageStart, usageEnd);
     reportMemory("start", startMemory);
     reportMemory("end", endMemory);
@@ -1404,7 +1536,8 @@ static void deliver(void *context) {
     fflush(stdout);
     exit(((!count && config.driver != CoreAnimation) || overflow || errors || !wasVisible || !isVisible ||
           atomic_load(&occlusions) ||
-          (!animated && (config.input == ClockMotion || config.input == Tape) && !submitted))
+          ((!animated || sheet) && (config.input == ClockMotion || config.input == Tape) && !submitted) ||
+          (sheet && !lastSubmitted))
              ? 3
              : 0);
 }
@@ -1419,11 +1552,12 @@ static void usage(int code) {
         "empty|glide-"
         "cache|glide-compute|glide-lookup|glide-map|glide-pair|rebuild|"
         "baked|clear  --driver "
-        "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+        "split|main|legacy|ahead|ticket|demand|ca|layer|surface\n"
         "  --wheel-fields FILE (local wheel view only, no replay)\n"
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
-        "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
+        "  --filter damped|four|seven|adaptive|paced|settle (glide mode)\n"
+        "  --cadence (bounded contact history on split, automatic on surface)\n"
         "  --confirm-first (up to 12 retries of the initial unchanged image)\n"
         "  --reuse-first (Metal 4 static scene, prefer the first free slot)\n"
         "  --submit-on-worker (paced demand only, encode after acquisition on the same queue)\n"
@@ -1461,6 +1595,10 @@ static Settings options(int argc, const char **argv) {
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (!strcmp(a, "--help")) usage(0);
+        if (!strcmp(a, "--cadence")) {
+            c.cadence = YES;
+            continue;
+        }
         if (!strcmp(a, "--confirm-first")) {
             c.confirmFirst = YES;
             continue;
@@ -1557,6 +1695,7 @@ static Settings options(int argc, const char **argv) {
         PICK("filter", filter, "seven", SevenTap)
         PICK("filter", filter, "adaptive", Adaptive)
         PICK("filter", filter, "paced", Paced)
+        PICK("filter", filter, "settle", Settle)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
@@ -1577,6 +1716,7 @@ static Settings options(int argc, const char **argv) {
         PICK("mode", mode, "clear", Clear)
         PICK("driver", driver, "ca", CoreAnimation)
         PICK("driver", driver, "layer", LayerMotion)
+        PICK("driver", driver, "surface", Surface)
         PICK("driver", driver, "ticket", Ticket)
         PICK("driver", driver, "ahead", Ahead)
         PICK("driver", driver, "demand", Demand)
@@ -1611,10 +1751,17 @@ static Settings options(int argc, const char **argv) {
     }
     BOOL coastDemand =
         c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
+    BOOL paced = c.filter == Paced || c.filter == Settle;
     BOOL layerControl =
-        c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced;
-    if ((c.confirmFirst && (c.lean || c.verify || c.earlyPause || c.rest != Pause || c.input == ClockMotion ||
-                            c.input == Tape || (c.driver != Split && !(c.driver == Demand && c.retryFinal)))) ||
+        (c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced) ||
+        (c.driver == Surface && c.mode == GlideMap && paced);
+    if (c.driver == Surface) c.cadence = YES;
+    if (c.cadence && ((c.driver != Split && c.driver != Surface) || !fractional(c.mode) || !paced || c.verify ||
+                      c.earlyPause || c.helper || c.lean || c.delayMS || c.leadMS))
+        usage(2);
+    if ((c.confirmFirst &&
+         (c.lean || c.verify || c.earlyPause || c.rest != Pause || c.input == ClockMotion || c.input == Tape ||
+          (c.driver != Split && c.driver != Surface && !(c.driver == Demand && c.retryFinal)))) ||
         (c.reuseFirst && (!c.four || c.document != None || c.verify || !fractional(c.mode))) ||
         (c.submitOnWorker && !coastDemand) ||
         (c.retireMS &&
@@ -1641,6 +1788,8 @@ static Settings options(int argc, const char **argv) {
          ((c.driver != Ahead && c.driver != Ticket && !(coastDemand && c.timing == Minimum)) || c.helper ||
           c.lean || c.verify)) ||
         (c.wave && c.input != Tape) || (c.retryFinal && c.driver != Demand) ||
+        (c.driver == Surface &&
+         (!layerControl || c.document != None || c.four || c.counters || c.helper || c.lean || c.earlyPause)) ||
         (c.driver == LayerMotion &&
          (c.document != None ||
           (!layerControl && ((c.input != Tape && c.input != ClockMotion) || c.mode != Retained)) ||

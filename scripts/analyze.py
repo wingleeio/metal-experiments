@@ -105,7 +105,14 @@ def analyze(m,trace):
     assert codes[0]==len(calls) and len(trace)==m['callbacks_total']
     assert not m['overflow'] and not m['errors']
     assert m['visible_start'] and m['visible_end'] and not m['exit_status']
-    assert all(t['completed'] and t['status']==4 for t in calls)
+    if driver=='surface':
+        # The drawable shows the column submitted with the CA transaction.
+        # A GPU completion only exists for the one-time paint, never this loop.
+        assert m['edge_width']==1 and m['ca_image_bytes']>=m['width']*4*3074
+        assert all(not (t['completed'] or t['status'] or t['gpu_start'] or t['gpu_end']) for t in calls)
+        assert all(t['called'] and t['encoded']<=t['present']<=t['present_end']<=t['commit'] for t in calls)
+    else:
+        assert all(t['completed'] and t['status']==4 for t in calls)
     assert all(t['busy'] < int(arg(args,'--cap',2)) for t in calls)
     assert all(0<=t['offset']<3072 for t in calls)
     assert all(a['generation']<=b['generation'] for a,b in zip(calls,calls[1:]))
@@ -183,6 +190,8 @@ def analyze(m,trace):
          irregular_shows=shown['irregular'] if continuous and f else None,
          worst_gap_ms=shown['max_ms'] if continuous and f else None,
          missed_update_pct=pct(available-len(f),available) if available and not lean else None)
+    if driver=='surface':
+        metrics['gpu_after_target']=metrics['zero_despite_timely']=None
     samples=measurements(rows,speed,hz)
     if driver=='layer':
         changes=[t for t in rows if t['code']==7]

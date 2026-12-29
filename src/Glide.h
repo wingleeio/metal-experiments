@@ -75,10 +75,11 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced } TailFilter;
+typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced, Settle } TailFilter;
 
 typedef struct {
     double when, distance, duration;
+    bool finalStep;
 } PendingDelta;
 
 typedef struct {
@@ -102,14 +103,19 @@ static inline double remainingWeight(TailFilter kind, double age) {
 
 // Sample in elapsed display time. Do not replay missed ticks or integrate
 // velocity past the last observed input. A reset makes contact immediate.
-static inline double tailStep(TailState *s, TailFilter kind, double target, double event, double frame,
-                              double nominal, double period, bool momentum) {
+static inline double tailPhaseStep(TailState *s, TailFilter kind, double target, double event, double frame,
+                                   double nominal, double period, bool momentum, bool ended) {
     double dt = frame - s->lastFrame;
     double duration = fmin(8. / 120., fmax(4. / 120., 2. * (event - s->lastEvent)));
     double dx = glideDelta(target, s->lastTarget, period);
     double speed = fabs(dx) / fmax(event - s->lastEvent, nominal * .5);
-    bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || dt > .18 || fabs(dx) > 8 ||
-                 speed > 540 || dx * s->direction < 0;
+    // A tiny native inertia event can arrive well after its predecessor.
+    // A long pause by itself is no reason to snap that event to a whole pixel.
+    // Never carry stale pending motion through a long pause or re-contact.
+    bool isolated =
+        kind == Settle && momentum && !s->count && fabs(dx) <= 2 && event - s->lastEvent >= 8. / 120.;
+    bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || (dt > .18 && !isolated) ||
+                 fabs(dx) > 8 || speed > 540 || dx * s->direction < 0;
     s->ready = true;
     s->lastFrame = frame;
     s->lastTarget = target;
@@ -128,11 +134,13 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
     // With input-driven acquisition there is no display target. Spend
     // exactly one kernel step per available drawable, even for two close
     // submissions. A successful callback does not prove presentation.
-    if (s->count && (kind == Paced || kind == DrawablePaced))
+    if (s->count && (kind == Paced || kind == DrawablePaced || kind == Settle))
         s->progress += kind == DrawablePaced ? nominal : fmin(dt, nominal);
     else
         s->progress = frame;
-    if (dx != 0) s->deltas[s->count++] = (PendingDelta){s->progress, dx, duration};
+    if (dx != 0)
+        s->deltas[s->count++] =
+            (PendingDelta){s->progress, dx, duration, isolated && ended && nominal <= 1. / 60.};
     double step = fmin(nominal, 1. / 120.);
     double remain = 0;
     unsigned live = 0;
@@ -140,7 +148,20 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
         PendingDelta d = s->deltas[i];
         double elapsed = s->progress - d.when + nominal;
         double w;
-        if (kind == Adaptive || kind == Paced || kind == DrawablePaced) {
+        if (d.finalStep) {
+            // A two-tick box convolved with a five-tick box. At 120 Hz its
+            // displacements are 10, 20, 20, 20, 20 and 10 percent. It ends
+            // two ticks earlier and peaks below the eight-tick triangle.
+            // Evaluate in time for other refresh rates.
+            static const unsigned residual[] = {10, 9, 7, 5, 3, 1, 0};
+            double age = fmax(0., elapsed * 120.);
+            if (age >= 5.998)
+                w = 0;
+            else {
+                unsigned k = (unsigned)age;
+                w = (residual[k] + (age - k) * ((double)residual[k + 1] - residual[k])) * .1;
+            }
+        } else if (kind == Adaptive || kind == Paced || kind == DrawablePaced || kind == Settle) {
             // Integral of a triangular velocity profile. Spread sparse
             // packets over roughly twice the most recent movement interval,
             // but cap the remaining coast even if there is no end event.
@@ -161,4 +182,9 @@ static inline double tailStep(TailState *s, TailFilter kind, double target, doub
     double gap = glideDelta(target, s->y, period);
     remain = copysign(fmin(fabs(gap), fmin(fabs(remain), 3.5)), gap);
     return s->y = glideWrap(target - remain, period);
+}
+
+static inline double tailStep(TailState *s, TailFilter kind, double target, double event, double frame,
+                              double nominal, double period, bool momentum) {
+    return tailPhaseStep(s, kind, target, event, frame, nominal, period, momentum, false);
 }

@@ -45,8 +45,9 @@ def visible_trial(exe, folder, label, flags, iteration, duration, warmup, suite)
             print("Occluded, repeating this launch on the same screen.", flush=True)
 
 
-def screen(name, folder):
-    plan = json.loads((ROOT / "floor/plan.json").read_text())[name]
+def screen(name, folder, plan=None):
+    if plan is None:
+        plan = json.loads((ROOT / "floor/plan.json").read_text())[name]
     if folder.exists():
         raise SystemExit("Choose a new output directory.")
     folder.parent.mkdir(exist_ok=True, parents=True)
