@@ -16,6 +16,8 @@ xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT" tests/pack.c src
 "$OUT/pack"
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/cadence.c -o "$OUT/cadence"
 "$OUT/cadence"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/long.c -o "$OUT/long"
+"$OUT/long"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561

@@ -45,13 +45,35 @@ def report(summary, meta, zipped):
         f"Positive reports during direct precise input  {len(direct)}",
         f"Positive momentum reports  {len(coast)}    Fractional positions  {subpixel}",
     ]
+    edge = bool(meta.get("edge_width"))
+    if edge:
+        lines.append(
+            "Only the synchronized left column has presentation timestamps. The page moves in the same Core Animation transaction."
+        )
+        lines.append(
+            f"One-time Metal paint {meta['cache_gpu_us']:.1f} µs    Shared image {meta['ca_image_bytes'] / 2**20:.2f} MiB    No app command buffers for motion"
+        )
     seconds = meta["end"] - meta["start"]
+    if meta.get("process_energy_nj"):
+        lines.append(
+            f"Process energy estimate over measurement    {meta['process_energy_nj'] * 1e-6 / seconds:.1f} mW"
+        )
+    if "deferred_samples" in meta:
+        lines.append(
+            f"Previous positions used to preserve cadence {meta['deferred_samples']}    Packets accepted after callback return {meta['late_samples']}    Both include warmup"
+        )
+
     calls = [r for r in rows if r["measured"] and r["commit"]]
     if visible:
         cpu = meta["cpu_pct"] * 1e4 * seconds
         gpu = sum(r["gpu_end"] - r["gpu_start"] for r in calls) * 1e6
+        gpu_cost = "Compositor GPU time unmeasured" if edge else f"GPU {gpu / len(visible):.1f} µs"
         lines.append(
-            f"Cost per positive report including unsuccessful work    App CPU {cpu / len(visible):.1f} µs    GPU {gpu / len(visible):.1f} µs"
+            f"Cost per positive report including unsuccessful work    App CPU {cpu / len(visible):.1f} µs    {gpu_cost}"
+        )
+        lines.append(
+            f"App CPU over the full measured interval    {cpu / 1000:.2f} ms"
+            + ("" if edge else f"    Total app GPU duration {gpu / 1000:.2f} ms")
         )
     if meta.get("peak_bytes"):
         lines.append(
@@ -69,6 +91,9 @@ def report(summary, meta, zipped):
             if key in power
         )
         lines.append(f"Whole-device models    {info}    Sample coverage {power['energy_coverage']:.1%}")
+        if visible:
+            gpu_uj = power["gpu_mw"] * seconds * 1000 / len(visible)
+            lines.append(f"Whole-GPU estimate per positive report    {gpu_uj:.0f} µJ")
         lines.append("Power includes other apps and WindowServer. It cannot isolate the renderer.")
     elif "power" in meta:
         lines.append("Power unavailable or insufficient sample coverage. Timing results are retained.")
@@ -93,7 +118,8 @@ def report(summary, meta, zipped):
         lines.append(f"Worker drawable acquisition P99 {fmt('fetch_us_99', 0.001, 3)} ms")
     lines.extend(
         [
-            f"Submission P99 {fmt('critical_us_99', 1, 0)} µs    GPU work P99 {fmt('gpu_us_99', 0.001, 3)} ms",
+            f"Callback through submission P99 {fmt('critical_us_99', 1, 0)} µs"
+            + ("" if edge else f"    GPU work P99 {fmt('gpu_us_99', 0.001, 3)} ms"),
             f"App CPU {fmt('cpu_pct_median')}% of one core    Footprint {fmt('phys_mib_median', 1, 1)} MiB",
             "Worker acquisition has no presentation deadline. Gaps can include time waiting for a drawable."
             if "demand" in meta["args"]
@@ -188,6 +214,16 @@ def main():
     )
     p.add_argument("--floor", action="store_true", help=argparse.SUPPRESS)
     p.add_argument(
+        "--smooth",
+        action="store_true",
+        help="Use indexed Metal with contact timing and a fractional stop.",
+    )
+    p.add_argument(
+        "--surface",
+        action="store_true",
+        help="Move cached Metal content with Core Animation. A synchronized column reports timing.",
+    )
+    p.add_argument(
         "--power",
         action="store_true",
         help="Sample whole-device models locally using an optional, undocumented macOS interface.",
@@ -220,10 +256,10 @@ def main():
     kind.add_argument(
         "--record-compare",
         action="store_true",
-        help="Record vertical motion here, then replay the same input for both paths.",
+        help="Record vertical motion here, then replay the same input for each path.",
     )
     kind.add_argument(
-        "--replay", type=Path, help="Repeat both renderers using an existing local motion.csv."
+        "--replay", type=Path, help="Repeat the comparison using an existing local motion.csv."
     )
     kind.add_argument(
         "--compare",
@@ -248,8 +284,7 @@ def main():
     p.add_argument("--seconds", type=float)
     p.add_argument(
         "--filter",
-        choices=["paced", "adaptive", "damped", "four", "seven"],
-        default="paced",
+        choices=["paced", "settle", "extend", "adaptive", "damped", "four", "seven"],
         help="Motion filter used only during momentum.",
     )
     p.add_argument(
@@ -273,6 +308,26 @@ def main():
         "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
     )
     opts = p.parse_args()
+    opts.smooth |= opts.surface
+    opts.filter = opts.filter or ("settle" if opts.smooth else "paced")
+    if opts.smooth:
+        if (
+            opts.floor
+            or opts.raw
+            or opts.mode
+            or opts.reuse_first
+            or opts.filter not in {"settle", "extend", "paced"}
+        ):
+            p.error("Use Glide.command for separate renderer, filter and queue options.")
+        if opts.surface and (opts.on_demand or opts.retire_ms):
+            p.error("The retained surface does not use a presentation command queue.")
+        if opts.on_demand and (opts.filter == "paced" or opts.retire_ms):
+            p.error("Use settle or extend for this worker and omit idle retirement.")
+        if opts.on_demand:
+            opts.submit_on_worker = True
+        if opts.surface and (opts.metal4 or opts.classic):
+            p.error("The surface uses a one-time classic compute pass. Omit the API override.")
+
     if opts.inspect_input and opts.raw:
         p.error("Use a fractional renderer for input comparisons.")
     if opts.bench and opts.seconds is None:
@@ -335,12 +390,18 @@ def execute(p, opts, personal, seconds, exe, display, out):
         p.error(f"Choose a display rate between 30 and {min(maximum, 240)} Hz.")
     source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
     labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
+    if opts.smooth:
+        labels = (
+            ["raw", "glide", "map", "surface"]
+            if opts.compare or personal
+            else ["surface" if opts.surface else "map"]
+        )
     if opts.floor:
         labels = ["glide", "floor"] if opts.compare or personal else ["floor"]
     if opts.on_demand:
-        if hz != 120 or opts.filter != "paced" or opts.raw:
+        if hz != 120 or (not opts.smooth and opts.filter != "paced") or opts.raw:
             p.error(
-                "--on-demand is a 120 Hz experiment with the paced filter. Use --compare for the raw control."
+                "--on-demand requires 120 Hz and a compatible paced filter. Use --compare for the raw control."
             )
         if personal or opts.compare:
             labels.append("worker")
@@ -357,6 +418,11 @@ def execute(p, opts, personal, seconds, exe, display, out):
     if opts.reuse_first and not metal4:
         p.error("--reuse-first requires a Metal 4 device.")
     api = "Metal 4" if metal4 else "Classic Metal"
+    if opts.smooth:
+        if len(labels) > 1:
+            api = f"Original classic, Glide and map {api}, retained Metal image"
+        elif opts.surface:
+            api = "Retained Metal image with edge timing"
     folder = Path(
         tempfile.mkdtemp(
             prefix=datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + label + "-", dir=out
@@ -410,9 +476,20 @@ def execute(p, opts, personal, seconds, exe, display, out):
         mode = "retained" if label == "raw" else opts.mode if candidate else "glide-linear"
         replay = personal and label != "capture"
         input_type = "replay" if replay else "wheel" if label == "capture" else source
+        selected = (
+            ("worker" if opts.on_demand else "surface" if opts.surface else "map")
+            if opts.smooth and label == "capture"
+            else label
+        )
+        edge = selected == "surface"
+        optimized = selected in ("map", "surface") or (opts.smooth and selected == "worker")
+        if optimized:
+            mode = "glide-map"
+        use_four = metal4 and not edge and not (opts.smooth and selected == "raw")
+        active_filter = "paced" if opts.smooth and selected == "glide" else opts.filter
         flags = [
             "--driver",
-            "demand" if label == "worker" else "split",
+            "surface" if edge else "demand" if selected == "worker" else "split",
             "--input",
             input_type,
             "--mode",
@@ -426,16 +503,24 @@ def execute(p, opts, personal, seconds, exe, display, out):
             "--hz",
             str(hz),
         ]
-        if label == "worker":
+        if selected == "worker":
             flags += ["--drawables", str(opts.on_demand), "--retry-final"]
             if opts.submit_on_worker:
                 flags.append("--submit-on-worker")
         if opts.cards:
             flags.append("--cards")
+            if opts.smooth:
+                flags.extend(["--width", "1531", "--height", "961"])
+        if optimized:
+            flags.append("--confirm-first")
+            if not edge:
+                flags.append("--cadence")
+                if use_four:
+                    flags.append("--reuse-first")
         if candidate:
             if opts.floor:
                 flags.append("--confirm-first")
-            if opts.retire_ms:
+            if opts.retire_ms and (not opts.smooth or selected == "map"):
                 flags += ["--retire-ms", str(opts.retire_ms)]
             if opts.reuse_first:
                 flags.append("--reuse-first")
@@ -445,11 +530,13 @@ def execute(p, opts, personal, seconds, exe, display, out):
             flags += ["--replay-motion", str(motion)]
         if label == "capture":
             flags += ["--record-motion", str(motion)]
-        if metal4:
+        if use_four:
             flags.append("--metal4")
         if label != "raw":
-            flags += ["--filter", opts.filter]
-        print(f"Running {label}   {mode}" + (f"   {opts.filter}" if label != "raw" else ""), flush=True)
+            flags += ["--filter", active_filter]
+        print(
+            f"Running {label}   {mode}" + (f"   {active_filter}" if label != "raw" else ""), flush=True
+        )
         records.append(measured_trial(folder, exe, source, label, flags, opts.power))
         if label == "capture":
             if not records[-1][0]["inputs"]:
@@ -522,6 +609,10 @@ def execute(p, opts, personal, seconds, exe, display, out):
         )
         for name, data in [("contact", windows), ("starts", starts), ("turns", turns)]:
             analyze.write_table(folder / (name + ".csv"), data)
+    if any(m.get("edge_width") for m, _ in records):
+        lines.append(
+            "Surface metrics use the one-pixel-wide Metal edge. All other paths report whole-drawable timings."
+        )
     text = "\n".join(lines) + "\n"
     (folder / "Report.txt").write_text(text)
     print("\n" + text)

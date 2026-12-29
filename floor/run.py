@@ -45,7 +45,7 @@ def visible_trial(exe, folder, label, flags, iteration, duration, warmup, suite)
             print("Occluded, repeating this launch on the same screen.", flush=True)
 
 
-def screen(name, folder, plan=None):
+def screen(name, folder, plan=None, *, executable=None):
     if plan is None:
         plan = json.loads((ROOT / "floor/plan.json").read_text())[name]
     if folder.exists():
@@ -64,7 +64,7 @@ def screen(name, folder, plan=None):
     with energy.open("x") as stream:
         p = sp.Popen([meter, "--residency"], stdout=stream)
     try:
-        measure.main(visible_trial)
+        measure.main(visible_trial, executable=executable)
     finally:
         p.terminate()
         status = p.wait(timeout=10)

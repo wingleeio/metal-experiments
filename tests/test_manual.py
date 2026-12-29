@@ -173,3 +173,71 @@ class LauncherTests(unittest.TestCase):
                 meta = json.loads((folder / (name + "-01.json")).read_text())
                 self.assertEqual(meta["motion_sha256"], manual.sha(folder / "motion.csv"))
                 self.assertNotIn(str(root), str(meta["args"]))
+
+    def test_smooth_kit_uses_tested_drivers(self):
+        import csv
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "build").mkdir()
+            (root / "REVISION").write_text("kit\n")
+            for name in ("scroll", "display", "scroll.metallib"):
+                (root / "build" / name).touch()
+            fixtures = root / "lab/fixtures"
+            fixtures.mkdir(parents=True)
+            (fixtures / "continuous.csv").write_bytes(
+                (ROOT / "lab/fixtures/continuous.csv").read_bytes()
+            )
+            cases = []
+
+            def display(args, **unused):
+                if args[0] == "sw_vers":
+                    return "26.4\n"
+                return "Panel maxHz 120 modeHz 120 asleep 0 size pts 1600 x 900\nRenderer Metal4 1\n"
+
+            def launch(args, **unused):
+                mode = args[args.index("--mode") + 1]
+                driver = args[args.index("--driver") + 1]
+                case = {"retained": "original", "glide-linear": "glide", "glide-map": "map"}[mode]
+                if driver == "surface":
+                    self.assertEqual(mode, "glide-map")
+                    case = "surface"
+                cases.append(case)
+                self.assertEqual("--metal4" in args, case in ("glide", "map"))
+                self.assertEqual("--confirm-first" in args, case in ("surface", "map"))
+                self.assertEqual("--cadence" in args, case == "map")
+                self.assertEqual("--reuse-first" in args, case == "map")
+                self.assertEqual("--filter" in args, case != "original")
+                if case != "original":
+                    self.assertEqual(
+                        args[args.index("--filter") + 1], "paced" if case == "glide" else "settle"
+                    )
+                self.assertEqual(args[args.index("--width") + 1], "1531")
+                self.assertEqual(args[args.index("--height") + 1], "961")
+                self.assertEqual(args[args.index("--seconds") + 1], "13.0")
+                source = ROOT / "surface/data/contact1" / (case + "-01")
+                Path(args[2]).write_bytes(gzip.decompress(source.with_suffix(".csv.gz").read_bytes()))
+                return subprocess.CompletedProcess(
+                    args, 0, stdout=source.with_suffix(".json").read_text(), stderr=""
+                )
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", launch),
+                patch.object(sys, "argv", ["manual.py", "--smooth", "--bench", "--cards"]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(cases, ["original", "glide", "map", "surface"])
+            (folder,) = [d for d in (root / "results").iterdir() if d.is_dir()]
+            for name, n in [("starts", 20), ("contact", 16), ("turns", 4)]:
+                with (folder / (name + ".csv")).open() as stream:
+                    self.assertEqual(len(list(csv.DictReader(stream))), n)
+            report = (folder / "Report.txt").read_text()
+            self.assertEqual(report.count("Exact stops 4/4"), 4)
+            self.assertEqual(report.count("Compositor GPU time unmeasured"), 1)
+            self.assertEqual(report.count("GPU work P99"), 3)
+            self.assertTrue((folder / "Trace.html").is_file())
+            edge = view.read_trial(folder / "surface-01.json")
+            self.assertTrue(all(r.get("gpu") is None for r in edge["frames"]))

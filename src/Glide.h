@@ -75,7 +75,7 @@ static inline double glideStep(GlideState *s, double target, double event, doubl
 // is a two-sample box convolved with a three-sample box. The seven-tap
 // kernel adds a four-sample box. For a steady sequence of 2 or 3 refresh
 // packet intervals, the weights add up to the same value on each phase.
-typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced, Settle } TailFilter;
+typedef enum { Damped, FourTap, SevenTap, Adaptive, Paced, DrawablePaced, Settle, Extended } TailFilter;
 
 typedef struct {
     double when, distance, duration;
@@ -112,8 +112,10 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
     // A tiny native inertia event can arrive well after its predecessor.
     // A long pause by itself is no reason to snap that event to a whole pixel.
     // Never carry stale pending motion through a long pause or re-contact.
-    bool isolated =
-        kind == Settle && momentum && !s->count && fabs(dx) <= 2 && event - s->lastEvent >= 8. / 120.;
+    const bool extended = kind == Extended;
+    const bool settle = kind == Settle || extended;
+    const double interval = event - s->lastEvent;
+    bool isolated = settle && momentum && !s->count && fabs(dx) <= 2 && event - s->lastEvent >= 8. / 120.;
     bool reset = !s->ready || !momentum || event < s->lastEvent || dt < 0 || (dt > .18 && !isolated) ||
                  fabs(dx) > 8 || speed > 540 || dx * s->direction < 0;
     s->ready = true;
@@ -127,6 +129,26 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
         s->count = 0;
         return s->y = target;
     }
+    if (extended) {
+        // Small increments become widely spaced near rest. Spend the already
+        // received distance over a longer interval. Never guess the next
+        // position or move after the known distance is exhausted.
+        if (!ended && fabs(dx) <= 2. && interval > 4. / 120.)
+            duration = fmin(.200, 2 * interval + fmax(0., interval - .040));
+        if (ended && s->count) {
+            // Fold outstanding slow increments into one bounded final step,
+            // including an end phase on a separate zero-delta packet.
+            bool longStep = false;
+            for (unsigned i = 0; i < s->count; ++i)
+                longStep |= s->deltas[i].duration > 8. / 120.;
+            double gap = glideDelta(target, s->y, period);
+            if (longStep && fabs(gap) <= 3.5) {
+                dx = gap;
+                s->count = 0;
+                isolated = true;
+            }
+        }
+    }
     // A skipped display target can be followed by an ordinary visible
     // interval. Advance the response by at most one nominal period per
     // submission while work is pending. Direct input still bypasses this
@@ -134,7 +156,7 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
     // With input-driven acquisition there is no display target. Spend
     // exactly one kernel step per available drawable, even for two close
     // submissions. A successful callback does not prove presentation.
-    if (s->count && (kind == Paced || kind == DrawablePaced || kind == Settle))
+    if (s->count && (kind == Paced || kind == DrawablePaced || settle))
         s->progress += kind == DrawablePaced ? nominal : fmin(dt, nominal);
     else
         s->progress = frame;
@@ -161,7 +183,20 @@ static inline double tailPhaseStep(TailState *s, TailFilter kind, double target,
                 unsigned k = (unsigned)age;
                 w = (residual[k] + (age - k) * ((double)residual[k + 1] - residual[k])) * .1;
             }
-        } else if (kind == Adaptive || kind == Paced || kind == DrawablePaced || kind == Settle) {
+        } else if (extended && d.duration > 8. / 120.) {
+            // The integral of a trapezoidal velocity profile. Short ramps
+            // keep consecutive slow increments from accelerating together.
+            const double ramp = 1. / 6.;
+            double a = fmin(1., fmax(0., elapsed / d.duration));
+            double b = fmin(a, 1. - a);
+            if (b >= ramp)
+                w = (1. - a - .5 * ramp) / (1. - ramp);
+            else {
+                w = b * b / (2. * ramp * (1. - ramp));
+                if (a < .5) w = 1. - w;
+            }
+            if (w < 1.e-5) w = 0;
+        } else if (kind == Adaptive || kind == Paced || kind == DrawablePaced || settle) {
             // Integral of a triangular velocity profile. Spread sparse
             // packets over roughly twice the most recent movement interval,
             // but cap the remaining coast even if there is no end event.

@@ -1,0 +1,62 @@
+"""Regression checks against hardware traces without starting a desktop."""
+
+import csv
+import gzip
+import json
+from pathlib import Path
+import unittest
+
+from surface import report
+from surface.cache import report as cost
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def example(directory, trial):
+    folder = ROOT / "surface" / directory
+    meta = json.loads((folder / (trial + ".json")).read_text())
+    with gzip.open(folder / (trial + ".csv.gz"), "rt") as trace:
+        frames = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(trace)]
+    return meta, frames, report.meter(folder)
+
+
+class Results(unittest.TestCase):
+    def test_charge_unsuccessful_work(self):
+        m, frames, samples = example("data/contact1", "map-01")
+        row, _, _, _ = report.one(m, frames, samples)
+        self.assertGreater(row["zero"], 0)
+        self.assertGreater(row["gpu_us_each"], row["gpu_us_submit"])
+        self.assertAlmostEqual(row["gpu_ms"] * 1000, row["gpu_us_each"] * row["positive"])
+        self.assertAlmostEqual(row["gpu_mj"] * 1000, row["gpu_uj_each"] * row["positive"])
+        self.assertAlmostEqual(row["cpu_ms"] * 1000, row["cpu_us_each"] * row["positive"])
+
+    def test_edge_is_separate_from_full_drawable(self):
+        m, frames, samples = example("data/contact1", "surface-01")
+        row, stops, moves, windows = report.one(m, frames, samples)
+        self.assertEqual(row["feedback"], "edge")
+        self.assertGreater(row["cache_gpu_us"], 0)
+        self.assertGreater(row["gpu_mw"], 0)
+        for k in ("gpu_us_each", "gpu_us_submit", "gpu_ms", "gpu_us_p99"):
+            self.assertIsNone(row[k])
+        self.assertEqual((len(stops), len(moves), len(windows)), (4, 5, 4))
+
+    def test_missing_frames_still_count_with_no_zero_reports(self):
+        m, frames, samples = example("wake/data/clock0", "target-01")
+        row, *_ = report.one(m, frames, samples)
+        self.assertEqual(row["zero"], 0)
+        self.assertGreater(row["skipped"], 0)
+        self.assertGreater(row["clock_gaps"], 0)
+        self.assertIsNone(row["late_return"])
+
+    def test_meter_gap_cannot_be_scored_as_a_power_win(self):
+        m, frames, samples = example("data/contact1", "glide-01")
+        with self.assertRaises(ValueError):
+            report.one(m, frames, samples[::2])
+
+    def test_cache_requires_equal_work(self):
+        summary = cost.reconstruct(ROOT / "surface/cache/data/m4/list")["summary.csv"]
+        self.assertEqual(len(summary), 7)
+        self.assertEqual({t["passes"] for t in summary if t["label"] != "idle"}, {51200})
+        idle = next(r for r in summary if r["label"] == "idle")
+        self.assertIsNone(idle["gpu_uj"])
+        self.assertGreater(idle["gpu_mw"], 0)

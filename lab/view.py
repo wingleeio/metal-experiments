@@ -87,7 +87,11 @@ def read_trial(path):
         width=m["width"],
         height=m["height"],
         hz=m["hz"],
-        api="Metal 4" if "--metal4" in m["args"] else "Classic Metal",
+        api="Retained · edge feedback"
+        if m.get("edge_width")
+        else "Metal 4"
+        if "--metal4" in m["args"]
+        else "Classic Metal",
         duration=round((m["end"] - m["start"]) * 1000, 3),
         positive=m["positive"],
         zero=m["zero"],

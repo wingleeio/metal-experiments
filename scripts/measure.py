@@ -155,7 +155,7 @@ def one(exe, folder, label, args, iteration, duration, warmup, suite):
     if result.returncode:
         raise SystemExit(f'{key} failed. Inspect the raw data and display visibility.')
 
-def main(run_trial=one):
+def main(run_trial=one, *, executable=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("suite",choices=PAIRS)
     p.add_argument("--folder",type=Path,required=True)
@@ -169,7 +169,7 @@ def main(run_trial=one):
     folder=opts.folder.resolve()
     folder.mkdir(parents=True,exist_ok=True)
     if any(folder.iterdir()) and not opts.resume: p.error("use an empty folder or --resume")
-    exe=ROOT/'build/scroll'
+    exe=executable or ROOT/'build/scroll'
     if opts.rounds<1: p.error("need at least one round")
     rng=random.Random(opts.seed)
     labels=list(opts.only or PAIRS[opts.suite])

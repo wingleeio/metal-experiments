@@ -130,15 +130,25 @@ def compare(folder, records, source):
     ]
     rows = []
     for meta, zipped in records:
-        if meta["label"] not in ("raw", "glide", "floor", "worker"):
+        if meta["label"] not in ("raw", "glide", "floor", "worker", "map", "surface"):
             continue
         if meta["motion_sha256"] != digest:
             raise ValueError("Motion changed during the comparison.")
         with gzip.open(zipped, "rt") as f:
             trace = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
         sampled, group = trial(meta, trace, events)
+        from finish import tail
+
+        profile = tail(meta, trace, events)
+        for item, curve in zip(group, profile):
+            item["variation_per_px"] = curve["variation_per_px"]
+            item["half_ms"] = curve["half_ms"]
+            item["interrupted_intervals"] = curve["interrupted_intervals"]
         rows.extend(group)
-        lines.append(f"{meta['label'].upper()}   Distinct sampled packets {sampled}/{len(events)}")
+        note = " (edge feedback)" if meta.get("edge_width") else ""
+        lines.append(
+            f"{meta['label'].upper()}{note}   Distinct sampled packets {sampled}/{len(events)}"
+        )
         if group:
             lines.append(
                 f"Exact stops {sum(r['exact'] for r in group)}/{len(group)}    Positive tail reports {sum(r['reports'] for r in group)}    Zero reports {sum(r['zero'] for r in group)}"
@@ -146,6 +156,7 @@ def compare(folder, records, source):
             for k, desc, unit in (
                 ("max_step_px", "Largest visible step", "px"),
                 ("max_gap_ms", "Longest report gap", "ms"),
+                ("half_ms", "Longest time to stay within half a pixel", "ms"),
                 ("settle_ms", "Longest time from final motion to rest", "ms"),
             ):
                 data = [r[k] for r in group if r[k] is not None]

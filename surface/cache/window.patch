@@ -1,0 +1,52 @@
+--- src/main.m
++++ full/main.m
+@@ -1,4 +1,5 @@
+ #import "Surface.h"
++#import "Bake.h"
+ #import "Cadence.h"
+ #import "Flick.h"
+ #import "Gesture.h"
+@@ -36,7 +37,7 @@
+     enum Driver driver;
+     enum Input input;
+     enum Document document;
+-    BOOL cadence, admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
++    BOOL prepaint, cadence, admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
+     const char *csv, *png, *record, *motion, *fields;
+ } Settings;
+ 
+@@ -496,6 +497,13 @@
+                                         scenes:config.document == None ? 1 : SCENES
+                                         verify:NO
+                                          cards:config.cards];
++    if (config.prepaint) {
++        NSURL *file = [NSURL fileURLWithPath:NSProcessInfo.processInfo.arguments[0]];
++        NSURL *url = [file.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"cache.metallib"];
++        id<MTLLibrary> lib = [renderer->device newLibraryWithURL:url error:NULL];
++        if (!lib) exit(2);
++        bake(renderer, lib, Optimized);
++    }
+     for (unsigned i = 0; i < SCENES; ++i)
+         atomic_init(&sceneRefs[i], i == 0 ? 1 : 0);
+     if (config.counters) {
+@@ -1643,6 +1651,10 @@
+         }
+         if (!strcmp(a, "--metal4")) {
+             c.four = YES;
++            continue;
++        }
++        if (!strcmp(a, "--prepaint")) {
++            c.prepaint = YES;
+             continue;
+         }
+         if (!strcmp(a, "--verify")) {
+@@ -1756,6 +1768,9 @@
+         else
+             usage(2);
+     }
++    if (c.prepaint && (c.driver != Split || c.mode != GlideMap || c.document != None || c.verify ||
++                       !c.cadence || !c.four || c.retireMS || !c.reuseFirst))
++        usage(2);
+     BOOL directWorker = c.driver == Demand && c.cadence && c.mode == GlideMap &&
+                         (c.filter == Settle || c.filter == Extended) && c.timing == Immediate && c.hz == 120;
+     BOOL coastDemand = directWorker || (c.driver == Demand && fractional(c.mode) && c.filter == Paced &&

@@ -1147,9 +1147,11 @@ static void deliver(void *context) {
     t->sourceOffset = y;
     if (fractional(config.mode) && config.filter != Damped) {
         const bool driven = config.driver == Demand;
-        y = tailPhaseStep(&tail, driven ? DrawablePaced : config.filter, y, t->input,
-                          driven ? t->sampled : t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0,
-                          (t->eventFlags & 4u) != 0);
+        // Elapsed-time coasts share the same step limit across both drivers.
+        // The original worker control still uses one tick per drawable.
+        TailFilter filter = driven && config.filter == Paced ? DrawablePaced : config.filter;
+        y = tailPhaseStep(&tail, filter, y, t->input, driven ? t->sampled : t->target, 1. / config.hz, PERIOD,
+                          (t->eventFlags & 1u) != 0, (t->eventFlags & 4u) != 0);
         glideState.pending = tail.count > 0;
         t->settling = glideState.pending;
     } else if (fractional(config.mode)) {
@@ -1352,7 +1354,11 @@ static void deliver(void *context) {
     // Keep all resource versions. Reuse a free allocator before
     // touching a fresh one when submissions are sufficiently spaced.
     nextSlot = config.reuseFirst ? 0 : (found + 1) % SLOTS;
-    if (config.driver == Demand && glideState.pending) [self requestDrawable];
+    // Sampling the older of a pair must not strand the newest packet
+    // if both arrived while a single drawable was being acquired.
+    if (config.driver == Demand &&
+        (glideState.pending || (config.cadence && atomic_load(&packet) != lastDrawn)))
+        [self requestDrawable];
     if (config.earlyPause) [self pauseIfClean];
 }
 - (void)metalDisplayLink:(CAMetalDisplayLink *)sender needsUpdate:(CAMetalDisplayLinkUpdate *)update {
@@ -1556,18 +1562,18 @@ static void usage(int code) {
         "  --wheel-fields FILE (local wheel view only, no replay)\n"
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
-        "  --filter damped|four|seven|adaptive|paced|settle (glide mode)\n"
+        "  --filter damped|four|seven|adaptive|paced|settle|extend (glide mode)\n"
         "  --cadence (bounded contact history on split, automatic on surface)\n"
         "  --confirm-first (up to 12 retries of the initial unchanged image)\n"
         "  --reuse-first (Metal 4 static scene, prefer the first free slot)\n"
-        "  --submit-on-worker (paced demand only, encode after acquisition on the same queue)\n"
+        "  --submit-on-worker (120 Hz demand only, encode after acquisition on the same queue)\n"
         "  --retire-ms N (replace the queue after confirmed idle, 100 to 60000 ms)\n"
         "  --document none|main|worker --stall MS --doc-hz N\n"
         "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
         "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
         "  --present asap|target|minimum|grid (grid only on 120 Hz paced demand) --cards --wave (tape, "
         "reversal and stop)\n"
-        "  --retry-final (demand only, fractional requires paced at 120 Hz) --helper (Metal 3 present helper)\n"
+        "  --retry-final (demand only, fractional at 120 Hz) --helper (Metal 3 present helper)\n"
         "  --early-pause (negative control for static or pulse input)\n"
         "  --screen N --left --width PX --height PX --hz N --latency 1|2 --cap 1|2 --drawables 2|3\n"
         "  --seconds N --warmup N --guard --metal4 --lean --counters --late-us N --late-every N\n");
@@ -1696,6 +1702,7 @@ static Settings options(int argc, const char **argv) {
         PICK("filter", filter, "adaptive", Adaptive)
         PICK("filter", filter, "paced", Paced)
         PICK("filter", filter, "settle", Settle)
+        PICK("filter", filter, "extend", Extended)
         PICK("mode", mode, "retained", Retained)
         PICK("mode", mode, "packed", Packed)
         PICK("mode", mode, "trimmed", Trimmed)
@@ -1749,15 +1756,17 @@ static Settings options(int argc, const char **argv) {
         else
             usage(2);
     }
-    BOOL coastDemand =
-        c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
-    BOOL paced = c.filter == Paced || c.filter == Settle;
+    BOOL directWorker = c.driver == Demand && c.cadence && c.mode == GlideMap &&
+                        (c.filter == Settle || c.filter == Extended) && c.timing == Immediate && c.hz == 120;
+    BOOL coastDemand = directWorker || (c.driver == Demand && fractional(c.mode) && c.filter == Paced &&
+                                        !c.helper && c.hz == 120);
+    BOOL paced = c.filter == Paced || c.filter == Settle || c.filter == Extended;
     BOOL layerControl =
         (c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced) ||
         (c.driver == Surface && c.mode == GlideMap && paced);
     if (c.driver == Surface) c.cadence = YES;
-    if (c.cadence && ((c.driver != Split && c.driver != Surface) || !fractional(c.mode) || !paced || c.verify ||
-                      c.earlyPause || c.helper || c.lean || c.delayMS || c.leadMS))
+    if (c.cadence && ((c.driver != Split && c.driver != Surface && !directWorker) || !fractional(c.mode) ||
+                      !paced || c.verify || c.earlyPause || c.helper || c.lean || c.delayMS || c.leadMS))
         usage(2);
     if ((c.confirmFirst &&
          (c.lean || c.verify || c.earlyPause || c.rest != Pause || c.input == ClockMotion || c.input == Tape ||

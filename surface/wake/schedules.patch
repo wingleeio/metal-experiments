@@ -1,0 +1,177 @@
+--- src/main.m
++++ wake/main.m
+@@ -36,7 +36,7 @@
+     enum Driver driver;
+     enum Input input;
+     enum Document document;
+-    BOOL cadence, admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
++    BOOL immediate, redeem, cadence, admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
+     const char *csv, *png, *record, *motion, *fields;
+ } Settings;
+ 
+@@ -122,6 +122,9 @@
+     CAMetalLayer *layer;
+     CALayer *animated;
+     atomic_ullong prior;
++
++    atomic_bool mayLatch;
++    CAMetalDisplayLinkUpdate *heldUpdate;
+     unsigned deferredSamples, lateSamples;
+     Frame *held;
+     id<CAMetalDrawable> heldImage;
+@@ -233,6 +236,23 @@
+ }
+ - (void)fetched {
+     if (atomic_load(&stopping)) return;
++    // Only the presenter touches heldUpdate. When another packet arrives
++    // the main thread can signal the existing run loop source once.
++    if (config.redeem) {
++        Frame *offer = held;
++        if (offer) {
++            held = NULL;
++            CAMetalDisplayLinkUpdate *u = heldUpdate;
++            heldUpdate = nil;
++            atomic_store(&mayLatch, false);
++            if (canLatch(now(), offer->deadline) && atomic_load(&packet) != lastDrawn) {
++                offer->code = 0;
++                ++lateSamples;
++                [self consume:offer update:u];
++            }
++        }
++        return;
++    }
+     if (config.driver == Demand) {
+         if (atomic_load(&fetchReady)) {
+             if (fractional(config.mode)) {
+@@ -512,6 +532,8 @@
+     atomic_init(&awaitSlot, false);
+     atomic_init(&packet, 0);
+     atomic_init(&prior, 0);
++    atomic_init(&mayLatch, false);
++
+     for (int i = 0; i < 8; ++i)
+         atomic_init(&motion[i], 0);
+     if ((NSUInteger)config.display >= NSScreen.screens.count) {
+@@ -986,6 +1008,7 @@
+     if (config.cadence) atomic_store(&prior, atomic_load(&packet));
+     atomic_store(&packet, value);
+     atomic_fetch_add(&inputs, 1);
++    if (config.redeem && atomic_load(&mayLatch) && atomic_exchange(&mayLatch, false)) [self signalFetched];
+     // Surface is owned by the main run loop. Use the unspent callback
+     // only if this delivery leaves time to present. The next callback
+     // supersedes it even if no new input arrives.
+@@ -1018,6 +1041,8 @@
+             } else {
+                 self->link.paused = NO;
+                 self->legacy.paused = NO;
++                if (self->config.immediate && (self->config.driver == Ahead || self->config.driver == Ticket))
++                    [self render:nil cad:nil at:now()];
+             }
+         }
+     });
+@@ -1047,9 +1072,11 @@
+         ++overflow;
+         return;
+     }
+-    if (sheet && held) {
++    if (held) {
+         held = NULL;
+         heldImage = nil;
++        heldUpdate = nil;
++        atomic_store(&mayLatch, false);
+     }
+     unsigned index = count++;
+     Frame *t = &frames[index];
+@@ -1147,9 +1174,9 @@
+     t->sourceOffset = y;
+     if (fractional(config.mode) && config.filter != Damped) {
+         const bool driven = config.driver == Demand;
+-        y = tailPhaseStep(&tail, driven ? DrawablePaced : config.filter, y, t->input,
+-                          driven ? t->sampled : t->target, 1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0,
+-                          (t->eventFlags & 4u) != 0);
++        y = tailPhaseStep(&tail, driven && config.filter != Settle ? DrawablePaced : config.filter, y, t->input,
++                          (driven || !t->target) ? t->sampled : t->target, 1. / config.hz, PERIOD,
++                          (t->eventFlags & 1u) != 0, (t->eventFlags & 4u) != 0);
+         glideState.pending = tail.count > 0;
+         t->settling = glideState.pending;
+     } else if (fractional(config.mode)) {
+@@ -1203,6 +1230,12 @@
+                 heldImage = update.drawable;
+             }
+             t->code = 5;
++            if (config.redeem && canLatch(arrived, t->deadline)) {
++                held = t;
++                heldUpdate = update;
++                atomic_store(&mayLatch, true);
++                if (atomic_load(&packet) != lastDrawn && atomic_exchange(&mayLatch, false)) [self fetched];
++            }
+             return;
+         }
+         // Stay subscribed until the final drawable has feedback. No redundant
+@@ -1352,7 +1385,9 @@
+     // Keep all resource versions. Reuse a free allocator before
+     // touching a fresh one when submissions are sufficiently spaced.
+     nextSlot = config.reuseFirst ? 0 : (found + 1) % SLOTS;
+-    if (config.driver == Demand && glideState.pending) [self requestDrawable];
++    if (config.driver == Demand &&
++        (glideState.pending || (config.cadence && atomic_load(&packet) != lastDrawn)))
++        [self requestDrawable];
+     if (config.earlyPause) [self pauseIfClean];
+ }
+ - (void)metalDisplayLink:(CAMetalDisplayLink *)sender needsUpdate:(CAMetalDisplayLinkUpdate *)update {
+@@ -1639,6 +1674,14 @@
+             c.four = YES;
+             continue;
+         }
++        if (!strcmp(a, "--immediate")) {
++            c.immediate = YES;
++            continue;
++        }
++        if (!strcmp(a, "--take-late")) {
++            c.redeem = YES;
++            continue;
++        }
+         if (!strcmp(a, "--verify")) {
+             c.verify = YES;
+             continue;
+@@ -1749,19 +1792,25 @@
+         else
+             usage(2);
+     }
+-    BOOL coastDemand =
+-        c.driver == Demand && fractional(c.mode) && c.filter == Paced && !c.helper && c.hz == 120;
++    BOOL coastDemand = c.driver == Demand && fractional(c.mode) && (c.filter == Paced || c.filter == Settle) &&
++                       !c.helper && c.hz == 120;
+     BOOL paced = c.filter == Paced || c.filter == Settle;
++    BOOL other = (c.driver == Ahead || c.driver == Ticket) && c.cadence && c.mode == GlideMap &&
++                 c.filter == Settle && !c.helper && !c.counters && c.document == None;
++    if ((c.immediate && (!other || c.input != Replay || c.timing != Immediate)) ||
++        (c.redeem && (c.driver != Split || !c.cadence || c.retireMS || c.input != Replay)))
++        usage(2);
+     BOOL layerControl =
+-        (c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced) ||
++        other || (c.driver == LayerMotion && c.input == Replay && c.mode == GlideLinear && c.filter == Paced) ||
+         (c.driver == Surface && c.mode == GlideMap && paced);
+     if (c.driver == Surface) c.cadence = YES;
+-    if (c.cadence && ((c.driver != Split && c.driver != Surface) || !fractional(c.mode) || !paced || c.verify ||
+-                      c.earlyPause || c.helper || c.lean || c.delayMS || c.leadMS))
++    if (c.cadence &&
++        ((c.driver != Split && c.driver != Surface && !coastDemand && !other) || !fractional(c.mode) ||
++         !paced || c.verify || c.earlyPause || c.helper || c.lean || c.delayMS || c.leadMS))
+         usage(2);
+     if ((c.confirmFirst &&
+          (c.lean || c.verify || c.earlyPause || c.rest != Pause || c.input == ClockMotion || c.input == Tape ||
+-          (c.driver != Split && c.driver != Surface && !(c.driver == Demand && c.retryFinal)))) ||
++          (c.driver != Split && c.driver != Surface && !other && !(c.driver == Demand && c.retryFinal)))) ||
+         (c.reuseFirst && (!c.four || c.document != None || c.verify || !fractional(c.mode))) ||
+         (c.submitOnWorker && !coastDemand) ||
+         (c.retireMS &&
+@@ -1803,7 +1852,7 @@
+         (c.delayMS < 0 || c.delayMS > 40 || c.leadMS < 0 || c.leadMS > 4) ||
+         ((c.delayMS || c.leadMS) && (c.driver >= Legacy || c.input != Tape)) ||
+         (c.earlyPause && (c.driver == Demand || (c.input != Pulse && c.input != Static))) ||
+-        ((c.driver == Ahead || c.driver == Ticket) && c.input != Tape && c.input != ClockMotion) ||
++        ((c.driver == Ahead || c.driver == Ticket) && !other && c.input != Tape && c.input != ClockMotion) ||
+         (c.four && c.mode != Retained && c.mode != Packed && c.mode != Trimmed && !fractional(c.mode)) ||
+         c.width < 800 || c.width > 8192 || c.height < 1 || c.height > PERIOD || c.hz < 30 || c.hz > 240 ||
+         c.latency < 1 || c.latency > 2 || c.cap < 1 || c.cap > 2 || c.duration < 0.25 || c.duration > 600 ||

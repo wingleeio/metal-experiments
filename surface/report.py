@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT / "lab"), str(ROOT / "scripts"), str(ROOT / "floor")]
 import analyze
 from score import displacement, power, q, sha
 import continuous
+import finish
 import gesture
 import mixed
 import wake
@@ -28,9 +29,14 @@ def readings(m, trace, samples):
     base, times = analyze.analyze(m, trace)
     assert not m["exit_status"] and not m["occlusions"]
     assert m["callbacks_total"] == len(trace)
-    assert all(
-        t["i"] == i and 0 < t["callback"] <= t["deadline"] <= t["target"] for i, t in enumerate(trace)
-    )
+    # A callback arriving after its deadline is a miss, not grounds for
+    # removing it. CADisplayLink and asynchronous acquisition have no deadline.
+    deadlines = base["driver"] in ("split", "surface")
+    assert all(t["i"] == i and t["callback"] > 0 for i, t in enumerate(trace))
+    if deadlines:
+        assert all(0 < t["deadline"] <= t["target"] for t in trace)
+    else:
+        assert all(t["deadline"] == 0 for t in trace)
     assert all(a["callback"] <= b["callback"] for a, b in zip(trace, trace[1:]))
     assert all(t["measured"] == int(m["start"] <= t["callback"] < m["end"]) for t in trace)
     calls = [t for t in trace if t["commit"] and t["measured"]]
@@ -55,6 +61,10 @@ def readings(m, trace, samples):
         feedback="edge" if surface else "viewport",
         seconds=elapsed,
         cpu_pct=m["cpu_pct"],
+        cpu_ms=cpu / 1000,
+        gpu_ms=sum(gpu) / 1000 if not surface else None,
+        app_mj=app_uj / 1000,
+        gpu_mj=cost["gpu_mw"] * elapsed,
         ws_pct=m["windowserver_whole_run_pct"],
         busy_pct=m["machine_busy_pct"],
         thermal=m["thermal_state"],
@@ -90,9 +100,13 @@ def readings(m, trace, samples):
         positive=n,
         zero=m["zero"],
         unknown=m["unknown"],
+        clean_callbacks=base["clean_skips"],
         skipped=base["skipped_count"],
         first_ms=base["first_shown_ms"],
-        late_return=sum(t["present_end"] >= t["deadline"] for t in calls),
+        late_callback=sum(t["callback"] >= t["deadline"] for t in trace if t["measured"])
+        if deadlines
+        else None,
+        late_return=sum(t["present_end"] >= t["deadline"] for t in calls) if deadlines else None,
         late_transaction=sum(t["returned"] >= t["deadline"] for t in calls) if surface else None,
         zero_pct=base["zero_pct"],
         callback_age_ms=q([(t["actual"] - t["callback"]) * 1000 for t in shown], 50),
@@ -132,6 +146,12 @@ def clock(row, m, trace, shown):
 def motion(row, m, trace, calls, events, contact):
     cost, tails = mixed.score_run(m, trace, events)
     starts = wake.judge(m, trace, events, expected_starts=5 if contact else 4)
+    profiles = finish.tail(m, trace, events)
+    for endpoint, profile in zip(tails, profiles):
+        assert endpoint["leg"] == profile["leg"] and endpoint["reports"] == profile["positive"]
+        endpoint.update(profile)
+    variation = [p["variation_per_px"] for p in profiles if p["variation_per_px"] is not None]
+    half = [p["half_ms"] for p in profiles if p["half_ms"] is not None]
     direct = [t for t in calls if int(t["event_flags"]) & 2 and not int(t["event_flags"]) & 1]
     begins = [t["move_ms"] for t in starts if t["success"]]
     row.update(
@@ -153,6 +173,11 @@ def motion(row, m, trace, calls, events, contact):
         tail_over=cost["over_one"],
         tail_back=cost["reversed"],
         tail_ahead=cost["ahead"],
+        tail_lag_px=cost["lag"],
+        tail_hold=cost["held"],
+        tail_gap_ms=cost["gap"],
+        tail_variation=median(variation) if variation else None,
+        half_ms=max(half, default=None),
         tail_zero=cost["zero"],
     )
     wins = []
@@ -194,9 +219,9 @@ def one(m, trace, samples):
 
 TOTALS = set(
     """
-callbacks submitted positive zero unknown late_return late_transaction skipped last_failed caught_up
+callbacks submitted positive zero unknown late_callback late_return late_transaction clean_callbacks skipped last_failed caught_up
 pauses wakes retries deferred latched starts touches first_delta wake_zero direct_changed stops legs
-tail_steps tail_over tail_back tail_ahead tail_zero windows clean contact_expected contact_shown short extra
+tail_steps tail_over tail_hold tail_back tail_ahead tail_zero windows clean contact_expected contact_shown short extra
 bad_steps repeated irregular wrong_phase turns first_correct clock_gaps clock_duplicates clock_backwards
 target_gaps target_duplicates clock_steps clock_bad clock_repeated gpu_commands
 """.split()
@@ -215,7 +240,16 @@ def aggregate(rows):
                 continue
             xs = [t.get(k) for t in group]
             stats[k] = None if None in xs else sum(xs) if k in TOTALS else median(xs)
-        for k in ("peak_mib", "slowest_move_ms", "settle_ms", "tail_peak_px", "clock_worst_ms"):
+        for k in (
+            "peak_mib",
+            "slowest_move_ms",
+            "settle_ms",
+            "tail_peak_px",
+            "tail_lag_px",
+            "tail_gap_ms",
+            "half_ms",
+            "clock_worst_ms",
+        ):
             if k in stats:
                 stats["worst_" + k] = max((t[k] for t in group if t[k] is not None), default=None)
         if stats["submitted"]:
@@ -233,16 +267,17 @@ def paired(rows):
     for t in rows:
         blocks[t["iteration"]][t["label"]] = t
     out = []
-    for ref in ("glide", "original"):
-        for label in ("map", "surface"):
+    labels = sorted({t["label"] for t in rows} - {"glide", "original"})
+    for ref in ("glide", "original", "map", "extended"):
+        for label in labels:
+            if label == ref:
+                continue
             pairs = [(b[ref], b[label]) for b in blocks.values() if label in b and ref in b]
             if not pairs:
                 continue
-            for (
-                k
-            ) in """cpu_pct cpu_us_each app_mw app_uj_each gpu_us_each gpu_us_submit gpu_us_p99 gpu_mw
+            for k in """cpu_pct cpu_ms gpu_ms app_mj gpu_mj cpu_us_each app_mw app_uj_each gpu_us_each gpu_us_submit gpu_us_p99 gpu_mw
                 alt_gpu_mw gpu_uj_each gpu_on_pct gpu_on_us_each cpu_mw dram_mw ws_pct phys_mib peak_mib
-                sample_to_submit_us_p99 first_move_ms direct_p95_ms settle_ms clean short bad_steps clock_gaps
+                sample_to_submit_us_p99 first_move_ms direct_p95_ms settle_ms tail_variation half_ms clean short bad_steps clock_gaps
                 clock_bad zero""".split():
                 if any(a.get(k) is None or b.get(k) is None for a, b in pairs):
                     continue
