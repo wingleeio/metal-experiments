@@ -21,7 +21,7 @@ static BOOL dedicated(enum Driver d) {
 }
 enum Input { ClockMotion, Tape, Static, Pulse, Wheel, Coast, Flick, Replay };
 enum Document { None, OnMain, Worker };
-enum Timing { Immediate, Target, Minimum };
+enum Timing { Immediate, Target, Minimum, Grid };
 enum Rest { Pause, Hold, Detach, Renew, Redraw };
 
 typedef struct {
@@ -151,6 +151,7 @@ typedef struct {
     atomic_uint published, docSkipped, docStarted, inputs;
     atomic_ullong packet, motion[8];
     atomic_bool sleeping, stopping;
+    _Atomic(double) gridAnchor;
     uint64_t lastDrawn;
     double epoch, startTime, endTime, cpuStart, cpuEnd, wheelOffset, scale;
     ProcessUsage usageStart, usageEnd;
@@ -400,6 +401,8 @@ static void deliver(void *context) {
     shownHandlers = (MTLDrawablePresentedHandler __strong *)calloc(capacity, sizeof(*shownHandlers));
     if (!frames || !shownHandlers) exit(2);
     // The process-lifetime lab outlives every installed callback.
+    atomic_init(&gridAnchor, 0.0);
+    _Atomic(double) *reference = config.timing == Grid ? &gridAnchor : NULL;
     Lab *__unsafe_unretained retry = config.retryFinal ? self : nil;
     Lab *__unsafe_unretained coast = config.driver == Demand && fractional(config.mode) ? self : nil;
     for (unsigned i = 0; i < capacity; ++i) {
@@ -411,6 +414,10 @@ static void deliver(void *context) {
             shownHandlers[i] = ^(id<MTLDrawable> drawable) {
                 t->actual = drawable.presentedTime;
                 t->feedback = now();
+                // Each timestamp stands on its own. A delayed callback can
+                // replace the phase estimate, but stale samples age out.
+                if (reference && t->actual > 0)
+                    atomic_store_explicit(reference, t->actual, memory_order_relaxed);
                 atomic_store_explicit(&t->shown, true, memory_order_release);
                 if (retry && t->actual == 0 && !atomic_load(&retry->stopping)) {
                     [retry signalFetched];
@@ -981,6 +988,10 @@ static void deliver(void *context) {
     t->target = update ? update.targetPresentationTimestamp : cad.targetTimestamp;
     // CADisplayLink doesn't provide a Metal present deadline.
     t->deadline = update ? update.targetTimestamp : 0;
+    if (config.timing == Grid) {
+        t->anchor = atomic_load_explicit(&gridAnchor, memory_order_relaxed);
+        t->displayRequest = feedbackRequest(t->anchor, arrived, 1.0 / config.hz);
+    }
     if (config.timing == Target) t->displayRequest = t->target;
     if (config.timing == Minimum) t->displayRequest = -1.0 / config.hz;
     if (config.lateUS && index % config.lateEvery == (unsigned)config.lateEvery - 1) {
@@ -1304,7 +1315,8 @@ static void deliver(void *context) {
                 "i,measured,callback,deadline,target,acquired,decision,sampled,input,begin,encoded,commit,"
                 "returned,present,present_end,gpu_start,gpu_end,actual,feedback,cpu_fit,total_fit,offset,"
                 "generation,scene,slot,busy,code,status,called,completed,shown,fetch,ready,content,visual_"
-                "offset,source_offset,event_flags,settling%s\n",
+                "offset,source_offset,event_flags,settling%s%s\n",
+                config.timing == Grid ? ",anchor,request" : "",
                 stages ? ",vertex_begin,vertex_end,fragment_begin,fragment_end" : "");
     unsigned measured = 0, submitted = 0, shown = 0, zero = 0, unknown = 0, errors = 0;
     for (unsigned i = 0; i < count; ++i) {
@@ -1338,6 +1350,7 @@ static void deliver(void *context) {
                     seen, t->fetch, t->ready, t->content);
         if (file) {
             fprintf(file, ",%.9f,%.9f,%u,%u", t->visualOffset, t->sourceOffset, t->eventFlags, t->settling);
+            if (config.timing == Grid) fprintf(file, ",%.9f,%.9f", t->anchor, t->displayRequest);
             if (stages) [stages write:file index:i];
             fputc('\n', file);
         }
@@ -1418,7 +1431,7 @@ static void usage(int code) {
         "  --document none|main|worker --stall MS --doc-hz N\n"
         "  --input clock|tape|static|pulse|wheel|coast|flick|replay --tape-hz N --speed PX/S\n"
         "  --delay-ms N --lead-ms N (fixed-rate CAMetalDisplayLink tape input)\n"
-        "  --present asap|target|minimum (ahead/ticket, minimum on paced demand) --cards --wave (tape, "
+        "  --present asap|target|minimum|grid (grid only on 120 Hz paced demand) --cards --wave (tape, "
         "reversal and stop)\n"
         "  --retry-final (demand only, fractional requires paced at 120 Hz) --helper (Metal 3 present helper)\n"
         "  --early-pause (negative control for static or pulse input)\n"
@@ -1533,6 +1546,7 @@ static Settings options(int argc, const char **argv) {
         PICK("present", timing, "asap", Immediate)
         PICK("present", timing, "target", Target)
         PICK("present", timing, "minimum", Minimum)
+        PICK("present", timing, "grid", Grid)
         PICK("rest", rest, "pause", Pause)
         PICK("rest", rest, "hold", Hold)
         PICK("rest", rest, "detach", Detach)
@@ -1621,7 +1635,8 @@ static Settings options(int argc, const char **argv) {
         ((c.input == Coast || c.input == Flick || c.input == Replay) && c.driver != Split && !coastDemand &&
          !layerControl) ||
         ((c.mode == Packed || c.mode == Trimmed) && c.driver >= CoreAnimation) ||
-        (c.timing != Immediate &&
+        (c.timing == Grid && !coastDemand) ||
+        (c.timing != Immediate && c.timing != Grid &&
          ((c.driver != Ahead && c.driver != Ticket && !(coastDemand && c.timing == Minimum)) || c.helper ||
           c.lean || c.verify)) ||
         (c.wave && c.input != Tape) || (c.retryFinal && c.driver != Demand) ||

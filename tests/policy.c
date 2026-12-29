@@ -3,6 +3,21 @@
 #include <stdio.h>
 #include <string.h>
 
+static void check_feedback(void) {
+    const double p = 1.0 / 120, a = 172800.0;
+    assert(feedbackRequest(0, a, p) == 0);
+    assert(feedbackRequest(a, a - .001, p) == 0);
+    assert(feedbackRequest(a, a + 4.01 * p, p) == 0);
+    assert(feedbackRequest(NAN, a, p) == 0);
+    assert(feedbackRequest(a, a, 0) == 0);
+    for (unsigned i = 0; i < 4000; i++) {
+        double now = a + i * p / 1000;
+        double t = feedbackRequest(a, now, p);
+        assert(t - now >= p - .000250001 && t - now <= 2 * p - .000249999);
+        assert(fabs(remainder(t + .00025 - a, p)) < 1e-9);
+    }
+}
+
 static void check_history(void) {
     CostHistory h = {0};
     Frame f = {.decision = 1.0,
@@ -90,6 +105,7 @@ static void check_geometry(void) {
     assert(scroll_ahead(-6000, 0.050, 50, 500) == 350);
 }
 int main(void) {
+    check_feedback();
     check_history();
     check_motion();
     check_geometry();

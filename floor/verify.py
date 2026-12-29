@@ -152,7 +152,12 @@ def offscreen(folder, archive, stats):
     validate_manifest(m["sources"], archive)
     scene, mode = folder.name.split("-")
     assert scene == m["scene"] and m["load"] == ("saturated" if mode == "saturated" else "fixed")
-    sequences = {"pairs": work.PAIRED, "materials": work.MATERIALS, "lookup": work.LOOKUP}
+    sequences = {
+        "pairs": work.PAIRED,
+        "materials": work.MATERIALS,
+        "lookup": work.LOOKUP,
+        "direct": work.DIRECT,
+    }
     assert m["schedule"] == sequences.get(mode, work.FLAT if mode == "flat" else work.SCHEDULE)
     reconstructed = work.summarize(folder)
     if mode in sequences:
@@ -160,6 +165,7 @@ def offscreen(folder, archive, stats):
             "pairs": ("linear", "opaque"),
             "materials": ("opaque", "batches"),
             "lookup": ("opaque", "lookup"),
+            "direct": ("linear", "map"),
         }[mode]
         reconstructed["deltas.csv"] = deltas.costs(folder, ref, new)
         assert all(x["pairs"] == 12 for x in reconstructed["deltas.csv"])

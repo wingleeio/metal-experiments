@@ -24,6 +24,7 @@ NAMES["B"] = "batches"
 LOOKUP = "I" + "STITSI" * 6
 NAMES["T"] = "lookup"
 NAMES.update(M="map", P="pair")
+DIRECT = "I" + "LMIMLI" * 6
 # A balanced four-treatment crossover. Each path runs twice in each position,
 # and each ordered pair of neighbors occurs twice inside active blocks.
 FLAT = "I" + "".join(
@@ -95,7 +96,7 @@ def summarize(folder):
     meta = json.loads((folder / "manifest.json").read_text())
     schedule = meta["schedule"]
     assert (
-        schedule in (SCHEDULE, PAIRED, MATERIALS, LOOKUP, FLAT)
+        schedule in (SCHEDULE, PAIRED, MATERIALS, LOOKUP, FLAT, DIRECT)
         and not meta["exit_status"]
         and not meta["meter_status"]
     )
@@ -189,16 +190,21 @@ if __name__ == "__main__":
     kind.add_argument(
         "--flat", action="store_true", help="Eight rounds of opaque, lookup and two flat group maps"
     )
+    kind.add_argument(
+        "--direct", action="store_true", help="12 adjacent pairs of original linear and map"
+    )
     p.add_argument("--scene", choices=("list", "cards"), default="list")
     a = p.parse_args()
-    if a.flat and a.measure == "saturated":
-        p.error("The four-path comparison requires fixed work.")
+    if (a.flat or a.direct) and a.measure == "saturated":
+        p.error("The map comparisons require fixed work.")
     if a.measure:
         run(
             a.folder,
             a.scene,
             a.measure,
-            FLAT
+            DIRECT
+            if a.direct
+            else FLAT
             if a.flat
             else LOOKUP
             if a.lookup

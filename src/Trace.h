@@ -10,12 +10,24 @@
 typedef struct {
     double callback, deadline, target, acquired, decision, sampled, input, content;
     double begin, encoded, commit, returned, present, presentedCallEnd, gpuStart, gpuEnd, actual, feedback;
-    double cpuFit, totalFit, fetch, ready, displayRequest, visualOffset, sourceOffset;
+    double cpuFit, totalFit, fetch, ready, displayRequest, anchor, visualOffset, sourceOffset;
     unsigned eventFlags, settling;
     uint64_t packet;
     unsigned offset, generation, scene, slot, busy, code, status;
     atomic_bool called, completed, shown;
 } Frame;
+
+// Fixed-cadence research option for a demand worker. Preserve a complete
+// period of lead on a recent grid, less a small tolerance to avoid a request
+// just beyond a boundary. Never synthesize the display link's target/deadline.
+// A stale or invalid report after idling falls back to normal presentation.
+static inline double feedbackRequest(double anchor, double arrived, double period) {
+    if (!(anchor > 0 && period > 0 && arrived >= anchor && arrived - anchor <= 4 * period) ||
+        !isfinite(anchor) || !isfinite(period))
+        return 0;
+    double ticks = ceil((arrived - anchor) / period) + 1;
+    return anchor + ticks * period - 0.00025;
+}
 
 #ifdef __OBJC__
 // The caller has scheduled all writes before requesting presentation.

@@ -279,5 +279,29 @@
       "map": "--mode glide-map --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
       "pair": "--mode glide-pair --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker"
     }
+  },
+  "cadence0": {
+    "rounds": 4,
+    "warmup": 2,
+    "seconds": 13,
+    "seed": 633340,
+    "base": "--input replay --replay-motion lab/fixtures/continuous.csv --filter paced --cards --width 1531 --height 961 --screen 0 --mode glide-map --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
+    "cases": {
+      "asap": "--present asap",
+      "grid": "--present grid",
+      "minimum": "--present minimum"
+    }
+  },
+  "cadence1": {
+    "rounds": 4,
+    "warmup": 2,
+    "seconds": 13,
+    "seed": 633341,
+    "base": "--input replay --replay-motion lab/fixtures/continuous.csv --filter paced --cards --width 1531 --height 961 --screen 1 --mode glide-map --confirm-first --driver demand --retry-final --drawables 2 --submit-on-worker",
+    "cases": {
+      "asap": "--present asap",
+      "grid": "--present grid",
+      "minimum": "--present minimum"
+    }
   }
 }

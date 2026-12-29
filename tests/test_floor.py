@@ -35,6 +35,7 @@ def entry(i, time, source, visual, at, commit=1, flags=2):
         event_flags=flags,
         settling=0,
         gpu_end=0,
+        present_end=0,
         deadline=0,
         fetch=0,
         ready=0,
@@ -43,13 +44,14 @@ def entry(i, time, source, visual, at, commit=1, flags=2):
 
 class FloorTests(unittest.TestCase):
     def test_schedules_have_balanced_order_and_idle_brackets(self):
-        for seq in (work.PAIRED, work.MATERIALS, work.LOOKUP):
+        for seq in (work.PAIRED, work.MATERIALS, work.LOOKUP, work.DIRECT):
             self.assertEqual(seq[::3], "I" * 13)
             pairs = Counter(seq[i : i + 2] for i in range(1, len(seq), 3))
             self.assertEqual(len(pairs), 2)
             self.assertEqual(pairs[seq[1:3]], 6)
             self.assertEqual(pairs[seq[1:3][::-1]], 6)
         self.assertEqual(work.NAMES[work.LOOKUP[2]], "lookup")
+        self.assertEqual([work.NAMES[k] for k in work.DIRECT[1:3]], ["linear", "map"])
 
     def test_flat_crossover_controls_position_and_order(self):
         parts = work.FLAT.split("I")
@@ -130,6 +132,41 @@ class FloorTests(unittest.TestCase):
         self.assertEqual((r["long"], r["gap_zero_between"], r["gap_no_zero"]), (2, 1, 1))
         self.assertEqual((r["gap_skip_between"], r["step_error_regular"]), (1, 1))
         self.assertEqual(r["regular_error_input_irregular"], 1)
+
+    def test_early_work_needs_both_timestamps_and_distinguishes_intervening_attempts(self):
+        a = entry(0, 1.00, 0, 0, 1.02)
+        b = entry(1, 1.01, 1, 1, 1.04)
+        c = entry(2, 1.02, 1, 1, 0)
+        w = dict(
+            positive=2,
+            begin_s=0,
+            leg=1,
+            expected_step=1,
+            irregular=1,
+            bad_step=0,
+            label="A",
+            trial="A-01",
+        )
+
+        def count(*rows):
+            (r,) = intervals.classify(dict(epoch=1, hz=100), rows, [w])
+            return tuple(
+                r["gap_" + key]
+                for key in (
+                    "both_before_previous",
+                    "consecutive_early",
+                    "regular_input_early",
+                    "consecutive_with_margin",
+                )
+            )
+
+        for gpu, call in [(0, 1.01), (1.01, 0), (1.01, 1.0291), (1.0291, 1.01)]:
+            self.assertEqual(count(a, dict(b, gpu_end=gpu, present_end=call)), (0, 0, 0, 0))
+        b.update(gpu_end=1.02, present_end=1.019)
+        self.assertEqual(count(a, b), (1, 1, 1, 1))
+        self.assertEqual(count(a, c, b), (1, 0, 0, 0))
+        self.assertEqual(count(a, dict(b, input=1.02)), (1, 1, 0, 1))
+        self.assertEqual(count(a, dict(b, gpu_end=1.028)), (0, 0, 0, 1))
 
     def test_pixel_gate_rejects_mismatch_or_excluded_shape(self):
         data = audit.records("lookup-m4")
