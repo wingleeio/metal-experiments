@@ -17,7 +17,9 @@ rm "$kit/build/scroll"
 cp build.sh Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh "$kit/"
 cp lab/link-kit.sh "$kit/link.sh"
 cp src/* "$kit/src/"
-cp physics/observe.html physics/inspect_scroll.py "$kit/physics/"
+cp physics/README.md physics/observe.html physics/inspect_scroll.py "$kit/physics/"
+mkdir "$kit/physics/data"
+cp physics/data/*.json "$kit/physics/data/"
 cp floor/check.sh floor/pixels.m "$kit/floor/"
 cp lab/fixtures/continuous.csv "$kit/lab/fixtures/"
 cp tests/spans.c tests/glide.m tests/coast.c tests/gesture.c tests/flick.m "$kit/tests/"
@@ -29,7 +31,7 @@ cp lab/energy.m lab/continuous.py lab/wake.py lab/fixture.py lab/original.py lab
 } > "$kit/REVISION"
 (
     cd "$kit"
-    shasum -a 256 REVISION Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* physics/* \
+    shasum -a 256 REVISION Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* physics/*.* physics/data/* \
         build/libscroll.a build/scroll.h build/scroll.metallib > KIT.sha256
 )
 printf 'Kit directory %s\nRun ./link.sh and ./check-glide.sh in that folder on the other Mac.\n' "$kit"

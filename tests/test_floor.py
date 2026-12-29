@@ -1,0 +1,144 @@
+"""Check evidence accounting independently of the duration of a Metal run."""
+
+from collections import Counter
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "floor"))
+import deltas
+import intervals
+import trajectory
+import work
+
+# Avoid shadowing lab/verify.py if that module has already been imported.
+spec = importlib.util.spec_from_file_location("floor_verify", ROOT / "floor/verify.py")
+audit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(audit)
+
+
+def entry(i, time, source, visual, at, commit=1, flags=2):
+    return dict(
+        i=i,
+        source_offset=source,
+        visual_offset=visual,
+        measured=1,
+        commit=commit,
+        shown=int(commit > 0),
+        actual=at,
+        sampled=time,
+        input=time,
+        target=time,
+        event_flags=flags,
+        settling=0,
+        gpu_end=0,
+        deadline=0,
+        fetch=0,
+        ready=0,
+    )
+
+
+class FloorTests(unittest.TestCase):
+    def test_schedules_have_balanced_order_and_idle_brackets(self):
+        for seq in (work.PAIRED, work.MATERIALS, work.LOOKUP):
+            self.assertEqual(seq[::3], "I" * 13)
+            pairs = Counter(seq[i : i + 2] for i in range(1, len(seq), 3))
+            self.assertEqual(len(pairs), 2)
+            self.assertEqual(pairs[seq[1:3]], 6)
+            self.assertEqual(pairs[seq[1:3][::-1]], 6)
+        self.assertEqual(work.NAMES[work.LOOKUP[2]], "lookup")
+
+    def test_paired_median_and_order_reversal(self):
+        rows = [
+            dict(round=1, path="A", gpu=10),
+            dict(round=1, path="B", gpu=7),
+            dict(round=2, path="B", gpu=8),
+            dict(round=2, path="A", gpu=7),
+            dict(round=3, path="A", gpu=20),
+            dict(round=3, path="B", gpu=17),
+        ]
+        (r,) = deltas.paired(rows, "A", "B", "path", ["gpu"])
+        self.assertEqual((r["pairs"], r["lower"], r["delta"]), (3, 2, -3))
+        self.assertEqual((r["ref_first_delta"], r["ref_last_delta"]), (-3, 1))
+        self.assertNotEqual(r["delta"], r["treatment"] - r["baseline"])
+        with self.assertRaises(ValueError):
+            deltas.paired(rows[:-1], "A", "B", "path", ["gpu"])
+
+    def test_positive_unchanged_and_zero_with_motion(self):
+        rows = [
+            entry(0, 1.00, 0, 0, 0),
+            entry(1, 1.01, 0, 0, 1.02),
+            entry(2, 1.02, 0, 0, 0, flags=8),
+            entry(3, 1.03, 1, 1, 0),
+            entry(4, 1.04, 1, 1, 1.06),
+        ]
+        m = dict(hz=120, label="A", trial="A-01", zero=3)
+        r = trajectory.classify(m, rows, "split")
+        self.assertEqual((r["zero_changed"], r["zero_unchanged"], r["zero_unanchored"]), (1, 1, 1))
+        self.assertEqual((r["zero_begin"], r["zero_other_direct"]), (1, 2))
+        rows[2]["input"] += 0.001
+        with self.assertRaisesRegex(ValueError, "dated after"):
+            trajectory.classify(m, rows, "split")
+
+    def test_wrap_coast_resets_on_contact(self):
+        rows = [
+            entry(0, 1.0, 3071, 3071, 1.01),
+            entry(1, 1 + 1 / 120, 1, 3071.25, 1.02, flags=1),
+            entry(2, 1 + 2 / 120, 3070, 3070, 1.03),
+        ]
+        rows[1]["settling"] = 1
+        self.assertEqual(trajectory.check(rows, 120, "split"), 0)
+        rows[-1]["visual_offset"] += 2 / trajectory.Q
+        with self.assertRaises(ValueError):
+            trajectory.check(rows, 120, "split")
+
+    def test_long_gaps_with_without_drops_and_wrong_steps(self):
+        rows = [
+            entry(0, 1.00, 0, 0, 1.02),
+            entry(1, 1.01, 1, 1, 0),
+            entry(2, 1.02, 2, 2, 1.04),
+            entry(3, 1.03, 2, 2, 0, commit=0),
+            entry(4, 1.04, 3, 3, 1.06),
+            entry(5, 1.045, 6, 6, 1.07),
+        ]
+        win = dict(
+            positive=4,
+            begin_s=0,
+            leg=1,
+            expected_step=1,
+            irregular=2,
+            bad_step=1,
+            label="A",
+            trial="A-01",
+        )
+        (r,) = intervals.classify(dict(epoch=1.0, hz=100), rows, [win])
+        self.assertEqual((r["long"], r["gap_zero_between"], r["gap_no_zero"]), (2, 1, 1))
+        self.assertEqual((r["gap_skip_between"], r["step_error_regular"]), (1, 1))
+        self.assertEqual(r["regular_error_input_irregular"], 1)
+
+    def test_pixel_gate_rejects_mismatch_or_excluded_shape(self):
+        data = audit.records("lookup-m4")
+        self.assertEqual(audit.pixels("lookup-m4"), 893971800)
+        for changed in (data[:-1], [dict(data[0], mismatches=1), *data[1:]]):
+            with patch.object(audit, "records", return_value=changed):
+                with self.assertRaises(AssertionError):
+                    audit.pixels("lookup-m4")
+
+    def test_reject_changed_source_or_missing_path(self):
+        a = {"src/main.m": "a", "src/other.h": "b"}
+        audit.validate_manifest(a, dict(a, other="c"))
+        for broken in ({"src/main.m": "a"}, {**a, "src/main.m": "b"}):
+            with self.assertRaises(AssertionError):
+                audit.validate_manifest(broken, a)
+
+    def test_missing_meter_data_is_not_zero_energy(self):
+        self.assertEqual(work.states([dict(start=1, end=2)], 1, 2), {})
+        with self.assertRaisesRegex(ValueError, "below"):
+            work.power([dict(start=1, end=1.79)], 1, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

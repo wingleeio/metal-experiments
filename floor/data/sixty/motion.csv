@@ -1,0 +1,9 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+original-01,original,268,0.005724,2,6,0,2,6,0,0
+opaque-01,opaque,273,0.005317,4,4,0,4,4,0,0
+opaque-02,opaque,269,0.004976,2,6,0,2,6,0,0
+original-02,original,268,0.004949,2,6,0,2,6,0,0
+original-03,original,270,0.005462,1,7,0,1,7,0,0
+opaque-03,opaque,273,0.004739,2,6,0,2,6,0,0
+opaque-04,opaque,274,0.005486,4,4,0,4,4,0,0
+original-04,original,270,0.005462,2,6,0,2,6,0,0

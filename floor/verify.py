@@ -30,6 +30,7 @@ SOURCES = {
     "81b7e38": "start pause stages slots front",
     "e6aa719": "list-materials cards-materials material drive0 drive1",
     "6af740c": "hold0 hold1 large sixty producer late",
+    "c4b5d41": "list-lookup cards-lookup lookup contact",
 }
 PARTIAL = {"front-occluded": 5, "front-occluded-2": 8}
 
@@ -150,10 +151,15 @@ def offscreen(folder, archive, stats):
     validate_manifest(m["sources"], archive)
     scene, mode = folder.name.split("-")
     assert scene == m["scene"] and m["load"] == ("saturated" if mode == "saturated" else "fixed")
-    assert m["schedule"] == {"pairs": work.PAIRED, "materials": work.MATERIALS}.get(mode, work.SCHEDULE)
+    sequences = {"pairs": work.PAIRED, "materials": work.MATERIALS, "lookup": work.LOOKUP}
+    assert m["schedule"] == sequences.get(mode, work.SCHEDULE)
     reconstructed = work.summarize(folder)
-    if mode in ("pairs", "materials"):
-        ref, new = ("linear", "opaque") if mode == "pairs" else ("opaque", "batches")
+    if mode in sequences:
+        ref, new = {
+            "pairs": ("linear", "opaque"),
+            "materials": ("opaque", "batches"),
+            "lookup": ("opaque", "lookup"),
+        }[mode]
         reconstructed["deltas.csv"] = deltas.costs(folder, ref, new)
         assert all(x["pairs"] == 12 for x in reconstructed["deltas.csv"])
     tables(folder, reconstructed)
@@ -175,34 +181,65 @@ def pixels(name):
         (1363, 547, 1, 1),
         (1300, 389, 0, 1),
     }
-    paths = ["compact", "opaque"] + ([] if name == "pixels" else ["batches"])
+    lookup = name.startswith("lookup")
+    if lookup:
+        dims = {(w, h, c, 0) for w, h, c, _ in dims}
+    paths = ["lookup"] if lookup else ["compact", "opaque"] + ([] if name == "pixels" else ["batches"])
     expected = set(itertools.product(dims, paths))
     total = 0
     for r in records(name):
         shape = tuple(int(r[k]) for k in ("width", "height", "cards", "changing"))
         expected.remove((shape, r["path"]))
-        size = shape[0] * shape[1] * 4 * 18 * 2
-        assert r["metal4"] == "1" and r["mismatches"] == "0" and int(r["bytes_compared"]) == size
+        size = shape[0] * shape[1] * 4 * 18 * (1 if lookup else 2)
+        assert int(r["metal4"]) == int(not lookup)
+        assert r["mismatches"] == "0" and int(r["bytes_compared"]) == size
         assert int(r["content_bytes"]) > 0
         total += size
     assert not expected
     return total
 
 
+def contexts(name, modes, trials):
+    steps = ["device", "ready", "first", "warm", "released"]
+    expected = set(itertools.product(modes, range(1, trials + 1), steps))
+    order = []
+    for i, r in enumerate(records(name)):
+        assert r["step"] == steps[i % len(steps)]
+        if i % len(steps) == 0:
+            order.append(r["path"])
+        expected.remove((r["path"], int(r["trial"]), r["step"]))
+        assert int(r["thermal"]) < 2 and int(r["phys"]) > 0
+    assert not expected
+    return order
+
+
 def diagnostics():
     assert pixels("pixels-final") == pixels("pixels-m4") == 5363830800
     assert (DATA / "pixels-final.csv").read_bytes() == (DATA / "pixels-m4.csv").read_bytes()
     assert pixels("pixels") * 3 == pixels("pixels-final") * 2
-    expected = set(
-        itertools.product(
-            ["noop", "transfer", "clear", "clear1", "clear4", "opaque", "opaque4", "cached", "compute"],
-            range(1, 4),
-            ["device", "ready", "first", "warm", "released"],
-        )
+    assert pixels("lookup") == pixels("lookup-m4") == 893971800
+    assert (DATA / "lookup.csv").read_bytes() == (DATA / "lookup-m4.csv").read_bytes()
+    contexts(
+        "context",
+        ["noop", "transfer", "clear", "clear1", "clear4", "opaque", "opaque4", "cached", "compute"],
+        3,
     )
-    for r in records("context"):
-        expected.remove((r["path"], int(r["trial"]), r["step"]))
-        assert int(r["thermal"]) < 2 and int(r["phys"]) > 0
+    assert contexts("lookup-context", ["opaque", "lookup"], 4) == [
+        "opaque",
+        "lookup",
+        "lookup",
+        "opaque",
+        "lookup",
+        "opaque",
+        "opaque",
+        "lookup",
+    ]
+    expected = set(itertools.product([1440, 1531, 3024, 8192], [0, 1], range(1, 5)))
+    for r in records("lookup-prepare"):
+        expected.remove((int(r["width"]), int(r["cards"]), int(r["trial"])))
+        assert int(r["count"]) == 21 and float(r["cpu_us"]) > 0 and float(r["wall_us"]) > 0
+        assert 0 < int(r["line_tables"]) <= 3072
+        assert int(r["bytes"]) == 45640 + 2 * int(r["words"]) and 0 < int(r["words"]) <= 2**21
     assert not expected
     for build in ("prior", "current", "palette"):
         expected = set(
