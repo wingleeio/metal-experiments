@@ -1,5 +1,7 @@
 # Direct comparison with Scroll.command
 
+**This protocol never started.** The [desktop interruption](../INCIDENT.md) ended live work. The earlier [single card replay](REPORT.md) is a different experiment.
+
 The first phase kept the integer control and the long coasts in different blocks. Compare the actual starting point with both new variants in the same blocks, including the total cost of the extra motion during slow coasting. Use the original 1440 × 900 list on **each** physical display at 120 Hz. All paths receive identical replay packets instead of live wheel input. Keep the same two-second warmup, subsequent 13-second measurement request, process-visible window, meter, ordering and scoring rules as the [main protocol](../PLAN.md).
 
 * Original uses the default split presentation thread, retained integer shader and classic Metal of [Scroll.command](../../lab/original.py).

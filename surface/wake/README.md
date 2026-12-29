@@ -1,5 +1,7 @@
 # Scheduling a Metal 4 scroll
 
+For offline verification, use `python3 -B surface/verify.py` at the repository root. Live protocols below are for isolated sessions only. A later test was interrupted by a [WindowServer crash](../INCIDENT.md).
+
 The first comparison found 16 missing clock periods on cards with the indexed shader and 14 with Glide. I tried to recover those periods without increasing input age. The short answer from two more blocks on each display is to keep the ordinary `CAMetalDisplayLink` option available. **The configuration that had a perfect short run on cards missed 98 periods on the list.**
 
 ## Steady movement

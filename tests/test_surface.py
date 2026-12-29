@@ -82,3 +82,61 @@ class Results(unittest.TestCase):
         self.assertEqual(data["gpu_ms"]["lower"], 9)
         self.assertEqual(data["phys_mib"]["pairs"], 10)
         self.assertIsNone(data["clock_gaps"]["median_change_pct"])
+
+    def test_interruption_is_not_a_zero_or_a_matched_run(self):
+        from surface.paint import contact
+
+        folder = ROOT / "surface/paint/data/contact1"
+        with self.assertRaises(FileNotFoundError) as missing:
+            report.reconstruct(folder)
+        self.assertEqual(Path(missing.exception.filename).name, "colors50-03.json")
+        result = contact.reconstruct(folder)
+        completed = result["trials.csv"]
+        self.assertEqual(len(completed), 9)
+        self.assertEqual(completed[-1]["trial"], "linear50-03")
+        matched = {r["trial"] for r in completed[:-1]}
+        for name in ("moving.csv", "stalls.csv"):
+            self.assertEqual({r["trial"] for r in result[name]}, matched)
+        self.assertEqual({r["runs"] for r in result["summary.csv"]}, {2})
+        totals = [r["pairs"] for r in result["change.csv"] if r["delay"] == "all"]
+        self.assertEqual(set(totals), {4})
+        self.assertEqual(sum(r["endpoints"] for r in result["coasts.csv"]), 32)
+
+    def test_recorded_comparison_covers_entire_replays(self):
+        from lab import recorded
+
+        rows = recorded.reconstruct()["results.csv"]
+        self.assertEqual([r["path"] for r in rows], recorded.LABELS)
+        for row in rows:
+            self.assertEqual(row["reported"], row["positive"] + row["zero"])
+            self.assertEqual(row["exact"], 4)
+            self.assertGreater(row["coverage"], 0.97)
+        original, _, _, smooth, edge = rows
+        self.assertEqual((original["changed_images"], smooth["changed_images"]), (8, 142))
+        self.assertLess(smooth["image_gap_ms"], original["image_gap_ms"])
+        self.assertLess(smooth["gpu_ms"], original["gpu_ms"])
+        self.assertGreater(smooth["gpu_mw"], original["gpu_mw"])
+        self.assertGreater(smooth["cpu_ms"], original["cpu_ms"])
+        self.assertGreater(smooth["stop_ms"], original["stop_ms"])
+        self.assertIsNone(edge["image_gap_ms"])
+        self.assertIsNone(edge["gpu_ms"])
+
+    def test_launcher_defaults_to_offline_review(self):
+        import shutil
+        import subprocess
+        import tempfile
+
+        # Give the entry point only an offline review stub, never a renderer.
+        with tempfile.TemporaryDirectory() as working:
+            folder = Path(working)
+            launcher = folder / "Smooth.command"
+            shutil.copy(ROOT / launcher.name, launcher)
+            review = folder / "Review.command"
+            review.write_text('#!/bin/sh\necho "offline $*"\n')
+            review.chmod(0o700)
+            for args in ([], ["--html", "example.html"]):
+                result = subprocess.run([launcher, *args], capture_output=True, check=True, text=True)
+                self.assertEqual(result.stdout, "offline " + " ".join(args) + "\n")
+            blocked = subprocess.run([launcher, "--bench"], capture_output=True, text=True)
+            self.assertEqual(blocked.returncode, 2)
+            self.assertIn("WindowServer", blocked.stderr)

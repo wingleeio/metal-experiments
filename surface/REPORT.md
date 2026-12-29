@@ -1,10 +1,10 @@
 # Making the last pixels move for less
 
-**Try `./Smooth.command --power`** for the new full-window Metal path. To compare a gesture on your own Mac, use `./Smooth.command --record-compare --power --seconds 12`. Put the pointer over the window, wait two seconds, flick and let it come to rest. Leave it alone during the five replays. [Mac kit](../lab/KIT.md) · [Study plan](PLAN.md) · [Full stopping results](stop/REPORT.md)
+**Use `./Review.command` for the [direct Scroll comparison](baseline/REPORT.md) from the repository root.** It reads the saved traces offline. A [WindowServer crash](INCIDENT.md) interrupted a later changing-list test. Its cause is unknown. Keep live experiments off work desktops. [Review kit](../lab/REVIEW.md) · [Study plan](PLAN.md) · [Full stopping results](stop/REPORT.md)
 
-**What held up**. Replacing draws of overlapping primitives with a direct lookup of each pixel's owner saved about 59 MiB of process footprint in motion. On dense cards it cut GPU command time by almost two thirds. Distributing the last small momentum increments over more frames cut the worst pause between changed images from 158 to 25 ms on two 120 Hz displays. It increased the number of images drawn. It also left more distance temporarily outstanding in parts of the coast.
+**Replacing draws of overlapping primitives with a direct lookup of each pixel's owner saved about 59 MiB of process footprint in motion.** On dense cards it cut GPU command time by almost two thirds. Distributing the last small momentum increments over more frames cut the worst pause between changed images from 158 to 25 ms on two 120 Hz displays. It increased the number of images drawn. It also left more distance temporarily outstanding in parts of the coast.
 
-**What failed**. The list missed more finger positions in the extended run. Whole-GPU power went up in some runs. There is no across-the-board winner. `Scroll.command` and `Glide.command` still reproduce the two reference paths. The results describe repeated, bounded Dream scenes on Apple hardware. No comparison to the smoothness or efficiency of a browser or another framework follows from them.
+**The list missed more finger positions in the extended run.** Whole-GPU power went up in some runs. There is no across-the-board winner. `Scroll.command` and `Glide.command` still reproduce the two reference paths. The results describe repeated, bounded Dream scenes on Apple hardware. No comparison to the smoothness or efficiency of a browser or another framework follows from them.
 
 ## First isolate the cost of the renderer
 
@@ -42,6 +42,10 @@ The lower-memory [surface path](../src/Surface.h) paints once with Metal into an
 [CARenderer tests](check.sh) checked 255 whole images per machine on [M4 Pro](data/pixels-m4.csv) and [M5 Max](data/pixels-m5.csv), including the wrap and one-row crop. Every integer position matched. Fractional positions stayed within one 8-bit channel value. These checks test appearance independently of timing.
 
 The [equal-work study](cache/README.md) compares six GPU representations across both Macs at high throughput. It includes 1,228,800 offscreen passes. A private prepainted texture helped the M4 Pro, especially on cards. Its extra 17–18 MiB bought little on the M5 Max. Always check that finding again in a real window.
+
+## When the content changes
+
+The [document queue test](paint/REPORT.md) shares the shape index across revisions and writes a 1 KiB palette in each free generation slot. It compares a precisely timed clock and a sequence of flicks with new content and injected document delays. The [two-display experiment](placement/REPORT.md) shows how much screen location changed both timing and power even at a fixed drawable size. For the steady-state test, changing which screen showed the same content had more effect on command time than changing that content.
 
 ## Accounting and replay
 

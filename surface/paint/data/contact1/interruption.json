@@ -1,0 +1,8 @@
+{
+  "completed": 9,
+  "interrupted": "colors50-03",
+  "exit_status": -15,
+  "not_started": 6,
+  "planned": 16,
+  "reason": "WindowServer restart"
+}

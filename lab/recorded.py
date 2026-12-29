@@ -1,0 +1,160 @@
+"""Review archived measurements locally. No window, display link, GPU work or live input."""
+
+from pathlib import Path
+import argparse
+import csv
+import gzip
+import json
+import math
+import sys
+from statistics import median
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "lab"), str(ROOT / "scripts")]
+import analyze
+import continuous
+import finish
+import gesture
+import paired_replay
+import wake
+from score import power, sha
+
+CARDS = ROOT / "surface/baseline/data/cards"
+ORDER = ["raw", "glide", "map", "extended", "surface"]
+LABELS = ["Scroll", "Glide", "Short", "Smooth", "Surface*"]
+
+
+def read_csv(path):
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def reconstruct(folder=CARDS):
+    if not __debug__:
+        raise RuntimeError("Keep Python assertions enabled for the audit.")
+    env = json.loads((folder / "environment.json").read_text())
+    assert env["schedule"] == [ORDER] and env["suite"] == "local"
+    assert {p.stem for p in folder.glob("*-*.json")} == {k + "-01" for k in ORDER}
+    motion = folder / "motion.csv"
+    digest = sha(motion)
+    assert digest == sha(ROOT / "lab/fixtures/continuous.csv")
+    events = gesture.packets(motion)
+    assert len(events) == 1129
+    images = {t["label"]: t for t in read_csv(folder / "images.csv")}
+    assert set(images) == set(ORDER[:-1])
+    results = []
+    last = 0
+    for label, title in zip(ORDER, LABELS):
+        trial = label + "-01"
+        m = json.loads((folder / (trial + ".json")).read_text())
+        assert m["label"] == label and m["trial"] == trial and m["iteration"] == 1
+        assert m["meter_status"] == 0 and m["motion_sha256"] == digest
+        assert m["suite"] == "local" and m["inputs"] == len(events)
+        assert (m["width"], m["height"], m["hz"], m["screen"]) == (1531, 961, 120, 1)
+        assert m["visible_start"] and m["visible_end"] and not m["occlusions"]
+        assert not m["exit_status"] and not m["errors"] and not m["unknown"] and not m["overflow"]
+        assert last < m["epoch"] <= m["start"] < m["end"]
+        last = m["end"]
+        args = m["args"]
+        assert "--cards" in args and analyze.arg(args, "--input", None) == "replay"
+        assert analyze.arg(args, "--replay-motion", None) == "motion.csv"
+        assert analyze.arg(args, "--driver", None) == ("surface" if label == "surface" else "split")
+        assert ("--metal4" in args) == (label not in ("raw", "surface"))
+        assert analyze.arg(args, "--mode", None) == {"raw": "retained", "glide": "glide-linear"}.get(
+            label, "glide-map"
+        )
+        assert analyze.arg(args, "--filter", None) == {
+            "raw": None,
+            "glide": "paced",
+            "map": "settle",
+        }.get(label, "extend")
+        assert ("--cadence" in args) == ("--reuse-first" in args) == (label in ("map", "extended"))
+        assert bool(m.get("edge_width")) == (label == "surface")
+        samples = folder / (label + ".energy.csv")
+        assert sha(samples) == m["energy_sha256"]
+        measured = power(
+            [{k: float(v) for k, v in row.items()} for row in read_csv(samples)], m["start"], m["end"]
+        )
+        assert measured == m["power"] and measured["energy_coverage"] >= 0.8
+        path = folder / (trial + ".csv.gz")
+        assert sha(path) == m["trace_sha256"]
+        with gzip.open(path, "rt") as f:
+            rows = [{k: float(v) for k, v in t.items()} for t in csv.DictReader(f)]
+        assert all(math.isfinite(n) for row in rows for n in row.values())
+        checks, _ = analyze.analyze(m, rows)
+        _, tails = gesture.trial(m, rows, events)
+        active = list(paired_replay.active(m, rows, events))
+        curves = finish.tail(m, rows, events)
+        assert len(tails) == len(active) == len(curves) == 4
+        for r, move, curve in zip(tails, active, curves):
+            assert r["leg"] == move["leg"] == curve["leg"]
+            r.update(motion_gap_ms=move["gap_ms"], half_ms=curve["half_ms"])
+        row = paired_replay.cost(m, path, tails)
+        assert row["exact"] == 4 and row["positive"] + row["zero"] == m["submitted"]
+        image = images.get(label)
+        if image:
+            assert int(image["tails"]) == 4
+            assert int(image["transitions"]) == sum(t["reports"] for t in tails)
+            assert int(image["changed"]) + int(image["equal"]) == int(image["transitions"])
+        windows = continuous.sustained(m, rows, events)
+        starts = wake.judge(m, rows, events, expected_starts=5)
+        turn = continuous.turn(m, rows, events)
+        row.update(
+            path=title,
+            clean=sum(t["clean"] for t in windows),
+            missing=sum(t["shortfall"] for t in windows),
+            bad_steps=sum(t["bad_step"] for t in windows),
+            starts=sum(t["success"] for t in starts),
+            first_move_ms=median(t["move_ms"] for t in starts if t["success"]),
+            first_correct=turn["first_correct"],
+            reported=m["submitted"],
+            skipped=checks["skipped_count"],
+            coverage=measured["energy_coverage"],
+            gpu_p99_us=checks.get("gpu_us_99") if image else None,
+            submit_p99_us=checks.get("critical_us_99"),
+            changed_images=int(image["changed"]) if image else None,
+            image_gap_ms=float(image["max_change_interval_ms"]) if image else None,
+            image_step_px=float(image["max_step_px"]) if image else None,
+        )
+        results.append(row)
+    return {"results.csv": results}
+
+
+def describe(results):
+    print("Recorded M5 Max  ·  macOS 26.4  ·  120 Hz  ·  1531 × 961 cards")
+    print("One replay per path, same 1,129 scheduled packets. No live rendering.\n")
+    print("Path       Clean    Gap ms   Step px   CPU ms   GPU ms   End MiB   GPU mW")
+    for r in results:
+        gpu = f"{r['gpu_ms']:.1f}" if r["gpu_ms"] is not None else "—"
+        gap, step = r["image_gap_ms"], r["image_step_px"]
+        print(
+            f"{r['path']:10} {r['clean']}/4  {gap if gap is not None else r['gap_ms']:8.1f} "
+            f" {step if step is not None else r['step_px']:8.3f} {r['cpu_ms']:8.1f} {gpu:>8} {r['end_mib']:9.1f} {r['gpu_mw']:8.0f}"
+        )
+    print(
+        """
+Clean counts complete 800 ms contact windows. Gap and step are worst
+across four stops, using hardware readbacks at recorded positions.
+* Surface has timing for a synchronized edge only. Its movement uses
+  positions from the trace. Compositor GPU time is unmeasured.
+CPU and GPU ms cover the entire replay. Power includes all desktop GPU
+work. None of these readings measure your current machine.
+
+A later changing-list trial coincided with a WindowServer crash.
+The cause is unresolved. Avoid live tests on a work desktop.""".strip("\n")
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", type=Path, help="Write a local frame viewer to a new file.")
+    args = parser.parse_args()
+    results = reconstruct()
+    describe(results["results.csv"])
+    if args.html:
+        if args.html.exists():
+            parser.error("Choose a new filename for the viewer.")
+        import view
+
+        view.build([CARDS / (label + "-01.json") for label in ORDER], args.html)
+        print("Wrote", args.html)

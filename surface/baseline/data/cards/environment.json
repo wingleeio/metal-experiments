@@ -1,0 +1,16 @@
+{
+  "displays": "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800\nStudio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800\nMetal Apple M5 Max\nRenderer Metal4 1\n",
+  "executable": "2e8ab730d094ec105e9f0b6e9d51e4cc73533fc009a3193c40333afc4d6ffcd0",
+  "macos": "26.4",
+  "schedule": [
+    [
+      "raw",
+      "glide",
+      "map",
+      "extended",
+      "surface"
+    ]
+  ],
+  "shaders": "82cea63e8f5b93f759fdf44feb88ae98d42c1cf13598ae90fe1f44749bb0e803",
+  "suite": "local"
+}

@@ -1,29 +1,35 @@
 # Dream Metal scroll lab for macOS
 
-Use the folder that contains this file. Smooth, Glide, WheelProbe and Floor save their local results in `results/`. The linked kit is ready when `build/scroll` and `build/display` exist. To link a new copy on an Apple silicon Mac with the macOS 26 or later SDK and Python 3.9+, run `./link.sh`. Verify the transfer with `shasum -a 256 -c --quiet KIT.sha256`.
+**Use `./Review.command` on a work laptop.** A WindowServer crash interrupted a later live experiment. The cause is unresolved. [Incident details](https://github.com/wingleeio/metal-experiments/blob/main/surface/INCIDENT.md)
 
-### Try the new renderer
+`./Review.command` reads the five saved M5 Max replays without a native build or live rendering. Run `./Review.command --html Trace.html` to make a self-contained viewer. The default `Smooth.command` entry point opens the same offline review. Use a new filename if the viewer already exists. A [smaller offline package](https://github.com/wingleeio/metal-experiments/blob/main/lab/REVIEW.md) has no renderer.
 
-Open **Smooth.command**. Hold the pointer over the lower-right window, wait two seconds, then flick and let it stop. Test a reversal and catch a moving coast. This uses the indexed full-window Metal renderer with fractional motion on slow momentum. The visible page is a small, repeating test scene.
+## Live experiments in an isolated session only
+
+All live launchers below create real windows. Older commands have no offline guard. Keep them off a work desktop. Use the folder that contains this file. Smooth, Glide, WheelProbe and Floor save their local results in `results/`. The linked kit is ready when `build/scroll` and `build/display` exist. To link a new copy on an Apple silicon Mac with the macOS 26 or later SDK and Python 3.9+, run `./link.sh`. Verify the transfer with `shasum -a 256 -c --quiet KIT.sha256`.
+
+### Indexed renderer
+
+The live invocation is `./Smooth.command --live`. Hold the pointer over the lower-right window, wait two seconds, then flick and let it stop. Test a reversal and catch a moving coast. This uses the indexed full-window Metal renderer with fractional motion on slow momentum. The visible page is a small, repeating test scene.
 
 For an equal-input comparison, use Terminal in this folder. Run the first command and scroll inside the window after warmup. Leave your fingers off the trackpad during the five automatic replays. The second command supplies a fixed 120 Hz card workload. The last two try a shorter coast and a lower-memory alternative interactively.
 
 ```sh
-./Smooth.command --record-compare --power --seconds 12
-./Smooth.command --bench --power --cards
-./Smooth.command --filter settle --power
-./Smooth.command --surface --power
+./Smooth.command --live --record-compare --power --seconds 12
+./Smooth.command --live --bench --power --cards
+./Smooth.command --live --filter settle --power
+./Smooth.command --live --surface --power
 ```
 
 Each local report includes CPU time, peak and final footprint, app GPU durations where available, the process energy estimate, and whole-GPU readings when supported. The surface path reuses a Metal image across two Core Animation layers. Only its synchronized left edge has drawable timestamps. Keep it separate from the four full-window timings. Use the same desktop and no screen recording. The power estimate includes other apps.
 
-For a shorter comparison that controls for run order, run `./Smooth.command --record-compare --power --seconds 12 --against-glide --rounds 2`. Record one gesture. The app runs Glide, Smooth, Smooth and Glide in that order. This takes about 80 seconds including capture. Use `--rounds 4` for a second pair of blocks. To compare the full set in reversed order as well, omit `--against-glide`. Keep other workloads as steady as possible.
+For a shorter comparison that controls for run order, run `./Smooth.command --live --record-compare --power --seconds 12 --against-glide --rounds 2`. Record one gesture. The app runs Glide, Smooth, Smooth and Glide in that order. This takes about 80 seconds including capture. Use `--rounds 4` for a second pair of blocks. To compare the full set in reversed order as well, omit `--against-glide`. Keep other workloads as steady as possible.
 
 The first table in `Report.txt` groups replay results by path. `replays.csv` has one row per replay, excluding the capture. `vs-glide.csv` gives paired differences and counts for whole-window feedback only. Check the motion and age columns before treating a cost reduction as an improvement. Zero reports count submitted drawables with no presentation time. An absent submission is outside that count. There is no independent display timing for the entire Core Animation image.
 
-To test a page whose colors change ten times a second, try `./Smooth.command --bench --update-stall 50 --power --rounds 2` at 120 Hz. Use `--record-compare --seconds 12` in place of `--bench` for your own gesture. The app compares a linear draw with a shared geometry index and small color buffers. Both paths use the same extended stop and input policy. Their paired differences go into `vs-linear.csv`. The requested 50 ms delay runs on the document queue. Set it to 0 for a changing list without injected delay. The static-page idle results do not apply to a page updating at 10 Hz.
+To test a page whose colors change ten times a second, try `./Smooth.command --live --bench --update-stall 50 --power --rounds 2` at 120 Hz. Use `--record-compare --seconds 12` in place of `--bench` for your own gesture. The app compares a linear draw with a shared geometry index and small color buffers. Both paths use the same extended stop and input policy. Their paired differences go into `vs-linear.csv`. The requested 50 ms delay runs on the document queue. Set it to 0 for a changing list without injected delay. The static-page idle results do not apply to a page updating at 10 Hz.
 
-Open `Report.txt` or `Trace.html` in the newest results folder. The local `motion.csv` stores relative vertical offsets, phases and timestamps. Keep it private. Reuse it with `./Smooth.command --replay path/to/motion.csv --power`. No upload is needed. Fixed-window scores apply only to the built-in 120 Hz benchmark. A variable refresh laptop may use a different cadence. The optional `--on-demand 2` tries a lower-latency worker at a requested 120 Hz. The list missed more contact positions with that worker on one test display.
+Open `Report.txt` or `Trace.html` in the newest results folder. The local `motion.csv` stores relative vertical offsets, phases and timestamps. Keep it private. Reuse it with `./Smooth.command --live --replay path/to/motion.csv --power`. No upload is needed. Fixed-window scores apply only to the built-in 120 Hz benchmark. A variable refresh laptop may use a different cadence. The optional `--on-demand 2` tries a lower-latency worker at a requested 120 Hz. The list missed more contact positions with that worker on one test display.
 
 ### Inspect native input
 

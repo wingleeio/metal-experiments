@@ -28,15 +28,16 @@ def extract(folder, paths, cards):
     env = json.loads((folder / "environment.json").read_text())
     events = packets(ROOT / "lab/fixtures/continuous.csv")
     for label in paths:
-        for i in range(1, env["plan"]["rounds"] + 1):
+        for i in range(1, len(env["schedule"]) + 1):
             trial = f"{label}-{i:02}"
             meta = json.loads((folder / (trial + ".json")).read_text())
             assert not meta["exit_status"] and not meta["unknown"] and meta["hz"] == 120
             assert ("--cards" in meta["args"]) == cards
             assert (meta["width"], meta["height"]) == ((1531, 961) if cards else (1440, 900))
             assert "--prepaint" not in meta["args"]
-            assert ("--metal4" in meta["args"]) == (label != "original")
-            mode = {"original": "retained", "glide": "glide-linear"}.get(label, "glide-map")
+            integer = label in ("original", "raw")
+            assert ("--metal4" in meta["args"]) == (not integer)
+            mode = "retained" if integer else "glide-linear" if label == "glide" else "glide-map"
             assert mode in meta["args"]
             data = folder / (trial + ".csv.gz")
             assert sha(data) == meta["trace_sha256"]
@@ -52,7 +53,7 @@ def extract(folder, paths, cards):
                 assert active and active[0] > 0 and active == list(range(active[0], active[-1] + 1))
                 timeline = frames[active[0] - 1 : active[-1] + 1]
                 positions = [(t["actual"], recover(t["visual_offset"])) for t in timeline]
-                if label == "original":
+                if integer:
                     assert all(q % UNIT == 0 for _, q in positions)
                 assert positions[-1][1] == recover(dest)
                 yield label, trial, leg, positions

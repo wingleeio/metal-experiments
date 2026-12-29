@@ -1,5 +1,7 @@
 # Check a changing page with gesture input
 
+**Display 0 completed. Display 1 stopped during launch ten of 16.** The [results](REPORT.md#gesture-replay) use only whole blocks for comparisons. See the [incident record](../INCIDENT.md).
+
 The clock test produced the largest difference against the indexed shader at a 20 ms producer delay and the best 50 ms result with the same shader. Repeat both delays on a new input with the same renderer build. Keep all measurements, including failures.
 
 Use the 1,129-event [gesture fixture](../../lab/fixtures/continuous.csv) and fixed 1440 × 900 list on each 120 Hz display. Request ten document color updates per second. Keep the extended coast, contact sampling, first-frame check, split display thread and Metal 4 on both sides. Rotate three frame slots and keep five versions of the scene data. No static pinning. Only the scene representation and delay change. Compare the linear draw with the new per-generation color slot on an indexed map.

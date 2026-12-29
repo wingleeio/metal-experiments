@@ -1,0 +1,5 @@
+label,stalls,active_stalls,median_ms,at_least_two,min_positive,submissions,positive,bad_steps,moved,after_motion,endpoints,motion_gap_ms
+colors20,260,62,22.845916,62,3,186,186,0,124,66,8,24.99975
+colors50,260,60,52.662375,60,6,405,405,1,345,66,8,24.999709
+linear20,260,62,22.67052,62,2,184,184,0,122,66,8,24.99975
+linear50,260,60,52.425021,60,6,387,387,0,327,67,8,24.99975

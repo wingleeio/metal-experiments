@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 from surface import bench, report
 from surface.paint import stalls
 from analyze import positive, write_table
-from gesture import windows, packets
+from gesture import packets
 from stop_pixels import recover
 from score import displacement
 
@@ -62,36 +62,11 @@ def span_rows(m, frames, trial_windows):
 
 
 def active(m, frames, events):
-    shown = positive([r for r in frames if r["measured"] and r["commit"]])
-    for i, (start, end, _, dest) in enumerate(windows(events), 1):
-        indexes = [
-            j
-            for j, t in enumerate(shown)
-            if start <= (t["sampled"] - m["epoch"]) * 1e6 < end and int(t["event_flags"]) & 1
-        ]
-        result = dict(
-            trial=m["trial"],
-            label=m["label"],
-            leg=i,
-            reports=len(indexes),
-            changed=0,
-            after_motion=0,
-            gap_ms=None,
-            endpoint=0,
-        )
-        if indexes and indexes[0] > 0:
-            seq = [shown[indexes[0] - 1]] + [shown[j] for j in indexes]
-            last = seq[0]
-            for idx, t in enumerate(seq[1:], 1):
-                if recover(last["visual_offset"]) != recover(t["visual_offset"]):
-                    dt = 1000 * (t["actual"] - last["actual"])
-                    assert dt > 0
-                    result["gap_ms"] = max(result["gap_ms"] or 0, dt)
-                    result["changed"] += 1
-                    result["after_motion"] = len(seq) - idx - 1
-                    last = t
-            result["endpoint"] = int(recover(seq[-1]["visual_offset"]) == recover(dest))
-        yield result
+    # Use the same moving-interval definition as the Mac kit, with strict
+    # Q16 recovery for the published traces.
+    from paired_replay import active as score_positions
+
+    return score_positions(m, frames, events, recover)
 
 
 def comparisons(runs):
@@ -177,6 +152,32 @@ def supplemental(folder, results):
     }
 
 
+def reconstruct(folder):
+    interruption = folder / "interruption.json"
+    if not interruption.is_file():
+        result = report.reconstruct(folder)
+        result.update(supplemental(folder, result))
+        return result
+    status = json.loads(interruption.read_text())
+    assert status == {
+        "completed": 9,
+        "interrupted": "colors50-03",
+        "exit_status": -15,
+        "not_started": 6,
+        "planned": 16,
+        "reason": "WindowServer restart",
+    }
+    result = report.reconstruct(folder, interrupted_before=status["interrupted"])
+    done = result["trials.csv"]
+    assert len(done) == 9 and done[-1]["trial"] == "linear50-03"
+    assert [r["iteration"] for r in done] == [1] * 4 + [2] * 4 + [3]
+    # Keep the unmatched ninth launch and its full telemetry in the raw
+    # tables. Restrict all producer and gesture contrasts to the first two
+    # complete blocks. Never infer a zero cost or presentation for run 10.
+    result.update(supplemental(folder, {**result, "trials.csv": done[:8]}))
+    return result
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
@@ -186,7 +187,6 @@ if __name__ == "__main__":
     a = p.parse_args()
     if not a.report:
         bench.screen("contact", a.folder.resolve(), design(a.screen, a.rounds))
-    tables = report.reconstruct(a.folder)
-    tables.update(supplemental(a.folder, tables))
+    tables = reconstruct(a.folder)
     for name, rows in tables.items():
         write_table(a.folder / name, rows)

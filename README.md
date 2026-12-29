@@ -2,18 +2,29 @@
 
 A macOS benchmark for measuring what happens between a scroll event and a displayed frame. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
 
-## Try the new scrolling path
+## What improved against Scroll
 
-After [building](#build-on-a-mac), run `./lab/build-tools.sh` and `./Smooth.command --power`. Put the pointer over the list, wait two seconds, then flick and let it stop. For a controlled comparison, run `./Smooth.command --record-compare --power --seconds 12`. Record one flick in this view and let it replay five ways. [Mac kit instructions](lab/KIT.md)
+In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, Smooth cut the longest hold near rest from **216.7 to 25.0 ms**. The largest last steps fell from **2.00 to 0.401 physical pixels**. App GPU time for a full replay fell 52% and end footprint fell 25%. CPU time rose 6.6%, whole-GPU power rose 9.3%, and the slowest exact stop took another 48.7 ms. This was one run per path using identical scripted input. Smooth remains experimental.
 
-The new path spends the last small momentum increments over more frames and cancels that response on a fresh touch. In the two 120 Hz replays the longest pause between changed images fell from **158 to 25 ms** compared with Glide. On dense cards it also saved about **59 MiB** of process footprint and **63% of app GPU time**. Whole-GPU power rose 3.8% on cards, and the list lost more contact positions. Smooth remains opt-in.
+**Use the offline review on a work machine.** WindowServer crashed during a later changing-page trial. The cause is unresolved. [Incident and scope](surface/INCIDENT.md) · [Review-only Mac kit](lab/REVIEW.md)
+
+Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
+
+## What repeated
+
+In the two 120 Hz replays the longest pause between changed images fell from **158 to 25 ms** compared with Glide. On dense cards Smooth also saved about **59 MiB** of process footprint and **63% of app GPU time**. Whole-GPU power rose 3.8% on cards, and the list lost more contact positions. For changing list colors the shared index saved about 10% of CPU time and 26% of end footprint on both displays. GPU results depended on placement.
 
 * [How the last pixels moved](surface/stop/REPORT.md) compares 32 extended stops with short settling, Glide, two-drawable acquisition, a private texture and a shared surface. Real Metal readbacks cover 1,586 offsets per Mac.
-* [CPU, GPU, memory and power in a window](surface/REPORT.md) includes process and device readings. The [offscreen comparison](surface/cache/README.md) runs 1,228,800 equal-work passes on two GPUs. The [timing sweep](surface/wake/README.md) includes skips and repeats. Run `python3 -B surface/verify.py` to audit the measurements without a GPU.
+* [CPU, GPU, memory and power in a window](surface/REPORT.md) includes process and device readings. The [offscreen comparison](surface/cache/README.md) runs 1,228,800 equal-work passes on two GPUs. The [timing sweep](surface/wake/README.md) includes skips and repeats.
+* [Changing the page while scrolling](surface/paint/REPORT.md) tests 1 KiB color updates and records actual display submissions during delays on the document queue. [Same viewport on two displays](surface/placement/REPORT.md) separates the effect of screen placement from the content.
 * [Earlier diagnosis of the quiet intervals](floor/REPORT.md#can-a-stop-look-uneven-with-no-missing-drawables) matches 2,443 transitions to actual Metal readbacks. The [wheel probe](physics/README.md#read-the-coast-intervals) distinguishes gaps between input packets from pauses with movement still pending.
 * [How the signed Chrome and Safari builds handle a flick](physics/README.md) follows contact, axis selection, momentum handoff and the final steps in Chrome 159, Safari 26.4 and Safari 27.0.1 on arm64. The [queue checks](physics/README.md#can-a-turn-disappear-before-a-frame) show how opposite movements can cancel. The [layer checks](physics/README.md#where-the-engines-round-the-content-position) distinguish rounding a scroll position from aligning the image on screen. The [local observer](physics/observe.html) accepts real scrolling in the browser. The study includes no generated browser gestures or claims about which browser feels smoother.
 * [What the same pixels cost](floor/REPORT.md) compares opaque geometry, indexed compute, presentation workers and idle memory. Indexed compute saved about 58 MiB in the 120 Hz comparisons. The cards lost more positions, so Glide remains the reference. In a [24-pair study](floor/REPORT.md#a-measured-pause-and-double-step), reported lag fell by one refresh in 324 of 327 wrong-distance steps that had regular display spacing.
 * [Replication on the M4 Pro](floor/REPORT.md#what-repeated-on-the-m4-pro) found that indexed rendering used less whole-GPU energy in all 24 offscreen pairs. It increased list GPU time by 28% even while cutting card GPU time by 27%. [Queue memory](floor/REPORT.md#when-the-memory-saving-appears) explains why counting explicit resources missed much of the difference.
+
+## Live experiments for an isolated session only
+
+These older launchers and the live commands below open windows. They do not have the offline default of `Smooth.command`. Avoid running them on a work desktop. Read the [incident notes](surface/INCIDENT.md) before any live experiment.
 
 After [building](#build-on-a-mac), run `./lab/build-tools.sh`. Use `./WheelProbe.command` to inspect direction changes and slow movement from the trackpad in this view. Use `./Floor.command --bench --cards --power` for a repeatable renderer comparison with optional device-wide power readings. Run `python3 floor/verify.py` to audit the stored measurements without a GPU. [Mac kit instructions](lab/README.md)
 

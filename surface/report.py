@@ -302,7 +302,8 @@ def paired(rows):
     return out
 
 
-def reconstruct(folder):
+def reconstruct(folder, *, interrupted_before=None):
+    """Require the complete plan by default. One documented abort has an exact, audited prefix."""
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     env = json.loads((folder / "environment.json").read_text())
@@ -320,6 +321,7 @@ def reconstruct(folder):
     assert all(a["end"] == b["start"] for a, b in zip(samples, samples[1:]))
     rows, ends, starts, windows = [], [], [], []
     last = 0.0
+    cutoff = None
     for i, block in enumerate(env["schedule"], 1):
         if i % 2 == 1:
             rng.shuffle(order)
@@ -328,6 +330,10 @@ def reconstruct(folder):
         assert order == block
         for label in block:
             trial = f"{label}-{i:02}"
+            if trial == interrupted_before:
+                cutoff = i
+            if cutoff is not None:
+                continue
             m = json.loads((folder / (trial + ".json")).read_text())
             flags = shlex.split(plan["base"] + " " + plan["cases"][label])
             opts = [
@@ -356,6 +362,12 @@ def reconstruct(folder):
     expected = {k["trial"] for k in rows}
     assert expected == {f.stem for f in folder.glob("*-*.json")}
     assert expected == {f.name[:-7] for f in folder.glob("*.csv.gz")}
+    # Keep the complete timing records for all finished processes, even
+    # an unpaired one. Only whole blocks are eligible for comparison.
+    if interrupted_before is not None:
+        assert cutoff is not None and cutoff > 1
+    matched = [r for r in rows if cutoff is None or r["iteration"] < cutoff]
+    assert len(matched) == (plan["rounds"] if cutoff is None else cutoff - 1) * len(order)
     return {
         file: rows
         for file, rows in {
@@ -363,8 +375,8 @@ def reconstruct(folder):
             "tails.csv": ends,
             "starts.csv": starts,
             "windows.csv": windows,
-            "summary.csv": aggregate(rows),
-            "paired.csv": paired(rows),
+            "summary.csv": aggregate(matched),
+            "paired.csv": paired(matched),
         }.items()
         if rows
     }

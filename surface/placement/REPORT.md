@@ -1,5 +1,7 @@
 # The same pixels on each display
 
+For offline verification, use `python3 -B surface/verify.py` at the repository root. Live protocols below are for isolated sessions only. A later test was interrupted by a [WindowServer crash](../INCIDENT.md).
+
 Moving the benchmark between displays changed app GPU duration **by almost a factor of ten**. It had a larger effect than switching from a list to cards on either display. At the same time the display with shorter app GPU durations had *higher* whole-GPU power in seven of eight pairs. This is a reason to compare on the same display and log both quantities.
 
 The M5 Max drove two 120 Hz, 2× Studio Display XDRs. Each combination used a 1531 × 961 drawable, the same indexed Metal 4 kernel, extended settling and the same recorded benchmark fixture. Four launches per combination ran in randomized blocks, reversing the order on alternate blocks. No changes were made to other work on the desktop. [Protocol](PLAN.md) · [Trials](data/contact/trials.csv) · [Paired contrasts](data/contact/contrasts.csv)

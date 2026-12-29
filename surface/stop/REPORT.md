@@ -1,5 +1,7 @@
 # The cost of filling a 158 ms hole
 
+For offline verification, use `python3 -B surface/verify.py` at the repository root. Live protocols below are for isolated sessions only. A later test was interrupted by a [WindowServer crash](../INCIDENT.md).
+
 **The longest interval between different images at the end of a coast fell from 158.3 to 25.0 ms on both tested displays.** At 120 Hz those are 19 and 3 refresh periods. The short response (map) had already fixed large steps, but exhausted the movement from one packet before the next arrived. Lengthening the response for small, widely spaced momentum deltas bought more continuous motion. It cost more submissions than the short response.
 
 [Protocol](PLAN.md) · [Input](../../lab/fixtures/continuous.csv) · [Response function](../../src/Glide.h) · [Window scoring](../report.py) · [Pixel analysis](positions.py)
