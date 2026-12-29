@@ -11,10 +11,15 @@ cp lab/recorded.py lab/continuous.py lab/finish.py lab/fixture.py lab/wake.py la
 cp scripts/analyze.py "$out/scripts/"
 cp lab/fixtures/continuous.csv "$out/lab/fixtures/"
 cp surface/baseline/data/cards/* "$out/surface/baseline/data/cards/"
+for device in m5 m4; do
+    dest="$out/surface/replica/$device"
+    mkdir -p "$dest"
+    cp "surface/replica/$device/trials.csv" "surface/replica/$device/environment.json" "$dest/"
+done
 cp lab/REVIEW.md "$out/README.md"
 git rev-parse HEAD >"$out/REVISION"
 (
     cd "$out"
-    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv scripts/*.py surface/baseline/data/cards/* > REVIEW.sha256
+    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv scripts/*.py surface/baseline/data/cards/* surface/replica/*/* > REVIEW.sha256
     ./Review.command
 )

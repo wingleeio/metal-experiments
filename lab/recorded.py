@@ -123,18 +123,20 @@ def reconstruct(folder=CARDS):
 def describe(results):
     print("Recorded M5 Max  ·  macOS 26.4  ·  120 Hz  ·  1531 × 961 cards")
     print("One replay per path, same 1,129 scheduled packets. No live rendering.\n")
-    print("Path       Clean    Gap ms   Step px   CPU ms   GPU ms   End MiB   GPU mW")
+    print("Path      Clean   Gap ms  Step px  Stop ms   CPU ms   GPU ms   End MiB   GPU mW")
     for r in results:
         gpu = f"{r['gpu_ms']:.1f}" if r["gpu_ms"] is not None else "—"
         gap, step = r["image_gap_ms"], r["image_step_px"]
         print(
-            f"{r['path']:10} {r['clean']}/4  {gap if gap is not None else r['gap_ms']:8.1f} "
-            f" {step if step is not None else r['step_px']:8.3f} {r['cpu_ms']:8.1f} {gpu:>8} {r['end_mib']:9.1f} {r['gpu_mw']:8.0f}"
+            f"{r['path']:9} {r['clean']}/4 {gap if gap is not None else r['gap_ms']:8.1f} "
+            f"{step if step is not None else r['step_px']:8.3f} {r['stop_ms']:8.1f} "
+            f"{r['cpu_ms']:8.1f} {gpu:>8} {r['end_mib']:9.1f} {r['gpu_mw']:8.0f}"
         )
     print(
         """
 Clean counts complete 800 ms contact windows. Gap and step are worst
 across four stops, using hardware readbacks at recorded positions.
+Stop is the slowest time from final movement input to exact rest.
 * Surface has timing for a synchronized edge only. Its movement uses
   positions from the trace. Compositor GPU time is unmeasured.
 CPU and GPU ms cover the entire replay. Power includes all desktop GPU
@@ -145,12 +147,70 @@ The cause is unresolved. Avoid live tests on a work desktop.""".strip("\n")
     )
 
 
+def cache_pairs(folder):
+    """Summarize paired trial totals. The full audit also checks the raw command intervals."""
+    env = json.loads((folder / "environment.json").read_text())
+    trials = read_csv(folder / "trials.csv")
+    arms = "ASBF"
+    assert len(trials) == 32 and not env["meter_status"]
+    assert env["positions"]["S"] == env["positions"]["B"] == env["positions"]["F"]
+    assert env["positions"]["A"] != env["positions"]["S"]
+    assert [[int(r["block"]), r["arm"], int(r["phase"])] for r in trials] == env["order"]
+    fields = ("cpu_ms", "gpu_ms", "gpu_mw", "end_mib", "process_mj")
+    groups = {k: [] for k in arms}
+    for i, r in enumerate(trials, 1):
+        k = r["arm"]
+        assert int(r["index"]) == i and int(r["block"]) == (i - 1) // 4 + 1
+        assert k in groups and len(groups[k]) == (i - 1) // 4
+        assert int(r["frames"]) == (830 if k == "A" else 1091)
+        assert int(r["thermal"]) < 2 and 0.8 <= float(r["energy_coverage"]) <= 1.000001
+        row = [float(r[key]) for key in fields]
+        assert all(math.isfinite(x) and x > 0 for x in row)
+        groups[k].append(row)
+    assert all(len(group) == 8 for group in groups.values())
+    summaries = []
+    for k, group in groups.items():
+        if k not in "BF":
+            continue
+        deltas = [[100.0 * (y - x) / x for x, y in zip(a, b)] for a, b in zip(groups["S"], group)]
+        joint = sum(all(x < 0 for x in row[:4]) for row in deltas)
+        changes = [median(values) for values in zip(*deltas)]
+        power = median(r[2] for r in group)
+        summaries.append((k, changes, joint, power))
+    return env["machine"], env["source"]["KIT.sha256"], median(r[2] for r in groups["S"]), summaries
+
+
+def describe_cache(root):
+    machines = [cache_pairs(root / k) for k in ("m5", "m4")]
+    assert machines[0][1] == machines[1][1]
+    print(
+        """
+Offscreen Metal replay    Same 1,091 positions and request times
+Each cache vs redrawing every position. Median of eight paired changes.
+GPU time includes the local compositor. Power is for the whole GPU.
+The last column counts pairs where CPU time, GPU time, GPU power and end MiB all fell.
+The last percentage is the separate process energy estimate.
+
+Device        Page       CPU     GPU    Power   Memory   Energy   All four""".strip("\n")
+    )
+    for device, _, base, summary in machines:
+        for k, deltas, joint, power in summary:
+            label = "Full" if k == "B" else "Narrow"
+            changes = " ".join(f"{n:+6.1f}%" for n in deltas)
+            print(f"{device:13} {label:6} {changes}    {joint}/8")
+        print(
+            f"  Median GPU mW   Redraw {base:.1f}   Full {summary[0][3]:.1f}   Narrow {summary[1][3]:.1f}"
+        )
+    print("These trials measure costs on the recorded devices. They have no display feedback.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="Write a local frame viewer to a new file.")
     args = parser.parse_args()
     results = reconstruct()
     describe(results["results.csv"])
+    describe_cache(ROOT / "surface/replica")
     if args.html:
         if args.html.exists():
             parser.error("Choose a new filename for the viewer.")

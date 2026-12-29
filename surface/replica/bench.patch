@@ -1,0 +1,89 @@
+--- surface/center/bench.m
++++ build/replica/bench.m
+@@ -24,7 +24,7 @@
+ static Tick rows[Capacity];
+ static unsigned count;
+ static double duration;
+-static BOOL cached, center, validation, sweep;
++static BOOL cached, center, validation, sweep, redraw;
+ static Renderer *source;
+ static MeasuredQueue *meter;
+ static id<MTLDevice> device;
+@@ -48,7 +48,7 @@
+         Tick *r = rows + i;
+         assert(scanf("%lf%u", &r->due, &r->q) == 2 && r->due >= 0 && r->due > prior && r->due < duration &&
+                r->q < (PERIOD << 16));
+-        if (!cached || sweep) assert(!(r->q & 65535u));
++        if ((!cached && !redraw) || sweep) assert(!(r->q & 65535u));
+         prior = r->due;
+     }
+     char c;
+@@ -77,7 +77,7 @@
+ }
+ static void prepareSource(void) {
+     @autoreleasepool {
+-        source = make(cached ? GlideMap : Retained);
++        source = make((cached || redraw) ? GlideMap : Retained);
+         device = source->device;
+         if (cached) {
+             image[0] = paintBands(source, &page, &bands, limit);
+@@ -105,7 +105,8 @@
+                                                                   height:H
+                                                                mipmapped:NO];
+             d.storageMode = MTLStorageModeShared;
+-            d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
++            d.usage = MTLTextureUsageShaderRead |
++                      (redraw ? MTLTextureUsageShaderWrite : MTLTextureUsageRenderTarget);
+             frame[k] = [device newTextureWithDescriptor:d iosurface:image[k] plane:0];
+             assert(frame[k]);
+         }
+@@ -198,11 +199,11 @@
+         id<MTLCommandBuffer> cmd = [caQueue commandBuffer];
+         assert(cmd && [source encode:cmd
+                                 into:frame[k]
+-                              offset:r->q >> 16
++                              offset:redraw ? ((r->q << 16) | (r->q >> 16)) : r->q >> 16
+                                scene:0
+                           generation:0
+                                 slot:k
+-                                mode:Retained]);
++                                mode:redraw ? GlideMap : Retained]);
+         [cmd encodeSignalEvent:meter->ready value:++meter->sequence];
+         r->encoded = CACurrentMediaTime();
+         [cmd commit];
+@@ -356,7 +357,7 @@
+     // The same fractional phase in the 120 Hz absolute clock for each
+     // process in one block. No claim about the physical display phase.
+     double period = rate / 120.;
+-    uint64_t origin = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 12.) * period);
++    uint64_t origin = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 8.) * period);
+     MemoryUsage pre = memoryUsage();
+     recordedTime(timer, origin);
+     struct rusage_info_v6 before = account();
+@@ -411,12 +412,13 @@
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+         if ((argc != 3 && argc != 5) || !chooseShape("6") || strlen(argv[1]) != 1 ||
+-            !strchr("ABCDEF", argv[1][0]))
++            !strchr("ASBF", argv[1][0]))
+             return 2;
+         char arm = argv[1][0];
+-        cached = arm != 'A';
+-        center = arm == 'E' || arm == 'F';
+-        limit = arm == 'C' || arm == 'E' ? 2 : arm == 'D' || arm == 'F' ? 4 : 0;
++        redraw = arm == 'S';
++        center = arm == 'F';
++        cached = arm == 'B' || center;
++        limit = center ? 4 : 0;
+         sweep = !strcmp(argv[2], "sweep");
+         validation = sweep || !strcmp(argv[2], "audit");
+         if (argc == 5) {
+@@ -440,7 +442,7 @@
+         if (!validation) {
+             char *tail = NULL;
+             unsigned long n = strtoul(argv[2], &tail, 10);
+-            if (!*argv[2] || *tail || n >= 12) return 2;
++            if (!*argv[2] || *tail || n >= 8) return 2;
+             phase = (unsigned)n;
+         }
+         if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) ||

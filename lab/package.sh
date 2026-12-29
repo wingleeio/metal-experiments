@@ -25,6 +25,11 @@ cp floor/build.sh floor/context.sh floor/context.m floor/work.m floor/work.py fl
 cp floor/check.sh floor/check-link.sh floor/ledger.sh floor/ledger.m floor/pixels.m floor/stop_pixels.h floor/stop-offsets.txt floor/atlas.sh floor/atlas_control.h "$kit/floor/"
 cp lab/fixtures/continuous.csv "$kit/lab/fixtures/"
 cp surface/baseline/data/cards/* "$kit/surface/baseline/data/cards/"
+for device in m5 m4; do
+    dest="$kit/surface/replica/$device"
+    mkdir -p "$dest"
+    cp "surface/replica/$device/trials.csv" "surface/replica/$device/environment.json" "$dest/"
+done
 cp surface/check.sh surface/pixels.m "$kit/surface/"
 cp surface/paint/check.sh surface/paint/pixels.m "$kit/surface/paint/"
 cp tests/long.c tests/cadence.c tests/spans.c tests/glide.m tests/coast.c tests/gesture.c tests/flick.m "$kit/tests/"
@@ -36,7 +41,7 @@ cp lab/recorded.py lab/energy.m lab/continuous.py lab/wake.py lab/finish.py lab/
 } > "$kit/REVISION"
 (
     cd "$kit"
-    shasum -a 256 REVISION README.md Scroll.command Compare.command Glide.command Review.command Smooth.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* surface/*.* surface/paint/*.* surface/baseline/data/cards/* physics/*.* physics/data/* \
+    shasum -a 256 REVISION README.md Scroll.command Compare.command Glide.command Review.command Smooth.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* surface/*.* surface/paint/*.* surface/baseline/data/cards/* surface/replica/*/* physics/*.* physics/data/* \
         build/libscroll.a build/scroll.h build/scroll.metallib > KIT.sha256
 )
 printf 'Kit directory %s\nRun ./link.sh and ./check-glide.sh in that folder on the other Mac.\n' "$kit"
