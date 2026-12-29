@@ -47,7 +47,7 @@ class CurveTests(unittest.TestCase):
 
     def test_actual_inspection_and_mutation(self):
         a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
-        self.assertEqual(evidence.verify(a, b, c), (43, 25, 11))
+        self.assertEqual(evidence.verify(a, b, c), (49, 29, 11))
         c["unique_results"][0]["setting_q16"] -= 1
         with self.assertRaisesRegex(ValueError, "midpoint"):
             evidence.verify(a, b, c)
@@ -61,7 +61,7 @@ class CurveTests(unittest.TestCase):
 
     def test_manifest_is_limited_to_reviewed_release_roots(self):
         data = evidence.read("sources.json")
-        self.assertEqual(evidence.sources(data), 31)
+        self.assertEqual(evidence.sources(data), 33)
         for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
             with self.assertRaises(ValueError):
                 evidence.sources({**data, key: "1" * 64}, folder=None)

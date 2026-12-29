@@ -104,6 +104,8 @@ def handoff_checks(path, read):
         ignored = tag("MouseWheelPhaseHandler Ignored", unique=False)
         send = tag("MouseWheelPhaseHandler::SendSyntheticWheelEventWithPhaseEnded")
         ack = tag("MouseWheelEventQueue::ProcessMouseWheelAck")
+        start_tag = tag("InputHandlerProxy::HandleGestureScrollBegin")
+        predictor_tag = tag("ScrollPredictor::ResampleScrollEvents")
         init = timeout_store(data, text)
 
     def block(address, byte_count):
@@ -214,6 +216,60 @@ def handoff_checks(path, read):
             "ccmp w11, #0x10, #0x4, ne",
         ),
     }
+    # The trace labels for compositor begin and per-event resampling
+    # identify different functions. Follow begin's trace return, its reset
+    # helper, and the separate guarded synthetic-update call to the latter.
+    entry = to(block(start_tag + 24, 4)[start_tag + 24], "b")
+    first = block(entry, 20)
+    reset_ptr = to(first[entry + 12], "bl")
+    reset = block(reset_ptr, 20)
+    synthetic_call = start_tag - 0x540
+    caller = block(synthetic_call - 0x24, 0x2C)
+    target = to(caller[synthetic_call], "bl")
+    generate = block(target, 0x128)
+    resample = to(generate[target + 0x124], "bl")
+    event = block(resample, 0x6C)
+    branch = to(event[resample + 0x64], "cbnz w0,")
+    slot = unique(q, "str w11, [sp, #0x180]")
+    checks.update(
+        {
+            "wheel_ack_touchpad_event_device": contains(
+                q,
+                "add x10, sp, #0xe0",
+                "stp x22, x12, [sp, #0xe0]",
+                "str s1, [sp, #0x140]",
+                "str s0, [sp, #0x144]",
+            )
+            and q[slot - 4] == "mov w11, #0x1",
+            "gesture_begin_reset_requires_device_two": (
+                first[entry] == "ldr x0, [x20, #0xa8]"
+                and to(first[entry + 4], "cbz x0,") == entry + 16
+                and first[entry + 8] == "mov x1, x19"
+                and list(reset.values())[:4]
+                == ["ldr w8, [x1, #0xa0]", "cmp w8, #0x2", "cset w8, eq", "strb w8, [x0, #0x60]"]
+            ),
+            "synthetic_update_same_predictor_and_gate": (
+                caller[synthetic_call - 0x24] == "ldr x0, [x19, #0xa8]"
+                and generate[target + 0x1C] == "ldrb w8, [x0, #0x60]"
+                and to(generate[target + 0x20], "cbnz w8,") == target + 0x48
+                and generate[target + 0x24] == "mov x20, #0x0"
+                and generate[target + 0x28] == "mov x0, x20"
+                and generate[target + 0x44] == "ret"
+                and to(generate[target + 0x60], "cbz w0,") == target + 0x24
+            ),
+            "synthetic_update_device_and_resampling_trace": (
+                contains(
+                    generate,
+                    "mov x22, x3",
+                    "str w22, [sp, #0x108]",
+                    "add x3, sp, #0x68",
+                    "mov w5, #0x1",
+                )
+                and "ldp s0, s1, [x3, #0x60]" in event.values()
+                and branch + 0x18 == predictor_tag
+            ),
+        }
+    )
     return checks
 
 

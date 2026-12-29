@@ -58,8 +58,8 @@ def verify(signals, testing, comparison):
         "continuous CG fields",
     )
     counts = (
-        signatures(safari, "Safari", 43),
-        signatures(chrome, "Chrome", 25),
+        signatures(safari, "Safari", 49),
+        signatures(chrome, "Chrome", 29),
         signatures(other, "comparison", 11),
     )
     target = [safari["fallback_curve"][k] for k in curves.NAMES]
@@ -90,7 +90,7 @@ def verify(signals, testing, comparison):
 
 
 def sources(files, folder=None, online=False):
-    require(len(files) >= 31, "full source manifest")
+    require(len(files) >= 33, "full source manifest")
     for url, digest in files.items():
         base = next((b for b in BASES if url.startswith(b)), None)
         require(base is not None and re.fullmatch("[a-f0-9]{64}", digest), "release URL and digest")

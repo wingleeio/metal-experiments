@@ -370,6 +370,68 @@ def gain_and_edges(app, w, c):
     }
 
 
+def tail_checks(wheel, consume, display):
+    # These sequences are confined to this installed WebKit build. The same
+    # structure offsets must be written in the builder and read during service.
+    def adjacent(ops, *tokens):
+        return any(
+            all(ops[i + j].startswith(prefix) for j, prefix in enumerate(tokens))
+            for i in range(len(ops) - len(tokens) + 1)
+        )
+
+    def both_components(branch):
+        return any(
+            a == "fcmp s3, s0" and b.startswith(branch) and c == "fcmp s12, s0" and b == d
+            for a, b, c, d in zip(wheel, wheel[1:], wheel[2:], wheel[3:])
+        )
+
+    def gap(current, extra, source):
+        # The conditional select is an unsigned max. The complement and add
+        # implement maxGap - currentGap - 1 while the same input is pending.
+        return (
+            adjacent(wheel, f"sub {extra}, {extra}, #0x1", f"add {current}, {current}, #0x1")
+            and adjacent(
+                wheel,
+                f"cmp w9, {current}",
+                f"csel w8, w9, {current}, hi",
+                f"cmp {current}, w9",
+                "b.hs ",
+                f"mvn w9, {current}",
+                f"add {extra}, w8, w9",
+                f"add {current}, {current}, #0x1",
+            )
+            and adjacent(wheel, f"mov {extra}, #0x0", f"add {source}, {source}, #0x1")
+        )
+
+    return {
+        "tail_two_components_same_gate_and_loop": both_components("b.pl ") and both_components("b.gt "),
+        "tail_round_and_subtract_carry_per_axis": contains(
+            wheel, "fadd s12, s2, s0", "fadd s11, s0, s1", "frinta s0, s12", "frinta s0, s11"
+        )
+        and adjacent(wheel, "fsub s1, s12, s8", "fsub s0, s11, s9", "stp s0, s1, [sp, #0x4c]"),
+        "tail_two_minimum_gap_accumulators": gap("w28", "w25", "x22") and gap("w27", "w24", "x26"),
+        "tail_switch_on_builder_delay": "str d0, [x19, #0x320]" in wheel
+        and adjacent(consume, "fsub d0, d0, d1", "ldr d1, [x19, #0x320]", "fcmp d0, d1", "b.pl "),
+        "before_tail_interpolate_reference_pair": close(literals(WK, "__const", consume), 1 / 60)
+        and contains(consume, "fdiv d0, d0, d1", "fcvtmu x9, s0", "fsub.2s", "fmla.2s"),
+        "tail_one_paired_read_per_matching_refresh": count(display, "consumeDeltaForCurrentTime") == 1
+        and adjacent(display, "cmp w20, w0", "b.ne ")
+        and "str w8, [x19, #0x31c]" in wheel
+        and adjacent(
+            consume,
+            "ldr w8, [x19, #0x328]",
+            "ldr w9, [x19, #0x31c]",
+            "cmp w9, w8",
+            "b.ls ",
+            "add w9, w8, #0x1",
+            "str w9, [x19, #0x328]",
+            "ldr x9, [x19, #0x310]",
+            "add x8, x9, x8, lsl #3",
+            "ldp s0, s1, [x8]",
+        ),
+    }
+
+
 def safari_checks(files):
     s, app, w, c = files
     wrapper = select(s, "BrowserWKView scrollWheel:")
@@ -486,6 +548,7 @@ def safari_checks(files):
         "gain_literals_and_two_axis_calls": close(values, -955 / 65536)
         and close(values, 98369 / 65536)
         and count(wheel, "ScrollingAccelerationCurve18accelerationFactor") == 2,
+        **tail_checks(wheel, consume, display),
         "tail_6_and_half": count(wheel, r"^fmov s\d+, #6\.0+$") >= 1
         and count(wheel, r"^fmov s\d+, #0\.50+$") >= 1,
         "two_sort_directions": contains(wheel, "sort", "greaterIvE", "lessIffE"),
