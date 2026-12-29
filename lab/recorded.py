@@ -257,6 +257,56 @@ def describe_handoff(root):
     print("These images have no screen feedback. Input still in the queue can delay the stop.")
 
 
+def describe_delivery(root):
+    print("\nAll 1,129 events delivered individually    Offscreen Metal and local composition")
+    print("Same 1,215 samples. On input vs full redraw, median of eight paired changes.")
+    print("Device            CPU     GPU    Power   Memory   Energy    Early     Over 8.33 ms")
+    kits = []
+    for device in ("m5", "m4"):
+        folder = root / "cost" / device
+        meta = json.loads((folder / "environment.json").read_text())
+        rows = read_csv(folder / "trials.csv")
+        kits.append(meta["source"]["KIT.sha256"])
+        assert not meta["meter_status"] and len(rows) == 32
+        assert [[int(r["block"]), r["arm"], int(r["phase"])] for r in rows] == meta["order"]
+        assert len({meta["images"][k]["sha256"] for k in "BJR"}) == 1
+        assert all(meta["images"][k]["count"] == 1215 for k in "SBJR")
+        groups = {k: [r for r in rows if r["arm"] == k] for k in "SBJR"}
+        for k, group in groups.items():
+            assert [int(t["block"]) for t in group] == list(range(1, 9))
+            for t in group:
+                assert (int(t["events"]), int(t["contacts"]), int(t["frames"])) == (1129, 796, 1215)
+                assert int(t["thermal"]) < 2 and float(t["energy_coverage"]) >= 0.8
+                assert int(t["updates"]) == dict(S=1215, B=1455, J=1222, R=1222)[k]
+                assert 0 <= int(t["curves_before"]) <= int(t["curves"]) == (25 if k in "JR" else 0)
+        a, b = groups["S"], groups["R"]
+        fields = ("cpu_ms", "gpu_ms", "gpu_mw", "end_mib", "process_mj")
+        deltas = [
+            median(100 * (float(y[key]) - float(x[key])) / float(x[key]) for x, y in zip(a, b))
+            for key in fields
+        ]
+        early = sum(int(t["curves_before"]) for t in b)
+        late = [sum(int(t["past_period"]) for t in z) for z in (a, b)]
+        changes = " ".join(f"{n:+6.1f}%" for n in deltas)
+        print(f"{meta['machine']:13} {changes}   {early:3}/200    {late[0]} -> {late[1]}")
+        energy = sum(float(s["gpu_mj"]) > float(r["gpu_mj"]) for s, r in zip(a, b))
+        print(f"  Less whole-GPU energy in {energy}/8 blocks. Includes all GPU clients.")
+    assert len(set(kits)) == 1
+    print("Early counts animation flushes before their intended sample in host time.")
+    stops = read_csv(root / "data/endpoints.csv")
+    for k, name in (("J", "Callback"), ("R", "On input")):
+        gated = [
+            s
+            for s in stops
+            if s["arm"] == k and s["scenario"].split("-")[-1] in ("5", "10", "20", "50")
+        ]
+        assert len(gated) == 32
+        count = sum(int(s["added"]) == 0 for s in gated)
+        cost = max(float(s["exact_ms"]) for s in gated)
+        print(f"{name:9} {count:2}/32 stops on schedule with 5–50 ms pauses, slowest {cost:.2f} ms.")
+    print("Pauses start 1 ms before the next local sample. There is no screen feedback.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="Write a local frame viewer to a new file.")
@@ -265,6 +315,7 @@ if __name__ == "__main__":
     describe(results["results.csv"])
     describe_cache(ROOT / "surface/replica")
     describe_handoff(ROOT / "surface/relay/paired")
+    describe_delivery(ROOT / "surface/arrival")
     if args.html:
         if args.html.exists():
             parser.error("Choose a new filename for the viewer.")

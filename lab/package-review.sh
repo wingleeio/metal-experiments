@@ -18,13 +18,18 @@ for device in m5 m4; do
     dest="$out/surface/relay/paired/$device"
     mkdir -p "$dest"
     cp "surface/relay/paired/$device/trials.csv" "surface/relay/paired/$device/environment.json" "$dest/"
+    dest="$out/surface/arrival/cost/$device"
+    mkdir -p "$dest"
+    cp "surface/arrival/cost/$device/trials.csv" "surface/arrival/cost/$device/environment.json" "$dest/"
 done
+mkdir -p "$out/surface/arrival/data"
+cp surface/arrival/data/endpoints.csv "$out/surface/arrival/data/"
 mkdir -p "$out/surface/relay/paired/stalls"
 cp surface/relay/paired/stalls/blocked.csv "$out/surface/relay/paired/stalls/"
 cp lab/REVIEW.md "$out/README.md"
 git rev-parse HEAD >"$out/REVISION"
 (
     cd "$out"
-    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv scripts/*.py surface/baseline/data/cards/* surface/replica/*/* surface/relay/paired/*/* > REVIEW.sha256
+    shasum -a 256 REVISION README.md Review.command lab/*.py lab/*.html lab/fixtures/*.csv scripts/*.py surface/baseline/data/cards/* surface/replica/*/* surface/relay/paired/*/* surface/arrival/cost/*/* surface/arrival/data/endpoints.csv > REVIEW.sha256
     ./Review.command
 )
