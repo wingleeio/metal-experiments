@@ -50,6 +50,10 @@ Counts are totals across four launches. Durations, peak percentiles, end footpri
 * **Other choices**. The worker can block for a drawable off the UI thread. It started movement faster on both displays. The private image bought little on cards for 18 MiB more. Surface cut end footprint substantially but startup still allocates GPU resources. Only its edge has timing feedback.
 * **Constant motion**. With filters inactive, [cards](data/clock1/summary.csv) had zero gaps and 3,584 positive reports on map, with one gap for Glide. The [list](data/clock0/summary.csv) had 22 gaps on map and one for Glide. Both results differ materially from the [earlier clock run](../REPORT.md). A single run is an unreliable selection rule.
 
+## Critical path
+
+Median of the four launch P99s for extended was 82 µs on the list and 76 µs on cards from the display callback through submission. Both fit the 300 µs CPU target. For app GPU duration the corresponding P99s were 1,497 and 52 µs. Only cards fit the 500 µs GPU target. The list still had 261 zero times out of 4,390 submissions across the whole replay. Cards had 63 of 4,393. Both had zero measured returns past the presentation deadline. A timestamped skip is charged separately from an input position absent in a scored interval. These results rule out describing the result as consistently meeting a 0.1% miss target.
+
 ## Irregular input
 
 The [separate mixed replay](data/mixed1/summary.csv) has 16 stops per case across four launches. Extended had no steps over one pixel and a worst gap of 16.67 ms. Glide had two large steps and a 25 ms gap. Short map had six large steps. Extended got 1,469 positive and 74 zero reports against Glide's 1,500 and 60. First motion took 54.6 ms against 46.3. Paired app GPU time fell 63.6% while whole-GPU energy per positive report fell just 0.5%, with improvements in two pairs. This test includes failed presentations even when the final endpoint was correct.

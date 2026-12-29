@@ -252,3 +252,50 @@ class LauncherTests(unittest.TestCase):
             self.assertTrue((folder / "Trace.html").is_file())
             edge = view.read_trial(folder / "surface-01.json")
             self.assertTrue(all(r.get("gpu") is None for r in edge["frames"]))
+
+            with (folder / "replays.csv").open() as f:
+                comparisons = list(csv.DictReader(f))
+                self.assertEqual(len(comparisons), 5)
+                self.assertEqual(comparisons[-1]["feedback"], "edge")
+                self.assertEqual(comparisons[-1]["gpu_ms"], "")
+                self.assertTrue(all(not r["gpu_mw"] for r in comparisons))
+            with (folder / "vs-glide.csv").open() as f:
+                self.assertEqual({r["label"] for r in csv.DictReader(f)}, {"raw", "map", "extended"})
+
+            cases.clear()
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["manual.py", "--smooth", "--bench", "--cards", "--rounds", "2", "--against-glide"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(cases, ["glide", "extended", "extended", "glide"])
+            (paired,) = [d for d in (root / "results").iterdir() if d.is_dir() and d != folder]
+            with (paired / "vs-glide.csv").open() as f:
+                comparison = {r["metric"]: r for r in csv.DictReader(f)}
+                self.assertEqual(comparison["gpu_ms"]["pairs"], "2")
+                self.assertEqual(comparison["gpu_ms"]["lower"], "2")
+                self.assertEqual(comparison["end_mib"]["lower"], "2")
+                self.assertLess(float(comparison["gap_ms"]["median_change_pct"]), -70)
+                self.assertNotIn("gpu_mw", comparison)
+            self.assertTrue((paired / "glide-02.json").exists())
+            self.assertIn("Round 2", (paired / "Report.txt").read_text())
+
+    def test_capture_only_happens_once(self):
+        import paired_replay
+
+        self.assertEqual(
+            paired_replay.schedule(["capture", "glide", "extended"], 4),
+            [
+                ["capture", "glide", "extended"],
+                ["extended", "glide"],
+                ["glide", "extended"],
+                ["extended", "glide"],
+            ],
+        )

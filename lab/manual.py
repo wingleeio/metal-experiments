@@ -174,19 +174,20 @@ def measure(folder, exe, source, label, flags, iteration=1):
     return meta, zipped
 
 
-def measured_trial(folder, exe, source, label, flags, use_meter):
+def measured_trial(folder, exe, source, label, flags, use_meter, iteration=1):
     if not use_meter:
-        return measure(folder, exe, source, label, flags)
+        return measure(folder, exe, source, label, flags, iteration)
     from score import power
 
-    path = folder / (label + ".energy.csv")
+    name = label if iteration == 1 else f"{label}-{iteration:02}"
+    path = folder / (name + ".energy.csv")
     meter = ROOT / "build/energy"
     if not meter.is_file():
         raise SystemExit("Build the optional meter with ./lab/build-tools.sh or the kit's ./link.sh.")
     with path.open("x") as out:
         sampler = sp.Popen([meter], stdout=out)
         try:
-            m, zipped = measure(folder, exe, source, label, flags)
+            m, zipped = measure(folder, exe, source, label, flags, iteration)
         finally:
             sampler.terminate()
             status = sampler.wait(timeout=8)
@@ -307,6 +308,18 @@ def main():
     backend.add_argument(
         "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
     )
+    p.add_argument(
+        "--rounds",
+        type=int,
+        choices=[1, 2, 4, 6],
+        default=1,
+        help="Repeat the Smooth replay in alternating order. Record only once.",
+    )
+    p.add_argument(
+        "--against-glide",
+        action="store_true",
+        help="Limit a Smooth replay to Glide and the selected candidate.",
+    )
     opts = p.parse_args()
     opts.smooth |= opts.surface
     opts.filter = opts.filter or ("extend" if opts.smooth else "paced")
@@ -348,6 +361,10 @@ def main():
     if opts.bench:
         opts.replay = ROOT / "lab/fixtures/continuous.csv"
     personal = opts.record_compare or bool(opts.replay)
+    if (opts.rounds > 1 or opts.against_glide) and not (opts.smooth and personal):
+        p.error("Use Smooth.command with --bench, --record-compare or --replay for paired rounds.")
+    if opts.against_glide and opts.surface:
+        p.error("Edge feedback is outside the paired whole-window comparison.")
     seconds = (
         opts.seconds
         if opts.seconds is not None
@@ -409,6 +426,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
             labels.append("worker")
         else:
             labels = ["worker"]
+    if opts.against_glide:
+        labels = ["glide", "worker" if opts.on_demand else primary]
     if opts.record_compare:
         labels.insert(0, "capture")
     label = "local" if personal else "compare" if opts.compare else labels[0]
@@ -437,9 +456,14 @@ def execute(p, opts, personal, seconds, exe, display, out):
         events = gesture.packets(opts.replay)
         motion.write_bytes(opts.replay.read_bytes())
         seconds = max(seconds, events[-1][0] * 1e-6 - 2)
+    schedule = [labels]
+    if opts.smooth and personal:
+        import paired_replay
+
+        schedule = paired_replay.schedule(labels, opts.rounds)
     env = dict(
         suite=source,
-        schedule=[labels],
+        schedule=schedule,
         displays=info,
         macos=sp.check_output(["sw_vers", "-productVersion"], text=True).strip(),
         executable=sha(exe),
@@ -455,7 +479,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
             f"The worker path uses {opts.on_demand} drawables and assumes 120 Hz. A variable panel can change cadence."
         )
     if opts.compare or personal:
-        print("Launch order    " + " → ".join(labels))
+        for block, order in enumerate(schedule, 1):
+            print(f"Launch order {block}    " + " → ".join(order))
     if opts.record_compare:
         print("Record once, then take your hands off the trackpad for the automatic replays.")
         print("Only this view’s relative timing, vertical positions and phases go into motion.csv.")
@@ -473,7 +498,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
         print("The program supplies the motion. No trackpad input is required.")
     print("Saving to", folder, flush=True)
     records = []
-    for label in labels:
+    launches = [(i, label) for i, order in enumerate(schedule, 1) for label in order]
+    for iteration, label in launches:
         candidate = (not opts.floor and label != "raw") or label in ("floor", "capture", "worker")
         mode = "retained" if label == "raw" else opts.mode if candidate else "glide-linear"
         replay = personal and label != "capture"
@@ -539,9 +565,11 @@ def execute(p, opts, personal, seconds, exe, display, out):
         if label != "raw":
             flags += ["--filter", active_filter]
         print(
-            f"Running {label}   {mode}" + (f"   {active_filter}" if label != "raw" else ""), flush=True
+            f"Running {label}   {mode}   round {iteration}"
+            + (f"   {active_filter}" if label != "raw" else ""),
+            flush=True,
         )
-        records.append(measured_trial(folder, exe, source, label, flags, opts.power))
+        records.append(measured_trial(folder, exe, source, label, flags, opts.power, iteration))
         if label == "capture":
             if not records[-1][0]["inputs"]:
                 raise SystemExit(
@@ -555,8 +583,15 @@ def execute(p, opts, personal, seconds, exe, display, out):
         tag = meta["label"].upper()
         if "--filter" in meta["args"]:
             tag += "    Momentum filter " + analyze.arg(meta["args"], "--filter", "")
+        summary = summaries[meta["label"]]
+        if opts.rounds > 1:
+            tag += f"    Round {meta['iteration']}"
+            with gzip.open(zipped, "rt") as f:
+                trace = [{k: float(v) for k, v in t.items()} for t in csv.DictReader(f)]
+            metrics, samples = analyze.analyze(meta, trace)
+            summary = analyze.summarize([metrics], {meta["label"]: samples})[0]
         lines.append(tag)
-        lines.append(report(summaries[meta["label"]], meta, zipped))
+        lines.append(report(summary, meta, zipped))
         if opts.inspect_input:
             import wheel_fields
 
@@ -587,6 +622,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
         )
     if personal:
         lines.extend(gesture.compare(folder, records, motion))
+        if opts.smooth:
+            lines[:0] = paired_replay.compare(folder, records, motion)
     if opts.bench and hz == 120:
         import continuous
         import wake
@@ -604,7 +641,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
             turns.append(turn)
             times = [v["move_ms"] for v in launches if v["success"]]
             lines.append(
-                f"{meta['label'].upper()}    Clean fixed 120 Hz contact windows {sum(x['clean'] for x in strokes)}/{len(strokes)}    Shortfall {sum(x['shortfall'] for x in strokes)}    Step errors over 1 px {sum(x['bad_step'] for x in strokes)}"
+                f"{meta['trial'].upper()}    Clean fixed 120 Hz contact windows {sum(x['clean'] for x in strokes)}/{len(strokes)}    Shortfall {sum(x['shortfall'] for x in strokes)}    Step errors over 1 px {sum(x['bad_step'] for x in strokes)}"
             )
             turn_ms = f"{turn['turn_ms']:.1f} ms" if turn["observed"] else "unconfirmed"
             delay = f"{max(times):.1f} ms" if times else "unconfirmed"
