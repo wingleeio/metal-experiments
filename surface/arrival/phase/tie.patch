@@ -1,0 +1,13 @@
+--- Arrival.h
++++ build/guard/Arrival.h
+@@ -55,7 +55,9 @@
+         if (c->tick > (INT64_C(1) << 46) - n) return false;
+         tick = c->tick + n;
+         target = c->sample + (double)n / RelayHz;
+-        if (tick <= s->tick || target - now < .001 || target - now > 1. / RelayHz + 1.e-8) return false;
++        // An input can coincide with a scheduled sample. Do not
++        // spend the first key twice by assigning the next period.
++        if (tick <= s->tick || target - now < .001 || target - now >= 1. / RelayHz - .000001) return false;
+         // The owner has fallen behind. A delivery must not advance its
+         // unsampled manual state by more than the callback would.
+         if (relayNeedsTick(s) && tick != s->tick + 1) return false;

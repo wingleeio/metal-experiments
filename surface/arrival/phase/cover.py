@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse, subprocess, sys
+from random import Random
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -17,13 +18,18 @@ OTHER = (-4000, -2000, -250, 1000, 3000)
 
 
 def compile_owner(folder, arm):
-    if arm not in "CE":
+    if arm not in "CEFG":
         return prepare.native(folder, arm)
-    prepare.prepare(folder, PAIRS[arm])
+    prepare.prepare(folder, dict(C="P", E="D", F="P", G="D")[arm])
+    if arm in "FG":
+        arrival = folder / "Arrival.h"
+        prior = folder / "before.h"
+        arrival.rename(prior)
+        prepare.package.modify(arrival, prior, HERE / "tie.patch")
     relay = folder / "Relay.h"
     old = folder / "uncovered.h"
     relay.rename(old)
-    prepare.package.modify(relay, old, HERE / "cover.patch")
+    prepare.package.modify(relay, old, HERE / ("cover.patch" if arm in "CE" else "risk.patch"))
     flags = ["cc", "-std=c11", "-O3", "-Wall", "-Wextra", "-Werror", f"-I{folder}"]
     binary = folder / "replay"
     for src in (HERE / "check.c", ROOT / "tests/arrival.c", folder / "replay.c"):
@@ -33,25 +39,32 @@ def compile_owner(folder, arm):
     return binary
 
 
-def compare_all(folder, write=False):
+def compare_all(folder, write=False, boundary=False):
+    arms = "RFG" if boundary else ARMS
+    refs = dict.fromkeys(arms, "R") if boundary else PAIRS
     if not __debug__:
         raise RuntimeError("Use assertions")
     if write:
         folder.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory() as d:
-        bins = {k: compile_owner(Path(d) / k, k) for k in ARMS}
+        bins = {k: compile_owner(Path(d) / k, k) for k in arms}
         phase = []
-        for k in "CE":
+        for k in "FG" if boundary else "CE":
             b = bins[k]
             interrupt.exercise(b)
             checks = clock.phases(b)
             phase.extend(dict(arm=k, **r) for r in checks)
             print(k, checks[0], checks[1], flush=True)
         compare.table(folder / "phases.csv", phase, write)
-        for second, name, offsets in [(False, "first", compare.OFFSETS), (True, "second", OTHER)]:
-            rows = compare.held(bins, offsets, second, True, PAIRS)
+        sets = [(False, "first", compare.OFFSETS, None), (True, "second", OTHER, None)]
+        if boundary:
+            rng = Random(482107)
+            phases = rng.sample(range(8333), 8)
+            sets.append((False, "third", rng.sample(range(-5000, 6001), 5), phases))
+        for second, name, offsets, phases in sets:
+            rows = compare.held(bins, offsets, second, True, refs, phases)
             compare.table(folder / (name + ".csv"), rows, write)
-            scores = list(compare.totals(rows, ARMS))
+            scores = list(compare.totals(rows, arms))
             for result in scores:
                 selected = [
                     r
@@ -77,7 +90,9 @@ def compare_all(folder, write=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("folder", type=Path, nargs="?", default=HERE / "coverage")
+    p.add_argument("folder", type=Path, nargs="?", default=None)
     p.add_argument("--write", action="store_true")
+    p.add_argument("--boundary", action="store_true")
     args = p.parse_args()
-    compare_all(args.folder, args.write)
+    out = args.folder or HERE / ("boundary" if args.boundary else "coverage")
+    compare_all(out, args.write, args.boundary)

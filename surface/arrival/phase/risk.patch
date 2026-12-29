@@ -1,0 +1,14 @@
+--- Relay.h
++++ build/guard/Relay.h
+@@ -42,7 +42,10 @@
+     bool slow = false;
+     for (unsigned i = 0; i < sample->count; i++) {
+         PendingDelta d = sample->deltas[i];
+-        if (d.finalStep || d.duration > 8. / RelayHz)
++        // Two consecutive steps of this size cannot both wait
++        // behind the position cap. Preserve other short responses.
++        bool risk = d.duration >= 8. / RelayHz - .000002 && 2. * fabs(d.distance) > 3.5;
++        if (d.finalStep || d.duration > 8. / RelayHz || risk)
+             slow = true;
+         else if (!state->acceptOverlap)
+             return false;

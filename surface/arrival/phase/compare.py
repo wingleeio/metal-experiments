@@ -87,7 +87,7 @@ def leg(samples, spec, phase):
     return score, dict(steps)
 
 
-def held(bins, offsets=OFFSETS, half=False, wider=False, references=None):
+def held(bins, offsets=OFFSETS, half=False, wider=False, references=None, phases=None):
     if references is None:
         references = {"R": "R", "P": "R", "D": "P"}
     rows = []
@@ -95,8 +95,7 @@ def held(bins, offsets=OFFSETS, half=False, wider=False, references=None):
         specs = list(leg_data(name))
         assert len(specs) == 4
         broad = list(leg_data(name, 400000)) if wider else []
-        for i in range(8):
-            phase = 8333 * (2 * i + int(half)) // 16
+        for phase in phases or [(8333 * (2 * i + int(half)) // 16) for i in range(8)]:
             baseline = next(clock.evaluate([clock.timeline(name, phase)], bins["R"]))
             expected = [leg(baseline, s, phase)[0]["tick"] for s in specs]
             for offset in offsets:
