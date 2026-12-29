@@ -1,0 +1,3 @@
+control,cache,frames,integer,identical,max_projection_difference_px,new_offsets,extra_repeats_at_new_offsets,additional_changes_at_same_offset,reversed_over_004
+A,B,830,830,830,0.0,818,0,0,0
+C,D,1091,624,666,0.003036,1079,0,1,0

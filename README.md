@@ -10,6 +10,37 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
+## Can we keep the smaller steps and spend less?
+
+**CPU and process energy fell in two different M5 Max tests. The GPU power result still fails the shipping goal.** Both replay the same 1,129 input events against the same 1531 × 961 cards. The candidate pays for 1,091 updates, compared with 830 for Scroll. These are matched offscreen changes over eight blocks. They do not establish what reached the screen.
+
+| Candidate vs original | CPU time | Process energy | End footprint | Whole GPU power | GPU time |
+|---|---:|---:|---:|---:|---|
+| [Direct Metal 4 with a shorter finish](surface/original/README.md#tighter-replay-clock) | −14.2% | −25.6% | −26.7% | +13.3% | +28.7% foreground |
+| [Paint once and move the layer](surface/composition/README.md) | −20.4% | −21.6% | +1.2% | −2.0%, lower in 4/8 | Compositor time unavailable |
+
+The first test measures the producer alone. The second charges every position to the local compositor and includes explicit waits for the two stages in the harness. Its most useful comparison is against redrawing the **same** 1,091 positions. Caching cut CPU time 31.4%, process energy 29.4% and footprint 35.1% there. Gross GPU power rose 3.1% in the paired median. The process and GPU meters have different scopes.
+
+The [last-pixel analysis](surface/finish/README.md) separates the wait before the first visible step from the movement the app chose to add. A five-step taper brings the 80.9 ms example to 72.5 ms at the same recorded presentation opportunities. A different stop lasts 76.8 ms. Of 312 ends, 155 reach the exact position earlier and 157 tie. Seven have a larger last step. No direct finger position changes.
+
+* [One animation for a known ending](surface/coast/README.md) compares Core Animation keyframes with manual layer movement at the same time and position. It includes interruption, wraparound and byte checks on Metal.
+* [Two-GPU shader comparison](surface/tile/README.md) tests 30 compute configurations. The selected direct kernel uses 32 × 8 threads. At fixed Smooth motion, it reduced GPU time on cards in 11 of 12 pairs across M5 Max and M4 Pro. A list behaved differently.
+* [GPU completion signals](surface/retire/README.md) compares commit feedback to a shared event at the same offsets and times. Both are real Metal 4 submissions to private textures.
+
+### Check on a second Apple silicon Mac
+
+The [portable kit](surface/tile/README.md#reproduce-without-a-display-link) builds the hardware checker locally. It contains no live launcher. Use the Mac build requirements below on the packaging machine, then copy the generated directory to the second computer.
+
+```sh
+./build.sh
+./surface/tile/build.sh
+python3 -B surface/tile/package.py build/portable
+cd build/portable
+./Check.command --quick
+```
+
+The quick check compares 2,232 full-resolution positions on that GPU. Omit `--quick` for all 6,636. The optional `--time` also measures the three rendering schedules with power counters. Keep other GPU activity low and leave screen capture off. The kit uses the raster on that computer as its reference. Cross-machine hashes can differ when macOS versions differ.
+
 ## What repeated
 
 In the two 120 Hz replays the longest pause between changed images fell from **158 to 25 ms** compared with Glide. On dense cards Smooth also saved about **59 MiB** of process footprint and **63% of app GPU time**. Whole-GPU power rose 3.8% on cards, and the list lost more contact positions. For changing list colors the shared index saved about 10% of CPU time and 26% of end footprint on both displays. GPU results depended on placement.
