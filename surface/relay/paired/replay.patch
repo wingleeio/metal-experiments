@@ -1,0 +1,10 @@
+--- surface/relay/replay.c
++++ build/paired/replay.c
+@@ -23,6 +23,7 @@
+     while (scanf("%u%u%u%u%u%u%u", &seq, &tick, &ident, &event, &q, &flags, &pause) == 7) {
+         if (run != seq) {
+             hosts[0] = hosts[1] = (Host){0};
++            hosts[1].state.acceptOverlap = true;
+             reference = (TailState){0};
+             prior = 0;
+             run = seq;

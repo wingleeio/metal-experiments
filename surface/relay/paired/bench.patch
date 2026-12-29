@@ -1,0 +1,78 @@
+--- build/paired/base.m
++++ build/paired/bench.m
+@@ -94,7 +94,7 @@
+ }
+ static void prepareSource(void) {
+     @autoreleasepool {
+-        source = make(cached ? GlideMap : Retained);
++        source = make(GlideMap);
+         device = source->device;
+         if (cached) {
+             image[0] = paintBands(source, &page, &bands, limit);
+@@ -122,7 +122,7 @@
+                                                                   height:H
+                                                                mipmapped:NO];
+             d.storageMode = MTLStorageModeShared;
+-            d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
++            d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+             frame[k] = [device newTextureWithDescriptor:d iosurface:image[k] plane:0];
+             assert(frame[k]);
+         }
+@@ -212,7 +212,40 @@
+     finishSlot(k, r);
+     r->begin = CACurrentMediaTime();
+     r->encoded = r->producer = r->begin;
+-    if (!input) {
++    if (!cached) {
++        unsigned position = r->q;
++        if (input) {
++            assert(!input->blocked);
++            if (input->ident != accepted || relayNeedsTick(&receiver)) {
++                RelayCurve step;
++                assert(relaySample(&receiver, &step, input->packet, input->tick, PERIOD, false));
++                input->keys = 1;
++                accepted = input->ident;
++            }
++            input->accepted = accepted;
++            unsigned packed = glideUniform(receiver.tail.y, PERIOD);
++            position = (packed << 16) | (packed >> 16);
++            assert(position == r->q);
++        }
++        id<MTLCommandBuffer> cmd = [caQueue commandBuffer];
++        assert(cmd && [source encode:cmd
++                                into:frame[k]
++                              offset:(position << 16) | (position >> 16)
++                               scene:0
++                          generation:0
++                                slot:k
++                                mode:GlideMap]);
++        [cmd encodeSignalEvent:meter->ready value:++meter->sequence];
++        r->encoded = CACurrentMediaTime();
++        [cmd commit];
++        r->producer = CACurrentMediaTime();
++        drawing[k] = cmd;
++        [CATransaction begin];
++        [CATransaction setDisableActions:YES];
++        moving.contents = (__bridge id)image[k];
++        [CATransaction commit];
++        [CATransaction flush];
++    } else if (!input) {
+         relayPlace(moving, 0, scale, false);
+         [CATransaction flush];
+     } else {
+@@ -419,11 +452,12 @@
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+         if ((argc != 3 && argc != 5) || !chooseShape("6") || strlen(argv[1]) != 1 ||
+-            !strchr("BH", argv[1][0]))
++            !strchr("SBHJ", argv[1][0]))
+             return 2;
+         char arm = argv[1][0];
+-        cached = YES;
+-        handoff = arm == 'H';
++        cached = arm != 'S';
++        handoff = arm == 'H' || arm == 'J';
++        receiver.acceptOverlap = arm == 'J';
+         validation = !strcmp(argv[2], "audit");
+         if (argc == 5) {
+             if (!validation) return 2;

@@ -1,0 +1,40 @@
+--- surface/relay/Relay.h
++++ build/paired/Relay.h
+@@ -15,7 +15,7 @@
+     TailState tail;
+     RelayPacket packet;
+     int64_t tick;
+-    bool autonomous;
++    bool autonomous, acceptOverlap;
+ } RelayState;
+ 
+ typedef struct {
+@@ -37,10 +37,17 @@
+ static inline bool relayBuild(RelayCurve *out, const RelayState *state, double span) {
+     const TailState *sample = &state->tail;
+     if (!sample->count || !state->packet.momentum || !sample->ready) return false;
++    // Only the eligibility test changes. A remaining short impulse uses
++    // its own original duration, along with the new slow increment.
++    bool slow = false;
+     for (unsigned i = 0; i < sample->count; i++) {
+         PendingDelta d = sample->deltas[i];
+-        if (!d.finalStep && d.duration <= 8. / RelayHz) return false;
++        if (d.finalStep || d.duration > 8. / RelayHz)
++            slow = true;
++        else if (!state->acceptOverlap)
++            return false;
+     }
++    if (!slow) return false;
+     double y = sample->y;
+     double distance = glideDelta(sample->lastTarget, y, span);
+     if (!isfinite(distance) || !distance || fabs(distance) > 3.50000001 || sample->direction * distance < 0.)
+@@ -76,7 +83,8 @@
+     if (!s || !out || tick < 0 || tick > (INT64_C(1) << 46) || !isfinite(span) || span < 8. || span > 65535. ||
+         !isfinite(p.event) || !isfinite(p.target) || p.target < 0 || p.target >= span)
+         return false;
+-    if (s->tail.ready && tick < s->tick) *s = (RelayState){0};
++    if (s->tail.ready && tick < s->tick)
++        *s = (RelayState){.acceptOverlap = s->acceptOverlap};
+     if (s->autonomous && p.momentum) {
+         // Resume the old filter only on the next changed packet. Advance
+         // its *state*, never the display, to the last key before this tick.
