@@ -4,7 +4,7 @@ On the M5 Max the revised handoff moved in the intended direction on **361 of 36
 
 The change helps at the end of a flick. In the steady script, a 50 ms pause just after the final input pushed the four manual stops to 100.0, 87.5, 100.0 and 87.5 ms. The handoff kept them at their uninterrupted **50.0, 37.5, 50.0 and 37.5 ms**. Start the same pause one sample earlier, before the app learns about the input, and *both* versions take the longer times. These numbers cannot replace the [80.88 ms screen measurement](../finish/README.md). They isolate the cost of the app missing a turn after input.
 
-[Cost on both Macs](paired/README.md) · [Original plan](PLAN.md) · [Revision plan](OVERLAP.md) · [Pixel failure and fix](GEOMETRY.md)
+[What if the app misses the first callback?](../arrival/README.md) · [Cost on both Macs](paired/README.md) · [Original plan](PLAN.md) · [Revision plan](OVERLAP.md) · [Pixel failure and fix](GEOMETRY.md)
 
 ## Implementation
 

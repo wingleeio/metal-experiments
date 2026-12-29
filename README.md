@@ -23,6 +23,10 @@ Run `./Review.command` for the saved results or `./Review.command --html Trace.h
 
 Most of the savings came from painting once. Against the same cache driven manually, the handoff cost 14.1% more CPU time on M4 Pro. On M5 Max the GPU power result was split four pairs each way. An overrun measures local work finishing late. Only the earlier window experiments have display feedback. [Run the no-window comparison](surface/relay/paired/README.md#portable-comparison)
 
+### What if the pause begins before the first callback?
+
+[Installing the animation on receipt](surface/arrival/README.md) kept 26 of 32 stops on schedule. Waiting for the callback kept zero. A pause starting before the input itself delayed all eight controls for both methods. The new test includes **35,728 local compositor images** and 2,688 additional cancellation images. In the irregular script the worst exact stop still took 114.57 ms under an injected 50 ms delay. The clock and gate dates are scripted. The app supports this policy via the isolated-session `--on-input` option. The preceding resource table is for the callback version.
+
 ## Can we keep the smaller steps and spend less?
 
 **Yes on the M4 Pro in these offscreen tests. On the M5 Max, device power remains unresolved.** Paint a static card group once with Metal and move the cached image. [Two Macs ran the same 1,091 subpixel updates](surface/replica/README.md) through a local compositor. The smaller cache collapses four constant regions and uses 10.89 MiB of page storage. Each number is the median of eight paired changes. The final column counts pairs in which all four costs fell together.

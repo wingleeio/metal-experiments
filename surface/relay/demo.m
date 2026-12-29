@@ -1,6 +1,7 @@
 // Optional manual test. No NSApplication, window or display link is
 // created by the configuration check or by any of the offscreen tests.
 #import <Layer.h>
+#import "Arrival.h"
 #import "Pages.h"
 #import "Shapes.h"
 #include <stdio.h>
@@ -10,15 +11,16 @@ Shape tile;
 char compactMode = 'D';
 static unsigned Width = 1531, Height = 961;
 static unsigned display;
-static bool useHandoff = true, useCards = true;
+static bool useHandoff = true, useCards = true, onInput;
 
 @interface ScrollTest : NSView <NSWindowDelegate> {
     CADisplayLink *link;
     CALayer *page;
     RelayState state;
+    ArrivalClock timing;
     RelayPacket packet;
     double scale, base, y;
-    unsigned inputs, callbacks, updates, curves;
+    unsigned inputs, callbacks, updates, curves, receipts;
     BOOL suspended, dirty;
 }
 @end
@@ -32,18 +34,25 @@ static bool useHandoff = true, useCards = true;
 }
 
 - (void)refreshTitle {
+    if (onInput && useHandoff) {
+        self.window.title = @"Dream   ·   On input    |    Space switches mode    ·    Esc closes";
+        return;
+    }
     self.window.title = useHandoff ? @"Dream   ·   Handoff    |    Space switches mode    ·    Esc closes"
                                    : @"Dream   ·   Manual    |    Space switches mode    ·    Esc closes";
 }
 - (void)report {
-    printf("%s   events %u   app display callbacks %u   layer updates %u   animations %u\n",
-           useHandoff ? "Handoff" : "Manual", inputs, callbacks, updates, curves);
+    printf("%s   events %u   app display callbacks %u   layer updates %u   animations %u   early installations "
+           "%u\n",
+           useHandoff ? (onInput ? "On input" : "Handoff") : "Manual", inputs, callbacks, updates, curves,
+           receipts);
     fflush(stdout);
-    inputs = callbacks = updates = curves = 0;
+    inputs = callbacks = updates = curves = receipts = 0;
 }
 - (void)reset {
     link.paused = YES;
     dirty = NO;
+    timing = (ArrivalClock){0};
     relayReset(&state, page, y, scale);
     packet = (RelayPacket){.target = y};
 }
@@ -81,6 +90,7 @@ static bool useHandoff = true, useCards = true;
 }
 - (void)windowDidChangeScreen:(NSNotification *)note {
     (void)note;
+    timing = (ArrivalClock){0};
     if (page &&
         (self.window.backingScaleFactor != scale || self.window.screen.maximumFramesPerSecond != RelayHz))
         [self.window close];
@@ -97,6 +107,7 @@ static bool useHandoff = true, useCards = true;
 }
 
 - (void)publish:(CFTimeInterval)t {
+    timing.armedFor = 0.;
     state.acceptOverlap = true;
     int64_t tick = llround(fmax(0., t - base) * RelayHz);
     // A contact may arrive while a display target is still in the
@@ -119,7 +130,28 @@ static bool useHandoff = true, useCards = true;
         cad.paused = YES;
         return;
     }
+    if (onInput && useHandoff) {
+        double target = cad.targetTimestamp;
+        arrivalObserve(&timing, target, llround(fmax(0., target - base) * RelayHz), target - cad.timestamp);
+    }
     [self publish:cad.targetTimestamp];
+}
+- (BOOL)installOnInput {
+    ArrivalPlan p;
+    if (!arrivalPlan(&timing, &state, packet, CACurrentMediaTime(), &p)) return NO;
+    if (p.after.autonomous) {
+        double local = [page convertTime:p.target fromLayer:nil];
+        if (!relayAnimate(page, &p.curve, Height, scale, local)) return NO;
+    } else {
+        relayPlace(page, p.curve.y[0], scale, true);
+    }
+    arrivalAccept(&timing, &state, &p);
+    dirty = NO;
+    ++receipts;
+    ++updates;
+    curves += state.autonomous;
+    link.paused = !relayNeedsTick(&state);
+    return YES;
 }
 - (void)scrollWheel:(NSEvent *)e {
     if (suspended || !page) return;
@@ -137,8 +169,9 @@ static bool useHandoff = true, useCards = true;
                            inertial && !!(momentum & NSEventPhaseEnded)};
     dirty = YES;
     if (!inertial) {
+        timing.consecutive = 0;
         [self publish:CACurrentMediaTime()];
-    } else {
+    } else if (!onInput || !useHandoff || ![self installOnInput]) {
         link.paused = NO;
     }
 }
@@ -217,6 +250,8 @@ int main(int argc, const char **argv) {
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--manual"))
             useHandoff = false;
+        else if (!strcmp(argv[i], "--on-input"))
+            onInput = true;
         else if (!strcmp(argv[i], "--list"))
             useCards = false;
         else if (!strcmp(argv[i], "--cards"))
@@ -236,7 +271,8 @@ int main(int argc, const char **argv) {
     }
     if (!chooseShape("6")) return 2;
     if (check) {
-        printf("%u %u %u %u %u %u %u\n", useHandoff, useCards, display, tile.x, tile.y, Width, Height);
+        printf("%u %u %u %u %u %u %u %u\n", useHandoff, useCards, display, tile.x, tile.y, Width, Height,
+               onInput);
         return 0;
     }
     fprintf(stderr,
