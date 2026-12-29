@@ -117,7 +117,15 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     free(b);
 }
 
+#include "stop_pixels.h"
+
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--stops")) {
+        @autoreleasepool {
+            checkStops();
+        }
+        return 0;
+    }
     flat = argc == 2 && !strcmp(argv[1], "--flat");
     indexed4 = argc == 2 && !strcmp(argv[1], "--indexed4");
     if (argc > 2 || (argc == 2 && !flat && !indexed4 && strcmp(argv[1], "--lookup"))) return 2;
