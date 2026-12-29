@@ -22,4 +22,5 @@ PY
 xcrun clang -Wall -Wextra -Werror -std=gnu11 -O3 -fobjc-arc -mmacosx-version-min=14.0 \
    -Ibuild -Isrc -Ifloor -framework CoreText -framework AppKit -framework Metal -framework QuartzCore \
    floor/pixels.m src/Pack.c "$directory/test.m" src/Metal4.m build/libscroll.a -o "$directory/test"
+ln -s ../scroll.metallib "$directory/scroll.metallib"
 MTL_DEBUG_LAYER=1 ATLAS_ACTION="$1" ATLAS_FILE="$2" "$directory/test" --stops <floor/stop-offsets.txt
