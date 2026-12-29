@@ -1,0 +1,104 @@
+{
+  "build": "26A434",
+  "format": 1,
+  "os": "27.0.1",
+  "safari": {
+    "arch": "arm64e",
+    "build": "22625.1.29.11.28",
+    "bundle": "com.apple.Safari",
+    "checks": {
+      "Safari_links_AppKit": true,
+      "Safari_links_WebKit": true,
+      "WebKit_links_WebCore": true,
+      "alternate_bypasses_two_gains": true,
+      "alternate_reference_step": true,
+      "alternate_requires_one": true,
+      "appkit_compare_magnitudes": true,
+      "appkit_default_mode_3_to_4": true,
+      "appkit_delta_history_and_velocity": true,
+      "appkit_point_x_count_3_scale_100_and_floor": true,
+      "appkit_point_y_count_3_scale_100_and_floor": true,
+      "before_tail_interpolate_reference_pair": true,
+      "curve_60_and_inverse": true,
+      "decay_0.975_slope_minus_0.065": true,
+      "edge_appkit_calls_for_both_axes": true,
+      "edge_default_amplitude_period_and_damping": true,
+      "edge_forward_axes_and_ceiling": true,
+      "edge_forward_signed_hyperbola": true,
+      "edge_hyperbolic_fallback_20": true,
+      "edge_inverse_ratio_limit": true,
+      "edge_quantization_eighth_and_half_ties": true,
+      "edge_referenced_trackpad_and_touch": true,
+      "edge_velocity_limit_default_20000": true,
+      "edge_zero_both_and_after_24ms": true,
+      "elapsed_time_round_and_increment": true,
+      "fallback_curve_parameters": true,
+      "gain_literals_and_two_axis_calls": true,
+      "gain_normalization_67_and_96_over_67": true,
+      "gain_quartic_tangent_and_root": true,
+      "history_four_positive_tests": true,
+      "history_two_half_second_checks": true,
+      "history_two_size_ten_checks": true,
+      "intervals_1ms_150ms": true,
+      "launcher_links_Safari": true,
+      "momentum_stop_curve_display": true,
+      "native_event_source_zero": true,
+      "power_exponent_1_over_60_over_8ms": true,
+      "preference_and_curve_lookup": true,
+      "refresh_consume_emit_and_stop": true,
+      "remote_calls_momentum": true,
+      "remote_delta_and_velocity_branches": true,
+      "safari_view_delegation_and_momentum": true,
+      "tail_6_and_half": true,
+      "tail_one_paired_read_per_matching_refresh": true,
+      "tail_round_and_subtract_carry_per_axis": true,
+      "tail_switch_on_builder_delay": true,
+      "tail_two_components_same_gate_and_loop": true,
+      "tail_two_minimum_gap_accumulators": true,
+      "two_sort_directions": true,
+      "velocity_magnitude_and_250": true,
+      "webcore_filter_and_reset": true,
+      "webcore_interval_literal_1ms": true,
+      "webcore_precise_and_discrete": true,
+      "webkit_hid_xy": true,
+      "webkit_unaccelerated_xy_and_hid_time": true,
+      "webkit_wheel_phase_and_direction": true,
+      "webprocess_calls_momentum": true
+    },
+    "edge_coefficients": {
+      "Touch": 0.55,
+      "Trackpad": 0.075
+    },
+    "fallback_curve": {
+      "DispatchRate": 60.0,
+      "GainCubic": 0.0,
+      "GainLinear": 0.9249954223632812,
+      "GainParabolic": 0.75,
+      "GainQuartic": 0.0,
+      "Resolution": 400.0,
+      "TangentSpeedLinear": 6.299995422363281,
+      "TangentSpeedParabolicRoot": 12.0
+    },
+    "frameworks": {
+      "AppKit": {
+        "build": "2775.10.103.1",
+        "uuid": "2688AFBC-5C39-3132-BCF5-8D00D32D7615"
+      },
+      "Safari": {
+        "build": "22625.1.29.11.28",
+        "uuid": "EB16A8BE-E547-3591-BBC5-23472FD8AA53"
+      },
+      "WebCore": {
+        "build": "22625.1.29.11.28",
+        "uuid": "4462F448-37AE-3451-84E1-6493B62C2829"
+      },
+      "WebKit": {
+        "build": "22625.1.29.11.28",
+        "uuid": "70BEE322-37EE-3B22-8012-4F76BA105C29"
+      }
+    },
+    "signing_team": null,
+    "uuid": "6374B72A-38E5-3F9C-A54C-7D3FC760997E",
+    "version": "27.0.1"
+  }
+}

@@ -7,11 +7,12 @@ This is a static inspection of shipping arm64 code with release-source cross-che
 ## Evidence and limits
 
 * Safari 26.4, build 21624.1.16.11.4 on macOS 26.4 (25E246). Followed the signed arm64e launcher into Safari.framework, the shared WebKit and WebCore images with the same build, and AppKit 2685.50.120. The Safari view checks momentum and delegates scrolling. The engine behavior below is in the linked system frameworks. The launcher alone cannot answer this question.
-* Chrome Stable 159.0.8154.113 for arm64, signed by Google LLC (EQHXZ8M8AV). Read the framework of the expanded, notarized [Google package](https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg) without installing or executing it. The rolling URL can change. The package inspected had SHA-256 `6884f1f65cb8d4514f8855bd97d2e4ba1b2745f294e2cbb4c6323f1a94ff55d5`. Both application signatures passed `codesign --verify --strict --all-architectures`. [All image UUIDs and 78 checks](data/26.4.json) identify the actual targets.
+* [Safari 27.0.1](#what-changed-on-the-second-mac), a second signed build on an M4 Pro, has an additional curve and a different edge law.
+* Chrome Stable 159.0.8154.113 for arm64, signed by Google LLC (EQHXZ8M8AV). Read the framework of the expanded, notarized [Google package](https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg) without installing or executing it. The rolling URL can change. The package inspected had SHA-256 `6884f1f65cb8d4514f8855bd97d2e4ba1b2745f294e2cbb4c6323f1a94ff55d5`. Safari 26.4 and this expanded Chrome application passed `codesign --verify --strict --all-architectures`. [All image UUIDs and 78 checks](data/26.4.json) identify the actual targets.
 * An independent [Chrome for Testing 156.0.8078.4](data/testing-156.json) also matched the 11 native event and rail checks. It has no signing team in its metadata. The retail build is the primary observation.
 * The probe follows named Objective-C methods and a bounded set of their direct calls on Chrome. Both wheel entry points call the same two helpers in order. Imported selectors, Core Graphics field numbers from the installed SDK, conversion instructions, the loaded coefficient and the comparisons distinguish event construction from axis selection. The names of stripped helpers are inferred from their behavior and the release source.
 * For the Apple frameworks, the probe streams selected functions from `dyld_info`, checks call sites, immediate constants and referenced scalar data in the shared cache. Only constants actually loaded in the selected functions count. The checks are fingerprints for manual review. They cannot prove every branch is taken, prove the current preference value or measure a trajectory. Compiler or architecture changes can invalidate a fingerprint even when behavior is unchanged.
-* [Source hashes](data/sources.json) pin 33 public files used for interpretation. The WebKit release tag shares the installed version suffix. Safari can contain additional patches. The primary evidence is the local machine code. No browser executable, proprietary disassembly, profile, browsing history, customer recording or private framework is redistributed.
+* [Source hashes](data/sources.json) pin 40 public files used for interpretation. The first WebKit release tag shares the installed version suffix. The second is adjacent. Safari can contain additional patches. The primary evidence is the local machine code. No browser executable, proprietary disassembly, profile, browsing history, customer recording or private framework is redistributed.
 
 ## Contact and direction
 
@@ -87,6 +88,30 @@ In a consistent sign convention the shared shape before rounding is `(initial st
 
 See Chromium's [exponential path](https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/renderer/platform/widget/input/elastic_overscroll_controller_exponential.cc#L11-L69), [controller](https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/renderer/platform/widget/input/elastic_overscroll_controller.cc), WebCore's [edge animation](https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/ScrollAnimationRubberBand.mm#L36-L95) and [scrolling effects][effects]. The Apple configuration defaults are from the local binary. The release source shows the calls out to AppKit.
 
+## What changed on the second Mac
+
+Our [Safari 27.0.1 inspection](data/27.0.1.json) covered the signed app, Safari.framework, WebKit and WebCore at build 22625.1.29.11.28 and AppKit 2775.10.103.1 on macOS 27.0.1 (26A434). A fresh scan matched 57 checks. The [separate device sample](data/curve-27.json) produced the same eight parameters as the desktop. The second app has different code and framework UUIDs. The nearest public WebKit tag used here ends in **11.27**, one revision earlier than the installed build. It is corroborating evidence only.
+
+### A wheel event can select a different curve
+
+The native event constructor zeroes a byte at offset 0x78 in the result. The momentum handler reads the corresponding event byte, compares it to one, and saves the result in its gesture state. If set, both components get a multiplier of **0.9671838283538818** per reference step. That path skips the magnitude calculation, power operation and both gain calls before rejoining the common tail code. The multiplier matches `0.998^(1000/60)` rounded to float32. **Using it to reproduce native trackpad deceleration would pick the other branch.**
+
+The adjacent public tag names source zero [user driven and one automation](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/Shared/WebEvent.h#L49). The [native factory](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/Shared/mac/WebEventFactory.mm#L131-L216) uses the [constructor default](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/Shared/WebWheelEvent.h#L65). Compare [selection](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L206-L231), the [alternative step](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L659-L667) and [input conversion](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebKit/Shared/WebEventConversion.cpp#L362-L382). This does not establish the input source of every automation tool. It does explain why an injected gesture cannot validate trackpad feel. The 27 binary retains the sign comparisons, velocity-dependent decay and both carry and spacing tests on the regular path. The compiler inlined several helpers and changed the register assignments.
+
+### A different edge law
+
+WebCore now calls AppKit's hyperbolic conversions. The actual coefficient loads resolve to the AppKit exports named for trackpad (**0.075**) and touch (**0.55**). The load is converted to single precision. The controller selects the latter at input byte value one. This describes the branch and symbol names. The names alone cannot identify an active input device.
+
+For positive viewport extent `L`, coefficient `c` and signed accumulated excess `r`, the forward helper computes
+
+```text
+stretch = sign(r) × L × (1 − 1 / (1 + c × |r| / L))
+```
+
+The [ordinary per-axis scroll path](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebCore/platform/mac/ScrollingEffectsController.mm#L465-L492) takes the ceiling after this conversion. Its inverse uses `q = |stretch| / L` and the signed magnitude `(L / c) × (1 / (1 − q) − 1)` for `q < 1`. Beyond that domain the code substitutes approximately 999 for the parenthesized term. The forward fallback divides by 20 for a nonpositive extent. The inverse fallback multiplies by 20 when extent or coefficient is nonpositive. The [timed return](https://github.com/WebKit/WebKit/blob/WebKit-7625.1.29.11.27/Source/WebCore/platform/mac/ScrollAnimationRubberBand.mm#L94-L116) still uses the two time-helper calls, quantization and completion guard. Test edge resistance separately from a turn at the center of a document.
+
+On this build `dyld_info` leaves some call sites numeric. [The resolver](apple_stubs.py) only names the relevant selectors and imports. It uses the installed shared cache's read-only file mappings, the published [mapping and slide layouts](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/dyld_cache_format.h) and [shared-cache offset layout](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h). For each edge constant the instruction annotation, load address, referenced export and value must agree. No code is injected or executed. No private API is needed by the renderer for this research.
+
 ## Implications for this renderer
 
 * Keep direct input on the latest delivered position. Keep signed deltas intact. Do not use a rail’s decayed magnitude as signed scroll velocity. Preserve both components until the scroll container and diagonal policy are known.
@@ -100,9 +125,13 @@ On an Apple silicon Mac with Xcode command line tools, run these commands from t
 
 ```sh
 mkdir -p build
+codesign --verify --strict --all-architectures /Applications/Safari.app
+codesign --verify --strict --all-architectures "/Applications/Google Chrome.app"
 python3 physics/inspect_scroll.py --safari --out build/safari.json
 python3 physics/inspect_scroll.py --chrome --out build/chrome.json
 ```
+
+If signing verification fails, exclude that application from the signed evidence. We excluded a second installed Chrome bundle after strict verification reported disallowed file metadata. We did not change it.
 
 Use `--chrome "/path/to/Google Chrome.app"` for an expanded bundle. To inspect the public Stable package without installing, use a fresh directory and check the developer identity first. The download is a moving release.
 

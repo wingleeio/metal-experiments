@@ -14,6 +14,7 @@ DATA = Path(__file__).resolve().parent / "data"
 BASES = (
     "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/",
     "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/",
+    "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7625.1.29.11.27/",
 )
 
 
@@ -62,6 +63,43 @@ def verify(signals, testing, comparison):
         signatures(chrome, "Chrome", 29),
         signatures(other, "comparison", 11),
     )
+    verify_curve(safari, comparison)
+    return counts
+
+
+def verify_second(first, second, comparison):
+    reference = first["safari"]
+    apple = second["safari"]
+    require(second["os"] == "27.0.1" and second["build"] == "26A434", "second OS")
+    require(apple["version"] == "27.0.1" and apple["build"] == "22625.1.29.11.28", "second Safari")
+    require(apple["arch"] == "arm64e" and apple["uuid"] != reference["uuid"], "second launcher")
+    for key in ["WebKit", "WebCore", "Safari", "AppKit"]:
+        image = apple["frameworks"][key]
+        build = "2775.10.103.1" if key == "AppKit" else apple["build"]
+        require(
+            image["build"] == build and image["uuid"] != reference["frameworks"][key]["uuid"],
+            "second " + key,
+        )
+    require(apple["fallback_curve"] == reference["fallback_curve"], "same fallback")
+    require(apple["edge_coefficients"] == {"Touch": 0.55, "Trackpad": 0.075}, "edge coefficients")
+    common = reference["checks"].keys() - {"edge_stiffness_default_20_and_inverse"}
+    changes = {
+        "native_event_source_zero",
+        "alternate_requires_one",
+        "alternate_reference_step",
+        "alternate_bypasses_two_gains",
+        "edge_referenced_trackpad_and_touch",
+        "edge_forward_signed_hyperbola",
+        "edge_inverse_ratio_limit",
+        "edge_hyperbolic_fallback_20",
+        "edge_forward_axes_and_ceiling",
+    }
+    require(apple["checks"].keys() == common | changes, "specific Safari 27 evidence")
+    verify_curve(apple, comparison)
+    return signatures(apple, "Safari 27", 57)
+
+
+def verify_curve(safari, comparison):
     target = [safari["fallback_curve"][k] for k in curves.NAMES]
     require(
         comparison["comparison_available"] and len(comparison["unique_results"]) == 1, "table result"
@@ -86,11 +124,13 @@ def verify(signals, testing, comparison):
         "recomputed parameters",
     )
     require(curves.equal_at_float32(derived, target), "eight binary coefficients")
-    return counts
 
 
 def sources(files, folder=None, online=False):
-    require(len(files) >= 33, "full source manifest")
+    require(
+        len(files) == 40 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
+        "full source manifest",
+    )
     for url, digest in files.items():
         base = next((b for b in BASES if url.startswith(b)), None)
         require(base is not None and re.fullmatch("[a-f0-9]{64}", digest), "release URL and digest")
@@ -100,7 +140,8 @@ def sources(files, folder=None, online=False):
             "repository path",
         )
         if folder:
-            content = (folder / rel).read_bytes()
+            root = folder / "WebKit-7625.1.29.11.27" if base == BASES[2] else folder
+            content = (root / rel).read_bytes()
         elif online:
             content = sp.check_output(
                 [
@@ -132,14 +173,15 @@ if __name__ == "__main__":
     group.add_argument(
         "--source-root",
         type=Path,
-        help="Verify a local tree with Source/, content/, cc/ and third_party/",
+        help="Verify a local tree with Source/, content/, cc/, third_party/ and WebKit-7625.1.29.11.27/Source/",
     )
     a = parser.parse_args()
     n = verify(read("26.4.json"), read("testing-156.json"), read("curve.json"))
+    n2 = verify_second(read("26.4.json"), read("27.0.1.json"), read("curve-27.json"))
     print(
-        f"Saved checks passed for Safari ({n[0]}), Chrome Stable ({n[1]}) and Chrome for Testing ({n[2]})."
+        f"Saved checks passed for Safari 26 ({n[0]}), Safari 27 ({n2}), Chrome Stable ({n[1]}) and Chrome for Testing ({n[2]})."
     )
-    print("Eight curve parameters match at float32 precision.")
+    print("All eight curve parameters match at float32 precision on both Macs.")
     total = sources(read("sources.json"), a.source_root, a.online)
     print(
         f"{total} release sources. "

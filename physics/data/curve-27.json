@@ -1,0 +1,53 @@
+{
+  "comparison_available": true,
+  "comparison_property": "HIDParameters.HIDScrollAcceleration",
+  "unique_results": [
+    {
+      "derived": [
+        0.9249954223632812,
+        0.75,
+        0.0,
+        0.0,
+        6.299995422363281,
+        12.0,
+        400.0,
+        60
+      ],
+      "dispatch_rate": 60,
+      "dispatch_rate_defaulted": true,
+      "interpolation_weight": 0.5,
+      "lower_index_q16": 8192,
+      "lower_parameters_q16": [
+        62259,
+        39322,
+        0,
+        0,
+        406323,
+        786432
+      ],
+      "matches_fallback_float32": true,
+      "parameter_order": [
+        "GainLinear",
+        "GainParabolic",
+        "GainCubic",
+        "GainQuartic",
+        "TangentSpeedLinear",
+        "TangentSpeedParabolicRoot",
+        "Resolution",
+        "DispatchRate"
+      ],
+      "resolution_q16": 26214400,
+      "setting_q16": 20480,
+      "table_entries": 10,
+      "upper_index_q16": 32768,
+      "upper_parameters_q16": [
+        58982,
+        58982,
+        0,
+        0,
+        419430,
+        786432
+      ]
+    }
+  ]
+}

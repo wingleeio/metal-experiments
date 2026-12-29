@@ -301,7 +301,84 @@ def select(methods, fragment):
     return [op for name, code in methods.items() if fragment in name for op in code]
 
 
-def gain_and_edges(app, w, c):
+def adjacent(ops, *tokens):
+    return any(
+        all(ops[i + j].startswith(prefix) for j, prefix in enumerate(tokens))
+        for i in range(len(ops) - len(tokens) + 1)
+    )
+
+
+def hyperbolic_edges(app, effect, coefficients):
+    fwd = app.get("__NSHyperbolicElasticDeltaForReboundDelta", [])
+    inv = app.get("__NSHyperbolicReboundDeltaForElasticDelta", [])
+    return {
+        "edge_referenced_trackpad_and_touch": coefficients == {"Trackpad": 0.075, "Touch": 0.55}
+        and contains(
+            effect,
+            "_NSScrollingBehaviorHyperbolicCoefficientTouch",
+            "_NSScrollingBehaviorHyperbolicCoefficientTrackpad",
+        )
+        and adjacent(
+            effect,
+            "cmp w8, #0x1",
+            "csel x8, x9, x10, eq",
+            "ldr d0, [x8]",
+            "fcvt s1, d0",
+            "str s1, [x19, #0x68]",
+        ),
+        "edge_forward_signed_hyperbola": adjacent(
+            fwd,
+            "fabs d3, d0",
+            "fmul d1, d3, d1",
+            "fdiv d1, d1, d2",
+            "fmov d3, #1.00000000",
+            "fadd d1, d1, d3",
+            "fdiv d1, d3, d1",
+            "fsub d1, d3, d1",
+            "fneg d3, d1",
+            "fcmp d0, #0.0",
+            "fcsel d0, d3, d1, mi",
+            "fmul d0, d2, d0",
+        ),
+        "edge_inverse_ratio_limit": adjacent(
+            inv,
+            "fabs d3, d0",
+            "fdiv d3, d3, d2",
+            "fmov d4, #1.00000000",
+            "fsub d5, d4, d3",
+            "fdiv d5, d4, d5",
+            "fmov d6, #-1.00000000",
+            "fadd d5, d5, d6",
+            "fcmp d3, d4",
+        )
+        and adjacent(
+            inv,
+            "fcsel d3, d5, d3, lt",
+            "fneg d4, d3",
+            "fcmp d0, #0.0",
+            "fcsel d0, d4, d3, mi",
+            "fmul d0, d2, d0",
+            "fdiv d0, d0, d1",
+        )
+        and literals(AK, "__const", inv) == [998.9999999999991],
+        "edge_hyperbolic_fallback_20": adjacent(fwd, "fmov d1, #20.00000000", "fdiv d0, d0, d1")
+        and adjacent(inv, "fmov d1, #20.00000000", "fmul d0, d0, d1"),
+        "edge_forward_axes_and_ceiling": all(
+            adjacent(
+                effect,
+                "ldr s1, [x19, #0x68]",
+                "fcvt d1, s1",
+                f"fcvt d2, {axis}",
+                "bl __NSHyperbolicElasticDeltaForReboundDelta",
+                "fcvt s0, d0",
+                "frintp s0, s0",
+            )
+            for axis in ("s2", "s3")
+        ),
+    }
+
+
+def gain_and_edges(app, w, c, coefficients=None):
     """Check WebKit gain and trace both edge directions into AppKit, separately from inertia."""
     gain = select(w, "ScrollingAccelerationCurve18accelerationFactor")
     effect = select(c, "ScrollingEffectsController16handleWheelEvent")
@@ -312,6 +389,23 @@ def gain_and_edges(app, w, c):
     decay = app.get("__NSElasticDeltaForTimeDelta2", [])
     stiffness = app.get("_NSScrollViewRubberbandStiffness", [])
     maximum = app.get("_NSScrollViewScrollVelocityMax", [])
+    modern = coefficients is not None
+    if modern:
+        calls = (
+            count(effect, "^bl __NSHyperbolicElasticDeltaForReboundDelta$") == 3
+            and count(effect, "^bl __NSHyperbolicReboundDeltaForElasticDelta$") == 4
+        )
+        # FloatSize::isZero in this build also has an epsilon check for each axis.
+        zeros = (
+            contains(rubber, "fcmp s1, #0.0", "fcmp s0, #0.0", "mov s0, v0[1]")
+            and count(rubber, "#0x34, lsl #24") == 2
+        )
+    else:
+        calls = (
+            count(effect, "^bl __NSElasticDeltaForReboundDelta$") == 2
+            and count(effect, "^bl __NSReboundDeltaForElasticDelta$") == 2
+        )
+        zeros = count(rubber, "^fcmp s0, #0.0$") >= 2
     return {
         "gain_normalization_67_and_96_over_67": contains(
             gain, "computeIntermediateValuesIfNeeded", "#0x42860000", "fmul s0, s0, s1"
@@ -322,21 +416,26 @@ def gain_and_edges(app, w, c):
         and contains(gain, "#4.00000000", "#3.00000000", "fsqrt s0, s0")
         and count(gain, "^fcmp s") == 3
         and count(gain, "^fmadd s") == 2,
-        "edge_appkit_calls_for_both_axes": count(effect, "^bl __NSElasticDeltaForReboundDelta$") == 2
-        and count(effect, "^bl __NSReboundDeltaForElasticDelta$") == 2
+        "edge_appkit_calls_for_both_axes": calls
         and count(rubber, "^bl __NSElasticDeltaForTimeDelta$") == 2
-        and count(rubber, "^fneg s1, s1$") == 2,
-        "edge_stiffness_default_20_and_inverse": contains(
-            stiffness, "#20.00000000", "__NSGetCGFloatAppConfig"
-        )
-        and contains(
-            forward,
-            "_NSScrollViewRubberbandStiffness",
-            "#1.00000000",
-            "fcsel d0, d1, d0, mi",
-            "fdiv d0, d8, d0",
-        )
-        and contains(inverse, "_NSScrollViewRubberbandStiffness", "fmul d0, d8, d0"),
+        and count(rubber, "^fneg s1, s1$") == (3 if modern else 2),
+        **(
+            hyperbolic_edges(app, effect, coefficients)
+            if modern
+            else {
+                "edge_stiffness_default_20_and_inverse": contains(
+                    stiffness, "#20.00000000", "__NSGetCGFloatAppConfig"
+                )
+                and contains(
+                    forward,
+                    "_NSScrollViewRubberbandStiffness",
+                    "#1.00000000",
+                    "fcsel d0, d1, d0, mi",
+                    "fdiv d0, d8, d0",
+                )
+                and contains(inverse, "_NSScrollViewRubberbandStiffness", "fmul d0, d8, d0")
+            }
+        ),
         "edge_default_amplitude_period_and_damping": contains(
             timed, "_NSScrollViewRubberbandStiffness", "b __NSElasticDeltaForTimeDelta2"
         )
@@ -364,75 +463,129 @@ def gain_and_edges(app, w, c):
             "frintp.2s",
             "frintm.2s",
         ),
-        "edge_zero_both_and_after_24ms": count(rubber, "^fcmp s0, #0.0$") >= 2
+        "edge_zero_both_and_after_24ms": zeros
         and contains(rubber, "fcmp d8, d0", "cset w20, gt")
         and close(literals(WC, "__const", rubber), 0.024),
     }
 
 
-def tail_checks(wheel, consume, display):
+def tail_checks(wheel, consume, display, modern=False):
     # These sequences are confined to this installed WebKit build. The same
     # structure offsets must be written in the builder and read during service.
-    def adjacent(ops, *tokens):
-        return any(
-            all(ops[i + j].startswith(prefix) for j, prefix in enumerate(tokens))
-            for i in range(len(ops) - len(tokens) + 1)
-        )
-
     def both_components(branch):
         return any(
             a == "fcmp s3, s0" and b.startswith(branch) and c == "fcmp s12, s0" and b == d
             for a, b, c, d in zip(wheel, wheel[1:], wheel[2:], wheel[3:])
         )
 
-    def gap(current, extra, source):
+    def gap(current, extra, source, old="w9", maximum="w8"):
         # The conditional select is an unsigned max. The complement and add
         # implement maxGap - currentGap - 1 while the same input is pending.
         return (
             adjacent(wheel, f"sub {extra}, {extra}, #0x1", f"add {current}, {current}, #0x1")
             and adjacent(
                 wheel,
-                f"cmp w9, {current}",
-                f"csel w8, w9, {current}, hi",
-                f"cmp {current}, w9",
+                f"cmp {old}, {current}",
+                f"csel {maximum}, {old}, {current}, hi",
+                f"cmp {current}, {old}",
                 "b.hs ",
-                f"mvn w9, {current}",
-                f"add {extra}, w8, w9",
+                f"mvn {old}, {current}",
+                f"add {extra}, {maximum}, {old}",
                 f"add {current}, {current}, #0x1",
             )
             and adjacent(wheel, f"mov {extra}, #0x0", f"add {source}, {source}, #0x1")
         )
 
-    return {
-        "tail_two_components_same_gate_and_loop": both_components("b.pl ") and both_components("b.gt "),
-        "tail_round_and_subtract_carry_per_axis": contains(
-            wheel, "fadd s12, s2, s0", "fadd s11, s0, s1", "frinta s0, s12", "frinta s0, s11"
+    if modern:
+        gates = adjacent(
+            wheel, "fmov s0, #6.00000000", "fcmp s10, s0", "fccmp s11, s0, #0x0, mi", "b.mi "
+        ) and adjacent(
+            wheel, "fmov s0, #0.50000000", "fcmp s10, s0", "fccmp s11, s0, #0x0, le", "b.gt "
         )
-        and adjacent(wheel, "fsub s1, s12, s8", "fsub s0, s11, s9", "stp s0, s1, [sp, #0x4c]"),
-        "tail_two_minimum_gap_accumulators": gap("w28", "w25", "x22") and gap("w27", "w24", "x26"),
-        "tail_switch_on_builder_delay": "str d0, [x19, #0x320]" in wheel
-        and adjacent(consume, "fsub d0, d0, d1", "ldr d1, [x19, #0x320]", "fcmp d0, d1", "b.pl "),
+        carry = (
+            adjacent(wheel, "fadd s12, s14, s0", "fadd s13, s13, s1", "frinta s0, s12")
+            and contains(wheel, "frinta s0, s13", "scvtf s15, s0", "fcsel s14, s2, s1, ge")
+            and adjacent(wheel, "fsub s14, s12, s14", "fsub s13, s13, s15")
+        )
+        gaps = gap("w27", "w24", "x26", "w11", "w10") and gap("w28", "w22", "x25", "w10", "w9")
+        table, size, delay, index, load, screen = "400", "40c", "410", "418", "x10", "w8"
+    else:
+        gates = both_components("b.pl ") and both_components("b.gt ")
+        carry = contains(
+            wheel, "fadd s12, s2, s0", "fadd s11, s0, s1", "frinta s0, s12", "frinta s0, s11"
+        ) and adjacent(wheel, "fsub s1, s12, s8", "fsub s0, s11, s9", "stp s0, s1, [sp, #0x4c]")
+        gaps = gap("w28", "w25", "x22") and gap("w27", "w24", "x26")
+        table, size, delay, index, load, screen = "310", "31c", "320", "328", "x8", "w0"
+    return {
+        "tail_two_components_same_gate_and_loop": gates,
+        "tail_round_and_subtract_carry_per_axis": carry,
+        "tail_two_minimum_gap_accumulators": gaps,
+        "tail_switch_on_builder_delay": f"str d0, [x19, #0x{delay}]" in wheel
+        and adjacent(consume, "fsub d0, d0, d1", f"ldr d1, [x19, #0x{delay}]", "fcmp d0, d1", "b.pl "),
         "before_tail_interpolate_reference_pair": close(literals(WK, "__const", consume), 1 / 60)
         and contains(consume, "fdiv d0, d0, d1", "fcvtmu x9, s0", "fsub.2s", "fmla.2s"),
         "tail_one_paired_read_per_matching_refresh": count(display, "consumeDeltaForCurrentTime") == 1
-        and adjacent(display, "cmp w20, w0", "b.ne ")
-        and "str w8, [x19, #0x31c]" in wheel
+        and adjacent(display, f"cmp w20, {screen}", "b.ne ")
+        and f"str w8, [x19, #0x{size}]" in wheel
         and adjacent(
             consume,
-            "ldr w8, [x19, #0x328]",
-            "ldr w9, [x19, #0x31c]",
+            f"ldr w8, [x19, #0x{index}]",
+            f"ldr w9, [x19, #0x{size}]",
             "cmp w9, w8",
             "b.ls ",
             "add w9, w8, #0x1",
-            "str w9, [x19, #0x328]",
-            "ldr x9, [x19, #0x310]",
-            "add x8, x9, x8, lsl #3",
-            "ldp s0, s1, [x8]",
+            f"str w9, [x19, #0x{index}]",
+            f"ldr x9, [x19, #0x{table}]",
+            f"add {load}, x9, x8, lsl #3",
+            f"ldp s0, s1, [{load}]",
         ),
     }
 
 
-def safari_checks(files):
+def alternate_curve(event, wheel, values):
+    # The byte written by the event builder and read by the dispatcher is the
+    # central check. No inference from a nearby release is needed to test it.
+    simple = adjacent(
+        wheel,
+        "cmp w26, #0x1",
+        "b.ne ",
+        "ldr s0, [sp, #0x18]",
+        "fmul s15, s15, s0",
+        "fmul s12, s12, s0",
+        "mov.16b v8, v15",
+        "mov.16b v9, v12",
+        "b 0x",
+    )
+    # Both destinations refer to the same function. Check that the fast branch
+    # skips exactly the block that calls the regular gain function twice.
+    bypass = False
+    if simple:
+        begin = wheel.index("cmp w26, #0x1") + 8
+        after = wheel.index("fabs s10, s15")
+        regular = int(wheel[begin - 7].split()[-1], 16)
+        joined = int(wheel[begin - 1].split()[-1], 16)
+        bypass = (
+            joined - regular == 4 * (after - begin)
+            and count(wheel[begin:after], "ScrollingAccelerationCurve18accelerationFactor") == 2
+            and contains(wheel[begin:after], "bl _hypotf", "bl _pow")
+        )
+    return {
+        "native_event_source_zero": contains(event, "mov x19, x8")
+        and adjacent(event, "stp s14, s15, [x19, #0x70]", "strb wzr, [x19, #0x78]", "ldp x29, x30"),
+        "alternate_requires_one": contains(
+            wheel, "mov x20, x2", "mov x19, x0", "ldrb w26, [x19, #0x301]"
+        )
+        and adjacent(
+            wheel, "ldrb w9, [x20, #0x78]", "cmp w9, #0x1", "cset w9, eq", "strb w9, [x19, #0x301]"
+        ),
+        "alternate_reference_step": simple
+        and values[0] == 0.9671838283538818
+        and adjacent(wheel, "adrp x8,", "ldr s0, [x8, #0xbe0]", "str s0, [sp, #0x18]"),
+        "alternate_bypasses_two_gains": bypass,
+    }
+
+
+def safari_checks(files, modern=False):
     s, app, w, c = files
     wrapper = select(s, "BrowserWKView scrollWheel:")
     event = select(w, "WebEventFactory19createWebWheelEvent")
@@ -449,6 +602,24 @@ def safari_checks(files):
     display = select(w, MOM + "17displayDidRefresh")
     consume = select(w, MOM + "26consumeDeltaForCurrentTime")
     values = literals(WK, "__const", wheel)
+    display_match = contains(wheel, "displayProperties")
+    if modern:
+        # Direct history and both display map lookups have been inlined.
+        history = wheel[
+            : next(i for i, op in enumerate(wheel) if "scrollingAccelerationCurveForPage" in op)
+        ]
+        display_match = all(
+            contains(seq, "add x0, x19, #0x420", "ldr x8, [x19, #0x420]", "HashTable")
+            for seq in (wheel, display)
+        )
+        # The compiler hoists this page address into callee-saved x27.
+        page, load_a, load_b = [op for op in wheel if re.match(r"adrp x27,|ldr d[39], \[x27,", op)]
+        span = wheel[wheel.index(page) + 1 : wheel.index(load_b) + 1]
+        if count(span, r"^[a-z]+ [xw]27,") or not (
+            load_a.endswith("#0xbf8]") and load_b.endswith("#0xbf8]")
+        ):
+            raise ValueError("Check hoisted interval reference")
+        values += literals(WK, "__const", [page, load_a, page, load_b])
     wc_values = literals(WC, "__const", axis)
     fields = cg_fields()
 
@@ -530,12 +701,13 @@ def safari_checks(files):
             wheel,
             "didEndMomentumPhase",
             "scrollingAccelerationCurveForPage",
-            "displayProperties",
             "startDisplayLink",
-        ),
+        )
+        and display_match,
         "history_four_positive_tests": count(history, r"^cset w\d+, gt$") == 4
         and count(history, r"^fcmp s\d+, #0\.0$") == 4,
-        "history_two_half_second_checks": count(history, r"^fmov d\d+, #0\.50+$") == 2,
+        "history_two_half_second_checks": count(history, r"^fmov d\d+, #0\.50+$")
+        == (4 if modern else 2),
         "history_two_size_ten_checks": count(history, r"^cmp x\d+, #0xa$") == 2,
         "intervals_1ms_150ms": close(values, 0.001) and close(values, 0.15),
         "curve_60_and_inverse": contains(wheel, "#0x42700000") and close(values, 1 / 60),
@@ -548,7 +720,8 @@ def safari_checks(files):
         "gain_literals_and_two_axis_calls": close(values, -955 / 65536)
         and close(values, 98369 / 65536)
         and count(wheel, "ScrollingAccelerationCurve18accelerationFactor") == 2,
-        **tail_checks(wheel, consume, display),
+        **tail_checks(wheel, consume, display, modern),
+        **(alternate_curve(event, wheel, values) if modern else {}),
         "tail_6_and_half": count(wheel, r"^fmov s\d+, #6\.0+$") >= 1
         and count(wheel, r"^fmov s\d+, #0\.50+$") >= 1,
         "two_sort_directions": contains(wheel, "sort", "greaterIvE", "lessIffE"),
@@ -566,6 +739,7 @@ def safari_checks(files):
 
 def safari():
     exe, meta = metadata(SAFARI, "arm64e")
+    modern = meta["build"] == "22625.1.29.11.28"
     files = [
         (SF, "BrowserWKView scrollWheel:"),
         (
@@ -573,7 +747,12 @@ def safari():
             APPKIT_FILTER
             + " (init|filterInputDelta:timestamp:outputDelta:velocity:)|NSEvent scrollingDelta[XY]"
             + "|NSElasticDeltaFor(ReboundDelta|TimeDelta)|NSReboundDeltaForElasticDelta"
-            + "|NSScrollView(RubberbandStiffness|ScrollVelocityMax)",
+            + "|NSScrollView(RubberbandStiffness|ScrollVelocityMax)"
+            + (
+                "|NSHyperbolic(ElasticDeltaForReboundDelta|ReboundDeltaForElasticDelta)"
+                if modern
+                else ""
+            ),
         ),
         (
             WK,
@@ -593,8 +772,12 @@ def safari():
             build=info(binary.parent / "Resources/Info.plist")["CFBundleVersion"],
         )
         code.append(apple_methods(binary, pattern))
-    checks = safari_checks(code)
-    checks.update(gain_and_edges(*code[1:]))
+    if modern:
+        from apple_stubs import resolve_scroll_stubs
+
+        meta["edge_coefficients"] = resolve_scroll_stubs(code, run, AK, WC)
+    checks = safari_checks(code, modern)
+    checks.update(gain_and_edges(*code[1:], meta.get("edge_coefficients")))
     meta["fallback_curve"] = fallback_curve(code[2])
     checks["fallback_curve_parameters"] = list(meta["fallback_curve"].values()) == [
         0.9249954223632812,

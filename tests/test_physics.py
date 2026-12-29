@@ -59,12 +59,53 @@ class CurveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signatures"):
             evidence.verify(evidence.read("26.4.json"), b, c)
 
+    def test_second_safari_requires_native_branch_and_edge_values(self):
+        a, b, c = [evidence.read(file) for file in ("26.4.json", "27.0.1.json", "curve-27.json")]
+        self.assertEqual(evidence.verify_second(a, b, c), 57)
+        b["safari"]["checks"]["native_event_source_zero"] = False
+        with self.assertRaisesRegex(ValueError, "signatures"):
+            evidence.verify_second(a, b, c)
+        b = evidence.read("27.0.1.json")
+        b["safari"]["edge_coefficients"]["Trackpad"] = 0.55
+        with self.assertRaisesRegex(ValueError, "edge coefficients"):
+            evidence.verify_second(a, b, c)
+        b = evidence.read("27.0.1.json")
+        del b["safari"]["checks"]["alternate_requires_one"]
+        with self.assertRaisesRegex(ValueError, "specific Safari"):
+            evidence.verify_second(a, b, c)
+        c["unique_results"][0]["derived"][0] = 0
+        with self.assertRaisesRegex(ValueError, "recomputed"):
+            evidence.verify_second(a, evidence.read("27.0.1.json"), c)
+
+    def test_coefficient_reader_rejects_mismatched_export(self):
+        import apple_stubs as stubs
+        import struct
+
+        label = stubs.COEFFICIENT + "Trackpad"
+        named = {
+            "ScrollingEffectsController16handleWheelEvent": [
+                "adrp x9, 5 ; 0x5000",
+                "ldr x9, [x9, #0x28] ; " + label,
+            ]
+        }
+        with patch.object(stubs, "read", side_effect=[123, struct.pack("<d", 0.075)]) as read:
+            self.assertEqual(
+                stubs.referenced_coefficients([], {123: label}, named), {"Trackpad": 0.075}
+            )
+            self.assertEqual(read.call_args_list[0].args[1], 0x5028)
+        with patch.object(stubs, "read", return_value=123):
+            with self.assertRaisesRegex(ValueError, "reference"):
+                stubs.referenced_coefficients([], {123: stubs.COEFFICIENT + "Touch"}, named)
+        self.assertEqual(stubs.referenced_coefficients([], {}, {"other": []}), {})
+
     def test_manifest_is_limited_to_reviewed_release_roots(self):
         data = evidence.read("sources.json")
-        self.assertEqual(evidence.sources(data), 33)
+        self.assertEqual(evidence.sources(data), 40)
         for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
             with self.assertRaises(ValueError):
-                evidence.sources({**data, key: "1" * 64}, folder=None)
+                bad = dict(data)
+                del bad[next(k for k in data if k.startswith(evidence.BASES[0]))]
+                evidence.sources({**bad, key: "1" * 64}, folder=None)
 
 
 def packet(us, delta, offset, phase=4, momentum=0, sequence=1, integer=None):
