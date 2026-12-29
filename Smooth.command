@@ -7,11 +7,21 @@ case "${1-}" in
     --live)
         shift
         echo "Experimental presentation path. A WindowServer crash occurred during testing. Use only an isolated test session." >&2
+        if [ "${1-}" = "--relay" ]; then
+            shift
+            if [ ! -x build/relay/demo ] || [ ! -f build/relay/scroll.metallib ]; then
+                echo "The handoff comparison needs a source checkout. Build with ./surface/tile/build.sh and ./surface/relay/application.sh." >&2
+                exit 2
+            fi
+            exec build/relay/demo --live "$@"
+        fi
         exec /usr/bin/python3 -B lab/manual.py --smooth "$@"
         ;;
     --help|-h)
         echo "Default: review the M5 Max traces offline. Use --html FILE for an offline frame viewer."
         echo "Live tests are experimental. A WindowServer crash occurred during testing."
+        echo "The source checkout adds --live --relay [--manual] [--screen N] [--list] for 120 Hz."
+        echo "Space switches manual and automatic movement. Esc closes the relay window."
         echo "Options for an isolated lab session with --live follow."
         exec /usr/bin/python3 -B lab/manual.py --smooth --help
         ;;
