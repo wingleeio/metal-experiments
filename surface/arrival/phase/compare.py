@@ -32,13 +32,19 @@ def shifted(name, phase, delay, offset):
         return clock.timeline(name, phase=phase, delay=delay)
 
 
-def leg_data(name):
+def leg_data(name, start_us=250000):
     events = packets.script(name)
     for a, b, last, dest in windows(events):
         q = round(dest * packets.ONE)
         (i,) = [i for i, (d, _, x, f) in enumerate(events, 1) if a <= d < b and f & 5 == 5 and x == q]
         before = next(r[2] for r in reversed(events[:i]) if r[2] != q)
         sign = 1 if displacement(dest, before / packets.ONE) > 0 else -1
+        if start_us != 250000:
+            onset = max(index for index in range(i) if not events[index][3] & 1) + 1
+            last_move = max(
+                index for index in range(onset, i) if events[index][2] != events[index - 1][2]
+            )
+            a = max(events[onset][0], events[last_move][0] - start_us)
         yield a, b, last, q, i, sign
 
 
@@ -81,24 +87,29 @@ def leg(samples, spec, phase):
     return score, dict(steps)
 
 
-def held(bins):
+def held(bins, offsets=OFFSETS, half=False, wider=False, references=None):
+    if references is None:
+        references = {"R": "R", "P": "R", "D": "P"}
     rows = []
     for name in packets.FIXTURES:
         specs = list(leg_data(name))
         assert len(specs) == 4
+        broad = list(leg_data(name, 400000)) if wider else []
         for i in range(8):
-            phase = 8333 * i // 8
+            phase = 8333 * (2 * i + int(half)) // 16
             baseline = next(clock.evaluate([clock.timeline(name, phase)], bins["R"]))
             expected = [leg(baseline, s, phase)[0]["tick"] for s in specs]
-            for offset in OFFSETS:
+            for offset in offsets:
                 gaps = packets.GAPS[1:]
                 cases = [shifted(name, phase, g, offset) for g in gaps]
                 clients = {k: list(clock.evaluate(cases, binary)) for k, binary in bins.items()}
                 for j, g in enumerate(gaps):
                     for index, spec in enumerate(specs):
                         scores = {k: leg(v[j], spec, phase) for k, v in clients.items()}
+                        if wider:
+                            extra = {k: leg(v[j], broad[index], phase) for k, v in clients.items()}
                         for k, (item, steps) in scores.items():
-                            prior = {"R": "R", "P": "R", "D": "P"}[k]
+                            prior = references[k]
                             older, before = scores[prior]
                             rows.append(
                                 dict(
@@ -123,12 +134,26 @@ def held(bins):
                                     longer_hold=int(item["max_hold"] > older["max_hold"]),
                                 )
                             )
-    assert len(rows) == len(bins) * 1280
+                            if wider:
+                                expanded, moves = extra[k]
+                                old = extra[prior][1]
+                                record = rows[-1]
+                                record.update(
+                                    wide_large=expanded["large"],
+                                    wide_peak_px=expanded["peak_px"],
+                                    wide_reverse=expanded["reverse"],
+                                    wide_hold=expanded["max_hold"],
+                                    wide_new_large=sum(
+                                        abs(y) > 1 and abs(old.get(t, 0.0)) <= 1
+                                        for t, y in moves.items()
+                                    ),
+                                )
+    assert len(rows) == len(bins) * len(offsets) * 256
     return rows
 
 
-def totals(rows):
-    for arm in ARMS:
+def totals(rows, arms=ARMS):
+    for arm in arms:
         for script in ("all", *packets.FIXTURES):
             group = [r for r in rows if r["arm"] == arm and (r["name"] == script or script == "all")]
             if not group:

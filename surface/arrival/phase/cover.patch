@@ -1,0 +1,13 @@
+--- Relay.h
++++ build/covered/Relay.h
+@@ -42,7 +42,9 @@
+     bool slow = false;
+     for (unsigned i = 0; i < sample->count; i++) {
+         PendingDelta d = sample->deltas[i];
+-        if (d.finalStep || d.duration > 8. / RelayHz)
++        // Include the longest short impulse. At microsecond input
++        // resolution, twice a four-period interval can round down.
++        if (d.finalStep || d.duration >= 8. / RelayHz - .000002)
+             slow = true;
+         else if (!state->acceptOverlap)
+             return false;
