@@ -287,6 +287,28 @@ def results(quartets, totals):
     )
 
 
+def split(data):
+    """Descriptive follow-up to the registered tests. Keep all intervals."""
+    for arm in "SJ":
+        rows = [r for r in data if r["arm"] == arm]
+        total = 0.0
+        for active in (True, False):
+            group = [r for r in rows if bool(r["frames"]) == active]
+            joules = sum(r["gpu_mj"] for r in group) / 1000
+            seconds = sum(r["seconds"] for r in group)
+            total += joules
+            yield dict(
+                arm=arm,
+                active=int(active),
+                windows=len(group),
+                commands=sum(r["commands"] for r in group),
+                seconds=seconds,
+                gpu_j=joules,
+                gpu_mw=joules * 1000 / seconds,
+            )
+        assert abs(total - sum(r["gpu_mj"] for r in rows) / 1000) < 1.0e-5
+
+
 def verify(folder, write=False):
     if not __debug__:
         raise ValueError("Enable assertions")
@@ -308,7 +330,13 @@ def verify(folder, write=False):
         return
     summary = results(pairs, totals)
     print(summary)
-    tabs = {"quartets.csv": pairs, "windows.csv": rows, "totals.csv": totals, "summary.csv": [summary]}
+    tabs = {
+        "quartets.csv": pairs,
+        "windows.csv": rows,
+        "totals.csv": totals,
+        "summary.csv": [summary],
+        "split.csv": list(split(rows)),
+    }
     with TemporaryDirectory() as d:
         for filename, items in tabs.items():
             path = Path(d) / filename
