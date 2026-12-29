@@ -10,6 +10,23 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
+## Measured cost of processing every scroll event
+
+The strongest candidate for a static opaque group is to paint it once with Metal, apply direct contacts immediately and let Core Animation finish only movement already received. [Installing on input](surface/arrival/README.md) kept **26 of 32** tested stops on schedule during 5–50 ms pauses between delivery and the next sample. Waiting for the callback kept zero on schedule. Pausing before delivery delayed all eight controls on both paths. The worst irregular end still took 114.57 ms with a 50 ms pause.
+
+The [individual-event comparison](surface/arrival/cost/README.md) includes all 1,129 deliveries and all 1,215 requested images. Median changes within eight matched blocks follow. The reference redraws the same subpixel positions and uses the same local compositor. Both paths pay for input handling. The timed trials have no injected pauses.
+
+| On input vs subpixel redraw | CPU time | GPU time | End footprint | Process energy | Whole-GPU power | Local completions over 8.33 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| M4 Pro | −27.3% | −32.5% | −32.7% | −38.4% | −32.8% | 29 → 17 of 9,720 |
+| M5 Max | −31.2% | −25.9% | −34.7% | −28.0% | −0.5% | 7 → 13 of 9,720 |
+
+Most savings came from reuse. R cost 2.3% more CPU time on M4 Pro and 1.8% more on M5 Max than manually moving the same cache. The benefit of installing early is time. On M4 Pro 199 of 200 animation transactions returned before the intended sample. On M5 Max all 200 did. Every [late M5 Max R completion](surface/arrival/cost/m5/overruns.csv) crossed one period between submission and GPU start, after a 2.8–8.0 ms delay in reaching the sample.
+
+**Neither uninterrupted run passed the whole-GPU power test.** Power fell in six M4 Pro pairs and four M5 Max pairs. M4 Pro pooled power rose 1.19 W including a 10.09 W interval. The separate [M5 Max power test with sampled input](surface/balance/README.md) found a median reduction of 19.55 mW in active intervals and a 10.11 mW increase when all intervals were pooled.
+
+These are physical Apple GPU measurements on offscreen textures. They do not measure physical display cadence. The [earlier window comparison](surface/baseline/REPORT.md) is the source for the 80.88 ms stop. [Run the event kit without opening a window](surface/arrival/cost/README.md#audit-on-another-mac)
+
 ## Keep moving through a delayed app update
 
 [The revised handoff](surface/relay/README.md) lets Core Animation finish the movement the app has already received. It covered **361 of 361** moving steps in the intended direction through 5–50 ms app pauses when the latest input was already available. Of these, 342 matched the uninterrupted image byte for byte, including all 206 at 5–20 ms. It cannot see input still queued. Six of the 32 scored stops still ran late. These were scripted pauses and actual Metal image readbacks. A local compositor sampled the animation with no window.
@@ -25,7 +42,7 @@ Most of the savings came from painting once. Against the same cache driven manua
 
 ### What if the pause begins before the first callback?
 
-[Installing the animation on receipt](surface/arrival/README.md) kept 26 of 32 stops on schedule. Waiting for the callback kept zero. A pause starting before the input itself delayed all eight controls for both methods. The new test includes **35,728 local compositor images** and 2,688 additional cancellation images. In the irregular script the worst exact stop still took 114.57 ms under an injected 50 ms delay. The clock and gate dates are scripted. The app supports this policy via the isolated-session `--on-input` option. The preceding resource table is for the callback version.
+[Installing the animation on receipt](surface/arrival/README.md) kept 26 of 32 stops on schedule. Waiting for the callback kept zero. A pause starting before the input itself delayed all eight controls for both methods. The new test includes **35,728 local compositor images** and 2,688 additional cancellation images. In the irregular script the worst exact stop still took 114.57 ms under an injected 50 ms delay. The clock and gate dates are scripted. The app supports this policy via the isolated-session `--on-input` option. The preceding resource table is for the callback version. See the [per-event cost](surface/arrival/cost/README.md) for the input-time version.
 
 ## Can we keep the smaller steps and spend less?
 

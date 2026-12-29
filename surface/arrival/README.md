@@ -6,6 +6,8 @@ A momentum event can reach the app several milliseconds before the next display 
 
 This experiment uses actual Metal and Core Animation output on the M5 Max. The event and compositor clocks are scripted. It measures an opportunity to avoid an extra application delay. It does not measure the time at which a pixel reached the display.
 
+[Measured cost of every delivery](cost/README.md) · [Recorded M4 Pro installations](cost/m4/install.csv) · [Recorded M5 Max installations](cost/m5/install.csv)
+
 ## Where this helps
 
 For the four continuous stops with a 50 ms pause, waiting for the callback (J) took 100.0, 87.5, 100.0 and 87.5 ms from the last movement. The early path (R) took **50.0, 37.5, 50.0 and 37.5 ms**. In that script R reproduced every uninterrupted image with 5, 10 and 20 ms pauses. With 50 ms pauses, 53 of 1,765 R samples differed. The greatest step immediately after a pause dropped from 2.00 to 0.345 px.
