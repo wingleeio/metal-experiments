@@ -1,0 +1,12 @@
+--- lab/energy.m
++++ build/switch/meter.m
+@@ -69,7 +69,8 @@
+         fflush(stdout);
+         for (int i = 0; !stopping && (!n || i < n); ++i)
+             @autoreleasepool {
+-                usleep(250000);
++                // One sample per request. Keep both ends of idle gaps.
++                if (getchar() == EOF) break;
+                 before = CACurrentMediaTime();
+                 Dict b = IOReportCreateSamples(s, ch, NULL);
+                 double t1 = (before + CACurrentMediaTime()) * 0.5;
