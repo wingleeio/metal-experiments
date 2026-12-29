@@ -352,7 +352,7 @@ bool recolor(const ColorMap *map, const ScrollQuad *input, uint32_t *colors) {
     return true;
 }
 
-_Static_assert(offsetof(LookupScene, owners) == 44616, "compute table ABI");
+_Static_assert(offsetof(LookupScene, owners) == 45640, "compute table ABI");
 typedef struct {
     uint16_t x, y, w, h, value;
 } Range;
@@ -371,7 +371,20 @@ size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, 
         return 0;
     if (!dest) capacity = LookupLimit;
     if (capacity > LookupLimit) capacity = LookupLimit;
-    if (dest) memcpy(&dest->source, source, sizeof(*source));
+    if (dest) {
+        memcpy(&dest->source, source, sizeof(*source));
+        // Match the different precision at the vertex output and the
+        // BGRA8 destination read. Keep the two rounding points explicit.
+        for (unsigned i = 0; i < 64; i++) {
+            for (unsigned k = 0; k < 4; k++) {
+                unsigned byte = k == 3 ? 255 : (source->colors[i] >> (16 - 8 * k)) & 255u;
+                _Float16 ink = (float)byte * (float)(_Float16)(1.0f / 255.0f);
+                _Float16 paper = (float)byte * (1.0f / 255.0f);
+                memcpy(&dest->ink[i][k], &ink, sizeof(ink));
+                memcpy(&dest->paper[i][k], &paper, sizeof(paper));
+            }
+        }
+    }
     uint16_t owner[LookupWidth];
     const size_t groups = (width + GroupX - 1) / GroupX;
     size_t used = 0;

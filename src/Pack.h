@@ -100,6 +100,7 @@ enum { GroupX = 32, LookupIndirect = 32768, LookupWidth = 8192, LookupLimit = 2 
 typedef struct {
     SpanScene source;
     uint32_t lines[PackRows * PackHeight];
+    uint16_t ink[64][4], paper[64][4];
     uint16_t owners[];
 } LookupScene;
 

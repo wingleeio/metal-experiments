@@ -324,8 +324,9 @@ fragment half4 textFragment(TextVaryings in [[stage_in]], texture2d<half> atlas 
 struct LookupScene {
     SpanScene source;
     uint lines[3072];
+    half4 ink[64], paper[64];
 };
-static_assert(sizeof(LookupScene) == 44616, "compute table ABI");
+static_assert(sizeof(LookupScene) == 45640, "compute table ABI");
 
 kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
                           device const ushort *data [[buffer(1)]],
@@ -340,11 +341,11 @@ kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
     if (id & 32768u) id = line[(id - 32768u) + (p.x & 31u)];
     half3 rgb;
     if (id < 64u) {
-        rgb = half3(as_type<uchar4>(scene.source.colors[id]).zyx) / 255.0h;
+        rgb = scene.ink[id].xyz;
     } else {
         uint2 q = scene.source.quads[id - 64u];
-        half3 front = half3(as_type<uchar4>(scene.source.colors[q.x >> 26]).zyx) / 255.0h;
-        half3 back = half3(float3(as_type<uchar4>(scene.source.colors[(q.y >> 24) & 63]).zyx) / 255.0f);
+        half3 front = scene.ink[q.x >> 26].xyz;
+        half3 back = scene.paper[(q.y >> 24) & 63].xyz;
         half fraction = half(float(v.offset >> 16) / 65536.0f);
         half coverage = q.y & (1u << 30) ? 1.0h - fraction : fraction;
         if (q.y & (1u << 31)) {
