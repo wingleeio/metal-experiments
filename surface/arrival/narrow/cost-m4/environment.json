@@ -1,0 +1,273 @@
+{
+  "images": {
+    "B": {
+      "bytes": 18890752,
+      "cache_spread": 0.0,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "max_error": 1,
+      "max_pair_px": 0.0028301483606881783,
+      "peak_px": 0.002597006842606664,
+      "regions": 0,
+      "reverse": 0,
+      "sha256": "62730be5a66e5aff62665ae2b15ba3190f6c864bb522078cf3f625aea880ec8a",
+      "spans": [],
+      "stuck": 0,
+      "vs_cache": 0,
+      "width": 1531
+    },
+    "N": {
+      "bytes": 11419648,
+      "cache_spread": 0.003231080832588884,
+      "columns": 907,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "max_error": 1,
+      "max_pair_px": 0.0028288624965682185,
+      "peak_px": 0.002597006842606664,
+      "regions": 4,
+      "reverse": 0,
+      "sha256": "dec4d2eb3cb050e922addef51a5c081c7ba77ddfcb2e17bbae0494379597a6ba",
+      "spans": [
+        [
+          432,
+          568
+        ],
+        [
+          632,
+          800
+        ],
+        [
+          864,
+          1032
+        ],
+        [
+          1088,
+          1248
+        ]
+      ],
+      "stuck": 0,
+      "vs_cache": 273,
+      "width": 1531
+    },
+    "R": {
+      "bytes": 18890752,
+      "cache_spread": 0.0,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "max_error": 1,
+      "max_pair_px": 0.0028301483606881783,
+      "peak_px": 0.002597006842606664,
+      "regions": 0,
+      "reverse": 0,
+      "sha256": "62730be5a66e5aff62665ae2b15ba3190f6c864bb522078cf3f625aea880ec8a",
+      "spans": [],
+      "stuck": 0,
+      "vs_cache": 0,
+      "width": 1531
+    },
+    "S": {
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "a490922e2bf016fe9644bfdb00707d4b5a9c4767180524d4cb3ba29e052819a1",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "peak_px": 0.0019117102712375086,
+      "reverse": 0,
+      "sha256": "4a672f87611cb721cced4e6919f177b329a85f2e32e9b50c40310d09e8ecda6f",
+      "stuck": 0
+    }
+  },
+  "machine": "Apple M4 Pro",
+  "meter_sha256": "69f7b76051615ac183ba7f9779906f1b1dce7b4e52580f62a4ae645a24a04d40",
+  "meter_status": 0,
+  "order": [
+    [
+      1,
+      "S",
+      0
+    ],
+    [
+      1,
+      "B",
+      0
+    ],
+    [
+      1,
+      "N",
+      0
+    ],
+    [
+      1,
+      "R",
+      0
+    ],
+    [
+      2,
+      "B",
+      4
+    ],
+    [
+      2,
+      "R",
+      4
+    ],
+    [
+      2,
+      "S",
+      4
+    ],
+    [
+      2,
+      "N",
+      4
+    ],
+    [
+      3,
+      "R",
+      2
+    ],
+    [
+      3,
+      "N",
+      2
+    ],
+    [
+      3,
+      "B",
+      2
+    ],
+    [
+      3,
+      "S",
+      2
+    ],
+    [
+      4,
+      "N",
+      6
+    ],
+    [
+      4,
+      "S",
+      6
+    ],
+    [
+      4,
+      "R",
+      6
+    ],
+    [
+      4,
+      "B",
+      6
+    ],
+    [
+      5,
+      "N",
+      1
+    ],
+    [
+      5,
+      "S",
+      1
+    ],
+    [
+      5,
+      "R",
+      1
+    ],
+    [
+      5,
+      "B",
+      1
+    ],
+    [
+      6,
+      "R",
+      5
+    ],
+    [
+      6,
+      "N",
+      5
+    ],
+    [
+      6,
+      "B",
+      5
+    ],
+    [
+      6,
+      "S",
+      5
+    ],
+    [
+      7,
+      "B",
+      3
+    ],
+    [
+      7,
+      "R",
+      3
+    ],
+    [
+      7,
+      "S",
+      3
+    ],
+    [
+      7,
+      "N",
+      3
+    ],
+    [
+      8,
+      "S",
+      7
+    ],
+    [
+      8,
+      "B",
+      7
+    ],
+    [
+      8,
+      "N",
+      7
+    ],
+    [
+      8,
+      "R",
+      7
+    ]
+  ],
+  "os": "27.0.1",
+  "positions": {
+    "B": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d",
+    "N": "51aa1d574935cc5128d8c439aa01d34b32f29850c1e85021936890552ec9ffc4",
+    "R": "51aa1d574935cc5128d8c439aa01d34b32f29850c1e85021936890552ec9ffc4",
+    "S": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d"
+  },
+  "source": {
+    "KIT.sha256": "fc7ec14bcae47f524d567e5af8d539cf0b0fbb2f4923768d13694f0110a775be",
+    "build/paired/bench.m": "13a4cd7240f4ccf91613e3bf81c2727ade99bfb4fda80f0d31cc109b1fda0cfc",
+    "build/paired/energy": "4acffd56239c27b2458ecf013a586589b5d24a2493942c52288bcfa0a1a8c9fe",
+    "build/paired/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/paired/test": "56df768f3a93a2790e7bd7b3f8f4cab83b18ed191c67eb4aae45b4013f15c3dd"
+  }
+}
