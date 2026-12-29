@@ -31,6 +31,7 @@ SOURCES = {
     "e6aa719": "list-materials cards-materials material drive0 drive1",
     "6af740c": "hold0 hold1 large sixty producer late",
     "c4b5d41": "list-lookup cards-lookup lookup contact",
+    "9452737": "list-flat cards-flat index0 index1",
 }
 PARTIAL = {"front-occluded": 5, "front-occluded-2": 8}
 
