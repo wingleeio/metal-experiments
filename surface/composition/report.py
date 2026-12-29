@@ -72,7 +72,7 @@ def comparison(folder):
     return result
 
 
-def trial(folder, index, block, arm, phase, tapes, raw, images, previous):
+def trial(folder, index, block, arm, phase, tapes, raw, images, previous, *, bands=False):
     name = f"{arm}-{block}"
     m = json.loads((folder / (name + ".json")).read_text())
     assert (m["trial"], m["index"], m["block"], m["arm"], m["phase"]) == (
@@ -89,7 +89,15 @@ def trial(folder, index, block, arm, phase, tapes, raw, images, previous):
     duration, stream = tapes[arm]
     count = len(stream)
     assert count == len(calls) == m["count"] and m["last"] == images[arm]["last"]
-    cache = arm in "BD"
+    cache = arm in ("BCD" if bands else "BD")
+    width = 1531
+    if bands:
+        if cache:
+            page = images[arm]
+            width = page["columns"]
+            assert (m["width"], m["bands"], m["storage"]) == (width, page["regions"], page["bytes"])
+        else:
+            assert m["width"] == width and not m["bands"]
     assert 0 <= m["thermal"] < 2 and not m["status"] and m["rate"] > 0
     anchor = m["ticks"] / m["rate"]
     cycles = anchor * 120 - phase / 8
@@ -100,7 +108,7 @@ def trial(folder, index, block, arm, phase, tapes, raw, images, previous):
     assert m["end"] - anchor >= duration - 1.0e-5 and 0 < m["cpu_s"] < elapsed
     assert min(m["energy_nj"], m["instructions"], m["setup_cpu_s"]) > 0
     assert all(0 < m[k + "_bytes"] <= m["peak_bytes"] for k in ("source", "pre", "post"))
-    assert m["storage"] >= 4 * 1531 * (3074 if cache else 2 * 961)
+    assert m["storage"] >= 4 * width * (3074 if cache else 2 * 961)
     assert m["paint_gpu_s"] >= 0 and bool(m["paint_gpu_s"]) == cache
     last = start
     stages = ("begin", "encoded", "producer", "ready", "layer", "composition", "fence")
@@ -180,7 +188,7 @@ def trial(folder, index, block, arm, phase, tapes, raw, images, previous):
     ), m["end"]
 
 
-def tables(rows):
+def tables(rows, pairs=("AB", "CD", "BD", "AD", "AC")):
     summary = []
     changes = []
     groups = {k: [r for r in rows if r["arm"] == k] for k in "ABCD"}
@@ -197,7 +205,7 @@ def tables(rows):
             agg = sum if key in ("late_1ms", "late_period", "past_period", "early_100us") else median
             line[key] = agg(values) if None not in values else None
         summary.append(line)
-    for ref, target in ("AB", "CD", "BD", "AD", "AC"):
+    for ref, target in pairs:
         assert sum(a["index"] < b["index"] for a, b in zip(groups[ref], groups[target])) == 4
         for key in METRICS:
             x = [r[key] for r in groups[ref]]

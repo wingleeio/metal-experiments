@@ -1,0 +1,75 @@
+--- build/bands/host.m
++++ build/bands/sweep.m
+@@ -277,39 +277,30 @@
+ }
+ static void checkFrame(unsigned i, unsigned k) {
+     Tick *r = rows + i;
+-    char hex[65];
+-    readTarget(hex);
+-    unsigned y = r->q >> 16, f = r->q & 65535u;
+-    int largest = 0;
+-    uint64_t different = 0;
+-    int64_t num = 0, den = 0;
+-    for (unsigned j = 0; j < H; ++j) {
+-        const uint8_t *a = reference + stride * ((j + y) % PERIOD);
+-        const uint8_t *b = reference + stride * ((j + y + 1) % PERIOD);
+-        const uint8_t *o = output + W * 4 * j;
+-        for (unsigned x = 0; x < 4 * W; x++) {
+-            int delta = b[x] - a[x];
+-            int expected = (a[x] * (65536 - f) + b[x] * f + 32768) >> 16;
+-            int d = abs(o[x] - expected);
+-            largest = MAX(largest, d);
+-            different += d != 0;
+-            num += ((int)o[x] - a[x]) * delta;
+-            den += delta * delta;
+-        }
+-    }
+-    // The full-frame foreground must arrive in the composed output.
+-    if (!cached) {
+-        size_t size = W * H * 4;
+-        uint8_t *fg = malloc(size);
+-        assert(fg);
+-        [frame[k] getBytes:fg bytesPerRow:W * 4 fromRegion:MTLRegionMake2D(0, 0, W, H) mipmapLevel:0];
+-        assert(!memcmp(output, fg, size));
+-        free(fg);
+-    }
+-    assert(den > 0);
+-    printf("%u,%u,%s,%d,%llu,%lld,%lld\n", i, r->q, hex, largest, different, num, den);
+-}
+-
++    unsigned offset = r->q >> 16;
++    assert(!(r->q & 65535));
++    size_t line = 4 * W;
++    if (!output) output = malloc(line * H);
++    assert(output);
++    [target getBytes:output bytesPerRow:line fromRegion:MTLRegionMake2D(0, 0, W, H) mipmapLevel:0];
++    unsigned total = 0, nx = 0, ny = 0, severe = 0;
++    for (unsigned j = 0; j < H; j++) {
++        const uint8_t *a = reference + stride * ((j + offset) % PERIOD);
++        const uint8_t *b = output + line * (H - j - 1);
++        if (!memcmp(a, b, line)) continue;
++        for (unsigned x = 0; x < line; x++)
++            if (a[x] != b[x]) {
++                if (!total) {
++                    nx = x / 4;
++                    ny = j;
++                }
++                total++;
++                if (abs(a[x] - b[x]) > 1) severe++;
++            }
++    }
++    if (total) printf("%u,%u,%u,%u,%u\n", offset, total, nx, ny, severe);
++    (void)k;
++}
+ static int measure(char arm, unsigned phase) {
+     readInput();
+     double initial = cpu();
+@@ -334,7 +325,7 @@
+     recordedTime(timer, mach_absolute_time() + (uint64_t)(rate * .2));
+     if (validation) {
+         originalRows();
+-        puts("i,q16,sha256,max_error,different,numerator,denominator");
++        puts("offset,total,x,y,severe");
+     }
+     // The same fractional phase in the 120 Hz absolute clock for each
+     // process in one block. No claim about the physical display phase.

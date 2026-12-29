@@ -8,3 +8,6 @@ results/** -text
 # Preserve the raw macOS profiler output and its recorded hashes.
 results/memory/*.txt whitespace=-blank-at-eof
 results/desktop-*.txt whitespace=-blank-at-eol
+# Preserve the exact source hashes of the measured compositor build scripts.
+surface/bands/build.sh whitespace=-blank-at-eof
+surface/center/build.sh whitespace=-blank-at-eof
