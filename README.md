@@ -2,9 +2,15 @@
 
 A macOS benchmark for measuring what happens between a scroll event and a displayed frame. Dream builds the list and encodes an instanced Metal draw. AppKit supplies the events. The lab includes classic Metal, Metal 4 and a Core Animation comparison.
 
-## New experiments
+## Try the new scrolling path
 
-* [Why the last few pixels can still feel jumpy](floor/REPORT.md#can-a-stop-look-uneven-with-no-missing-drawables) matches 2,443 recorded transitions to actual Metal readbacks. All 128 scripted stops had a quiet gap of roughly 100–167 ms after reaching a target. When motion was pending, the longest interval was 16.67 ms. Use [WheelProbe](physics/README.md#read-the-coast-intervals) on a real trackpad to distinguish these causes.
+After [building](#build-on-a-mac), run `./lab/build-tools.sh` and `./Smooth.command --power`. Put the pointer over the list, wait two seconds, then flick and let it stop. For a controlled comparison, run `./Smooth.command --record-compare --power --seconds 12`. Record one flick in this view and let it replay five ways. [Mac kit instructions](lab/KIT.md)
+
+The new path spends the last small momentum increments over more frames and cancels that response on a fresh touch. In the two 120 Hz replays the longest pause between changed images fell from **158 to 25 ms** compared with Glide. On dense cards it also saved about **59 MiB** of process footprint and **63% of app GPU time**. Whole-GPU power rose 3.8% on cards, and the list lost more contact positions. Smooth remains opt-in.
+
+* [How the last pixels moved](surface/stop/REPORT.md) compares 32 extended stops with short settling, Glide, two-drawable acquisition, a private texture and a shared surface. Real Metal readbacks cover 1,586 offsets per Mac.
+* [CPU, GPU, memory and power in a window](surface/REPORT.md) includes process and device readings. The [offscreen comparison](surface/cache/README.md) runs 1,228,800 equal-work passes on two GPUs. The [timing sweep](surface/wake/README.md) includes skips and repeats. Run `python3 -B surface/verify.py` to audit the measurements without a GPU.
+* [Earlier diagnosis of the quiet intervals](floor/REPORT.md#can-a-stop-look-uneven-with-no-missing-drawables) matches 2,443 transitions to actual Metal readbacks. The [wheel probe](physics/README.md#read-the-coast-intervals) distinguishes gaps between input packets from pauses with movement still pending.
 * [How the signed Chrome and Safari builds handle a flick](physics/README.md) follows contact, axis selection, momentum handoff and the final steps in Chrome 159, Safari 26.4 and Safari 27.0.1 on arm64. The [queue checks](physics/README.md#can-a-turn-disappear-before-a-frame) show how opposite movements can cancel. The [layer checks](physics/README.md#where-the-engines-round-the-content-position) distinguish rounding a scroll position from aligning the image on screen. The [local observer](physics/observe.html) accepts real scrolling in the browser. The study includes no generated browser gestures or claims about which browser feels smoother.
 * [What the same pixels cost](floor/REPORT.md) compares opaque geometry, indexed compute, presentation workers and idle memory. Indexed compute saved about 58 MiB in the 120 Hz comparisons. The cards lost more positions, so Glide remains the reference. In a [24-pair study](floor/REPORT.md#a-measured-pause-and-double-step), reported lag fell by one refresh in 324 of 327 wrong-distance steps that had regular display spacing.
 * [Replication on the M4 Pro](floor/REPORT.md#what-repeated-on-the-m4-pro) found that indexed rendering used less whole-GPU energy in all 24 offscreen pairs. It increased list GPU time by 28% even while cutting card GPU time by 27%. [Queue memory](floor/REPORT.md#when-the-memory-saving-appears) explains why counting explicit resources missed much of the difference.
@@ -13,7 +19,7 @@ After [building](#build-on-a-mac), run `./lab/build-tools.sh`. Use `./WheelProbe
 
 ## Test the last few pixels of a flick
 
-A flick can end in two-pixel jumps even when every submitted drawable appears. [The momentum study](lab/REPORT.md) separates position quantization from missed display opportunities, then tests fractional coverage and a bounded response on real Apple GPUs. The [new data](lab/data) and [original 244 trials](results) include the frame logs.
+[The first momentum study](lab/REPORT.md) separates position quantization from missed display opportunities, then tests fractional coverage and a bounded response on real Apple GPUs. The [new data](lab/data) and [original 244 trials](results) include the frame logs.
 
 In the 120 Hz primary replay, the raw path had 52 steps larger than a physical pixel across 16 stops. Glide had six. The longest interval between positive reports shrank from 91.67 to 25.00 ms. The slowest stop grew from 35.77 to 111.78 ms. The new path is an experiment with a measurable response cost. [Study and limits](lab/REPORT.md#the-locked-replay)
 

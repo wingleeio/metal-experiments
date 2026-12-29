@@ -1,0 +1,5 @@
+label,tails,distinct_images,transitions,changed,equal,backwards,max_step_px,max_error_px,max_change_interval_ms,median_variation_per_px
+glide,16,82,298,298,0,0,0.74973,0.000935,158.331875,0.520449
+map,16,72,267,267,0,0,0.800183,0.00138,166.665,0.50564
+extended,16,163,535,535,0,0,0.800226,0.00274,24.999875,0.348069
+worker,16,516,562,554,8,0,0.446478,0.003262,24.999875,0.286485
