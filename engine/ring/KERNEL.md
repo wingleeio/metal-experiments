@@ -1,0 +1,5 @@
+# Check update cost before comparing storage
+
+The one-bank [edge test](../edges/PLAN.md) missed no ordinary M4 Pro deadline, but its worst ordinary entry-to-return P99 exceeded 300 µs. In the prepared page 47,560 of 49,927 runs contained just one pixel. A horizontal span is valuable for a long solid band. Updating each small glyph coverage difference with a separate scalar multiply is expensive.
+
+For the ring, try grouping four neighboring pixels and using NEON for Q16 interpolation. A group may cover unchanged pixels but no output code is allowed to drift. Preserve the scalar source algorithm as S. Check both on the same page, comparing full hot indices and both ring sizes on an accelerated replay of actual recorded input. This development measurement prices the updates alone. Select a kernel before starting the real-time comparison. Count restored bytes, internal wraps, work on exposed rows and actual byte changes separately. No overfitting to a particular velocity, direction, clock time or content coordinates.
