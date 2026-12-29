@@ -1,0 +1,313 @@
+"""Measure the local view's real wheel events against reported drawable positions."""
+
+from collections import Counter
+import csv
+import gzip
+import json
+import math
+from pathlib import Path
+
+from score import displacement, q, sha
+from analyze import write_table
+
+BEGAN, CHANGED, ENDED, CANCELLED, MAY_BEGIN = 1, 4, 8, 16, 32
+LIMIT_US = 150000
+
+
+def read_fields(path):
+    with path.open() as f:
+        raw = list(csv.DictReader(f))
+    events = []
+    for row in raw:
+        r = {k: float(v) for k, v in row.items()}
+        if not all(math.isfinite(x) for x in r.values()):
+            raise ValueError("Non-finite input field")
+        if events and r["delivery_us"] < events[-1]["delivery_us"]:
+            raise ValueError("Unordered input deliveries")
+        events.append(r)
+    return events
+
+
+def field_comparison(events):
+    rows = []
+    for turn in ("single_or_pair", "repeated"):
+        for moment in (0, 1):
+            subset = [
+                e
+                for e in events
+                if e["precise"]
+                and e["continuous"]
+                and e["has_cg"]
+                and (turn == "repeated") == (e["scroll_count"] >= 3)
+                and bool(int(e["flags"]) & 1) == bool(moment)
+            ]
+            if not subset:
+                continue
+            for axis in ("x", "y"):
+                diff = [e["app_" + axis] - e["integer_" + axis] for e in subset]
+                rows.append(
+                    dict(
+                        group=turn,
+                        phase="inertial" if moment else "other",
+                        axis=axis,
+                        packets=len(subset),
+                        nonzero=sum(bool(e["app_" + axis] or e["integer_" + axis]) for e in subset),
+                        app_differs=sum(abs(d) > 1e-8 for d in diff),
+                        double_differs=sum(
+                            abs(e["double_" + axis] - e["integer_" + axis]) > 1e-8 for e in subset
+                        ),
+                        positive=sum(d > 1e-8 for d in diff),
+                        negative=sum(d < -1e-8 for d in diff),
+                        absolute_difference=sum(map(abs, diff)),
+                        largest=max(map(abs, diff)),
+                    )
+                )
+    return rows
+
+
+def reversals(events):
+    """Keep within-contact turns and catching the same coast separate."""
+    contact = 0
+    coast = 0
+    caught = None
+    active = False
+    out = []
+    for i, e in enumerate(events):
+        flags = int(e["flags"])
+        phase = int(e["phase"])
+        sign = int(e["app_y"] < 0) - int(e["app_y"] > 0)  # positive in content-offset coordinates
+        if not e["precise"] or phase & CANCELLED:
+            contact = coast = 0
+            caught = None
+            active = False
+            continue
+        if flags & 1:
+            contact = 0
+            active = False
+            caught = None
+            if sign:
+                coast = sign
+            continue
+        if phase & (MAY_BEGIN | BEGAN):
+            if caught is None and coast:
+                caught = i
+            contact = 0
+            active = True
+        if phase & (BEGAN | CHANGED):
+            if not active:
+                contact = 0
+                active = True
+            if sign:
+                if contact and contact != sign:
+                    out.append((i, i, "within", sign))
+                elif (
+                    caught is not None
+                    and sign == -coast
+                    and e["delivery_us"] - events[caught]["delivery_us"] <= LIMIT_US
+                ):
+                    # A natural momentum end may precede contact by a long pause.
+                    if events[caught]["delivery_us"] - events[caught - 1]["delivery_us"] <= LIMIT_US:
+                        out.append((caught, i, "recatch", sign))
+                contact = sign
+                coast = 0
+                caught = None
+        if phase & ENDED:
+            active = False
+            contact = 0
+            caught = None
+    return out
+
+
+def correlate(events, frames, epoch, end):
+    # A presentation timestamp, not a screenshot. Exact matching identifies
+    # the input sampled by a submission, including when delivery was coalesced.
+    def key(e):
+        return int(e["event_us"]), int(e["offset_q16"]), int(e["flags"])
+
+    lookup = {key(e): i for i, e in enumerate(events)}
+    repeats = Counter(key(e) for e in events)
+    shown = []
+    for r in sorted(
+        (f for f in frames if f["commit"] and f["shown"] and f["actual"] > 0), key=lambda r: r["actual"]
+    ):
+        packet = (
+            round((r["input"] - epoch) * 1e6),
+            round(r["source_offset"] * 65536) % (3072 * 65536),
+            int(r["event_flags"]),
+        )
+        if packet not in lookup and packet != (1, 0, 0):
+            raise ValueError("Displayed packet missing from local wheel events")
+        shown.append(
+            (
+                (r["actual"] - epoch) * 1e6,
+                lookup.get(packet, -1),
+                r["visual_offset"],
+                repeats[packet] > 1,
+            )
+        )
+    turns = []
+    for first, i, kind, sign in reversals(events):
+        t = events[i]["delivery_us"]
+        stop = next(
+            (
+                j
+                for j in range(i + 1, len(events))
+                if int(events[j]["flags"]) & 1
+                or int(events[j]["phase"]) & (BEGAN | MAY_BEGIN | CANCELLED)
+                or events[j]["app_y"] * sign > 0
+            ),
+            len(events),
+        )
+        until = min(
+            t + LIMIT_US,
+            (end - epoch) * 1e6,
+            events[stop]["delivery_us"] if stop < len(events) else math.inf,
+        )
+        start = events[first]["delivery_us"]
+        stale = opposed = 0.0
+        lag = first_step = None
+        ambiguous = False
+        for a, b in zip(shown, shown[1:]):
+            actual, k, y, dup = b
+            if not start <= actual < until:
+                continue
+            change = displacement(y, a[2]) * sign
+            if dup or a[3]:
+                ambiguous = True
+            if k < first:
+                stale += max(0, -change)
+                continue
+            if k >= stop:
+                break
+            if change < 0:
+                opposed -= change
+            if k < i or abs(change) <= 1 / 65536:
+                continue
+            if first_step is None:
+                first_step = change
+            if change > 0:
+                lag = (actual - t) * 0.001
+                break
+        turns.append(
+            dict(
+                kind=kind,
+                packet=i + 1,
+                delivery_us=int(t),
+                window_ms=(until - t) * 0.001,
+                old_queued_px=stale,
+                opposed_after_contact_px=opposed,
+                first_step_px=first_step,
+                response_ms=lag,
+                ambiguous=int(ambiguous),
+                observed=int(lag is not None and not ambiguous),
+            )
+        )
+    return turns
+
+
+def speed_windows(events, frames, epoch, end):
+    # Direct, precise vertical travel only. End a run on any phase boundary,
+    # sign change or delivery hole >100 ms. Use fixed whole 100 ms windows.
+    bands = {"slow": [], "medium": [], "fast": []}
+    start = None
+    sign = 0
+    windows = []
+    for i, e in enumerate(events):
+        t = e["delivery_us"]
+        phase = int(e["phase"])
+        direct = bool(e["precise"] and phase & (BEGAN | CHANGED) and not int(e["flags"]) & 1)
+        d = -e["app_y"]
+        if (
+            not direct
+            or phase & BEGAN
+            or d * sign < 0
+            or (i and t - events[i - 1]["delivery_us"] > 100000)
+        ):
+            start = None
+            sign = 0
+        if not direct:
+            continue
+        if d and start is None:
+            start = t
+            sign = 1 if d > 0 else -1
+            total = 0
+        while start is not None and t - start >= 100000:
+            if total and start + 100000 <= (end - epoch) * 1e6:
+                windows.append((start, total * 10, sign))
+            start += 100000
+            total = 0
+        if start is not None:
+            total += abs(d)
+    shown = sorted(
+        ((r["actual"] - epoch) * 1e6, r["visual_offset"])
+        for r in frames
+        if r["commit"] and r["shown"] and r["actual"] > 0
+    )
+    for t, speed, direction in windows:
+        key = "slow" if speed < 120 else "medium" if speed < 800 else "fast"
+        inside = [p for p in shown if t <= p[0] < t + 100000]
+        moves = [displacement(b[1], a[1]) * direction for a, b in zip(inside, inside[1:])]
+        bands[key].append(
+            dict(
+                start_us=t,
+                points_s=speed,
+                band=key,
+                reports=len(inside),
+                changes=sum(abs(m) > 1 / 65536 for m in moves),
+                opposite=sum(m < -1 / 65536 for m in moves),
+                max_abs_step_px=max(map(abs, moves), default=None),
+            )
+        )
+    return sorted(sum(bands.values(), []), key=lambda w: w["start_us"])
+
+
+def summarize(folder, meta, zipped):
+    fields = folder / "fields.csv"
+    if sha(fields) != meta["fields_sha256"] or sha(zipped) != meta["trace_sha256"]:
+        raise ValueError("Local traces do not match the run")
+    events = read_fields(fields)
+    if len(events) != meta["inputs"]:
+        raise ValueError("Missing local input fields")
+    if not events:
+        return "No wheel events in the view. No input comparison is available."
+    with gzip.open(zipped, "rt") as f:
+        frames = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
+    comparisons = field_comparison(events)
+    turns = correlate(events, frames, meta["epoch"], meta["end"])
+    speeds = speed_windows(events, frames, meta["epoch"], meta["end"])
+    for path, rows in (
+        ("fields-summary.csv", comparisons),
+        ("turns.csv", turns),
+        ("speed.csv", speeds),
+    ):
+        if rows:
+            write_table(folder / path, rows)
+    lines = ["LOCAL INPUT   Includes warmup. Point fields come from the same wheel events as AppKit."]
+    if not comparisons:
+        lines.append("No comparable precise continuous CG events.")
+    for r in comparisons:
+        if r["axis"] == "y":
+            lines.append(
+                f"{r['group']} {r['phase']}   Y differed on {r['app_differs']}/{r['packets']} packets. Largest {r['largest']:.3f} pt."
+            )
+    for kind in ("within", "recatch"):
+        items = [t for t in turns if t["kind"] == kind]
+        ok = [t for t in items if t["observed"]]
+        latency = f"{q([t['response_ms'] for t in ok], 50):.2f} ms" if ok else "n/a"
+        lines.append(
+            f"{kind}   {len(ok)}/{len(items)} turns observed. Median delivery to reversed report {latency}."
+        )
+    lines.append(f"{len(speeds)} complete 100 ms input windows. See speed.csv when present.")
+    lines.append(
+        "These are the test view’s input and Metal reports. Browser motion needs its own observation."
+    )
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("run", type=Path, help="A single trial JSON file from WheelProbe.command")
+    a = p.parse_args()
+    print(summarize(a.run.parent, json.loads(a.run.read_text()), a.run.with_suffix(".csv.gz")))

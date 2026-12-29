@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>Scroll field · Dream Metal Lab</title>
+<style>
+:root{--paper:#faf9f2;--ink:#123b30;--red:#bb371e;--rule:#baC8bc;--wash:#e7efe6;--mono:"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Avenir Next","Helvetica Neue",sans-serif}
+main{height:100vh;height:100dvh;display:grid;grid-template-columns:clamp(330px,32vw,490px) 1fr}
+aside{padding:clamp(21px,3vw,50px);overflow:auto;border-right:1px solid var(--ink)}
+.brand,.meta,small,.label,dt{font:500 11px/1.4 var(--mono);letter-spacing:.065em;text-transform:uppercase}
+.brand,.meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{border-top:2px solid var(--ink);padding-top:12px}.brand svg{width:52px;height:23px}
+h1{font:normal clamp(44px,4.4vw,76px)/1 Georgia,"Times New Roman",serif;letter-spacing:-.06em;margin:.55em 0 .38em}
+p{margin:12px 0}.help{font-size:13px;line-height:1.55;color:#466357}
+fieldset{margin:22px 0 17px;padding:0;border:0}
+legend{padding:0;margin:0 0 8px}label{display:block;cursor:pointer;margin:2px 0}
+input{margin:0 9px 0 0;accent-color:var(--ink)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+button,a{color:inherit}button{font-family:inherit;font-size:14px;font-weight:600;padding:13px 17px;background:transparent;border:1px solid currentColor;border-radius:3px;cursor:pointer}
+#record{color:var(--paper);background:var(--ink);border-color:transparent;flex:1}
+#record[aria-pressed=true]{background:var(--red)}
+button:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--ink)}
+button:disabled{opacity:.46;cursor:default}:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+#status{color:var(--red);margin:14px 0;font-weight:600}
+.protocol{counter-reset:steps;list-style:none;padding:0}
+.protocol li{display:flex;gap:12px;border-top:1px solid var(--rule);padding:10px 0;align-items:baseline}
+.protocol li::before{counter-increment:steps;content:counter(steps,decimal-leading-zero);font:12px var(--mono);color:var(--red)}
+.test{min-width:0;min-height:0;position:relative;display:grid;grid-template-rows:auto 1fr}
+.meta{color:var(--paper);background:var(--ink);padding:16px 24px}
+.meta a{text-underline-offset:3px}.meta a[hidden]{display:none}
+#track{position:relative;min-height:0;overflow:auto;overscroll-behavior:auto;scroll-behavior:auto;outline-offset:-3px}
+#strip{margin:0;padding:0;list-style:none;background:var(--wash)}
+#strip li{height:112px;border-top:1px solid var(--rule);display:grid;grid-template-columns:62px 1fr auto;gap:clamp(8px,2.5vw,40px);align-items:center;padding-right:4%;overflow:hidden}
+#strip li:nth-child(4n + 1){background:var(--paper)}
+#strip li:nth-child(8n + 1){background:#d2e2d0;border-color:var(--ink)}
+.measure{height:100%;border-right:1px solid var(--ink);background:repeating-linear-gradient(to bottom,var(--ink) 0 1px,transparent 1px 14px) left / 12px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) left center / 24px 1px no-repeat;display:flex;align-items:center;justify-content:flex-end;padding:7px;font:12px var(--mono)}
+.subject{font:clamp(24px,3vw,50px)/1.2 Georgia,"Times New Roman",serif;letter-spacing:-.045em;white-space:nowrap}
+.subject em{color:#526b59}.distance{font:12px var(--mono);font-variant-numeric:tabular-nums}
+.index{position:absolute;top:52%;width:calc(100% - 16px);border-top:1px solid var(--red);pointer-events:none}
+.index::before,.index::after{content:"";position:absolute;top:-6px;border:6px solid transparent;border-left:10px solid var(--red)}
+.index::after{right:0;transform:rotate(180deg)}
+dl{margin:14px 0}dl>div{display:flex;gap:10px;justify-content:space-between;align-items:baseline;border-top:1px solid var(--rule);padding:6px 0}dd{font:14px var(--mono);margin:0}
+#plot{display:block;width:100%;height:86px;background:var(--wash)}.danger{color:var(--red)}
+@media(max-width:740px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{padding:14px 19px;max-height:44vh;border-right:0;border-bottom:1px solid var(--ink)}h1{font-size:36px;margin:9px 0}.brand,aside>p:first-of-type,.distance{display:none}fieldset{margin:8px 0}.meta{padding:12px 18px}#strip li{grid-template-columns:56px 1fr}.subject{font-size:26px}legend,label{display:inline-block;margin-right:1em}.protocol{margin:0}.protocol li{padding:5px 0}}
+</style>
+<main>
+<aside>
+<div class="brand"><svg viewBox="0 0 54 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3"><path d="M0 4h23l7 8-7 8H0m12-16h23l7 8-7 8H12m12-16h21l7 8-7 8H24"/></svg><span>Dream / Metal Lab</span></div>
+<h1>Scroll field</h1>
+<p>Compare slow movement, turns and momentum on the same page in Safari and Chrome.</p>
+<fieldset id="modes"><legend class="label">Record for up to 30 seconds</legend>
+<label><input type="radio" name="mode" checked>Position only</label>
+<label><input id="wheels" type="radio" name="mode">Position + passive wheel events</label>
+</fieldset>
+<div class="actions"><button id="record" aria-pressed="false">Start recording</button><button id="save" disabled>Save JSON</button></div>
+<p id="status" role="status">Ready. Move to the middle before starting.</p>
+<section id="intro">
+<ol class="protocol"><li>Over the ruled strip, scroll slowly, then at medium speed.</li><li>Reverse without lifting. Try a second turn with a slight diagonal.</li><li>Flick, catch the glide and reverse. Finish with one uninterrupted glide.</li></ol>
+<p class="help">Start with position only. Repeat with wheel events to see sign changes. A listener can change how the browser delivers input.</p>
+</section>
+<section id="results" hidden>
+<div class="label">Scroll position over time</div>
+<canvas id="plot" aria-label="Position over time, positive down"></canvas>
+<dl id="numbers"></dl><p class="help" id="details"></p>
+</section>
+<p class="help">This page measures positions visible to JavaScript. The browser may present frames between samples. Everything stays in this tab until you save a file.</p>
+</aside>
+<section class="test">
+<div class="meta"><span>Scroll here &nbsp; / &nbsp; 112 px per row</span><a id="jump" href="#mid">Go to middle</a></div>
+<div id="track" role="region" aria-label="Native scroll testing strip" tabindex="0"><ol id="strip"></ol></div>
+<div class="index"></div>
+</section>
+</main>
+<script id="analysis">
+"use strict";
+function analyzeScroll(run) {
+  const {positions, wheels, scrolls, maxY, duration, flags} = run;
+  const quantile = (items,p) => items.length ? items.slice().sort((a,b)=>a-b)[Math.ceil(items.length*p)-1] : null;
+  const intervals = [], steps = [], moves = [], turns = [], bands = [];
+  const edge = y => y <= 0 || y >= maxY;
+  for (let i=1; i<positions.length; i++) {
+    const [ta,a] = positions[i-1], [tb,b] = positions[i];
+    intervals.push(tb-ta);
+    if (a !== b) {
+      const d = b-a;
+      steps.push(Math.abs(d));
+      moves.push([tb,d,edge(a)||edge(b)]);
+    }
+  }
+  // Only time an observable reversal. A passive wheel event may arrive
+  // after the compositor already moved, and multiple events may coalesce.
+  let last=0, previousTime=-Infinity, previousOffset=0;
+  for (let i=0; i<wheels.length; i++) {
+    const [time,dx,dy,unit,y,zoom] = wheels[i];
+    if (zoom || unit !== 0) { last=0; continue; }
+    if (!dy) continue;
+    const sign=Math.sign(dy);
+    if (last && sign!==last && time-previousTime<=250) {
+      let end=Math.min(duration,time+150);
+      for (let j=i+1;j<wheels.length;j++) {
+        const [t,,delta,mode,,ctrl]=wheels[j];
+        if (t>=end) break;
+        if (ctrl || mode!==0 || delta*sign<0) { end=t; break; }
+      }
+      let lag=null, oldDirection=0, prior=y;
+      let state=edge(y) ? "edge" : sign*(y-previousOffset)>0 ? "already_moving" : "unresolved";
+      if (state==="unresolved") {
+        for (const [t,position] of positions) {
+          if (t<time) continue;
+          if (t>=end) break;
+          if (edge(position)) { state="edge"; break; }
+          const step=(position-prior)*sign;
+          if (step>0) { lag=t-time; state="observed"; break; }
+          oldDirection-=step;
+          prior=position;
+        }
+      }
+      turns.push({time,sign,state,lag,oldDirection,window:end-time});
+    }
+    last=sign; previousTime=time; previousOffset=y;
+  }
+  // All complete 100 ms intervals, with speed defined by total observed travel.
+  for (let start=0; start+100<=duration; start+=100) {
+    const m=moves.filter(([t])=>t>=start && t<start+100);
+    if (!m.length || m.some(p=>p[2])) continue;
+    const distance=m.reduce((n,p)=>n+Math.abs(p[1]),0);
+    const speed=distance*10;
+    bands.push({start,speed,band:speed<120?"slow":speed<800?"medium":"fast",
+                changes:m.length,largest:Math.max(...m.map(p=>Math.abs(p[1])))});
+  }
+  const stops=[];
+  for (let i=0;i<moves.length;i++) {
+    const t=moves[i][0];
+    if (t<240 || (moves[i+1]?.[0] ?? duration)-t<250) continue;
+    const near=moves.slice(0,i+1).filter(p=>p[0]>t-240);
+    if (near.length<2 || near.some(p=>p[2])) continue;
+    stops.push({t,changes:near.length,largest:Math.max(...near.map(p=>Math.abs(p[1]))),
+      longestGap:Math.max(...near.slice(1).map((v,j)=>v[0]-near[j][0]))});
+  }
+  return {samples:positions.length,scrollEvents:scrolls.length,wheelEvents:wheels.length,
+          moving:steps.length,intervalP95:quantile(intervals,.95),
+          maxStep:steps.length?Math.max(...steps):null,
+          edgeMovements:moves.filter(p=>p[2]).length,
+          bands,turns,stops,valid:!flags.length};
+}
+</script>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const track=byId("track"), strip=byId("strip"), statusText=byId("status");
+const startButton=byId("record"), saveButton=byId("save");
+const names=["Tidal pool","Drift line","Inlet","Headland","Breakwater","Sandbar","Low tide","Channel","Lightship","Harbour","Sound","Shoal","Foreshore"];
+const list=document.createDocumentFragment();
+for (let i=0;i<1200;i++) {
+  const row=document.createElement("li");
+  const n=i-600;
+  if (!n) row.id="mid";
+  const num=document.createElement("span"), word=document.createElement("span"), dist=document.createElement("span");
+  num.className="measure"; num.textContent=String(i%1000).padStart(3,"0");
+  word.className="subject"; word.textContent=names[i%names.length]+" ";
+  const detail=document.createElement("em");
+  detail.textContent=String(1+Math.floor(i/names.length)).padStart(2,"0");
+  word.append(detail);
+  dist.className="distance"; dist.textContent=(n>0?"+":"")+String(n*112)+" px";
+  row.append(num,word,dist); list.append(row);
+}
+strip.append(list);
+let run=null, active=false, origin=0, raf=0, timer=0;
+const stamp=()=>performance.now()-origin;
+function sample(t) {
+  if (!active) return;
+  run.positions.push([stamp(),track.scrollTop,t-origin]);
+  if (stamp()>=30000 || run.positions.length>=16000) stop();
+  else raf=requestAnimationFrame(sample);
+}
+function onWheel(e) {
+  if (!active || !e.isTrusted) return;
+  const mode=e.deltaMode;
+  run.wheels.push([stamp(),e.deltaX,e.deltaY,mode,track.scrollTop,Number(e.ctrlKey),e.timeStamp-origin]);
+  if (run.wheels.length>=65536) stop("Event limit reached");
+}
+function onScroll(e) {
+  if (!active || !e.isTrusted) return;
+  run.scrolls.push([stamp(),track.scrollTop]);
+  if (run.scrolls.length>=65536) stop("Event limit reached");
+}
+function start() {
+  const y=track.scrollTop, maxY=track.scrollHeight-track.clientHeight;
+  const passive=byId("wheels").checked;
+  if (y<1000 || maxY-y<1000) {
+    statusText.textContent="Move farther from the edge. Use Go to middle, then start.";
+    byId("jump").focus(); return;
+  }
+  run={format:1,passive,maxY,scale:devicePixelRatio,viewport:[track.clientWidth,track.clientHeight],
+       positions:[],wheels:[],scrolls:[],flags:[],duration:0};
+  byId("results").hidden=true; byId("intro").hidden=false;
+  byId("jump").hidden=true; byId("modes").disabled=true;
+  saveButton.disabled=true; startButton.textContent="Stop recording";
+  startButton.setAttribute("aria-pressed","true");
+  statusText.textContent="Recording. Scroll on the ruled strip.";
+  active=true; origin=performance.now();
+  track.addEventListener("scroll",onScroll,{passive:true});
+  if (passive) track.addEventListener("wheel",onWheel,{passive:true});
+  raf=requestAnimationFrame(sample);
+  timer=setTimeout(()=>stop(),30000);
+}
+function stop(warning) {
+  if(!active) return;
+  active=false; cancelAnimationFrame(raf); clearTimeout(timer);
+  run.duration=stamp();
+  if (warning) run.flags.push(warning);
+  if (track.scrollHeight-track.clientHeight!==run.maxY || devicePixelRatio!==run.scale)
+    run.flags.push("Viewport changed");
+  track.removeEventListener("wheel",onWheel); track.removeEventListener("scroll",onScroll);
+  byId("jump").hidden=false; byId("modes").disabled=false;
+  startButton.textContent="New recording"; startButton.setAttribute("aria-pressed","false");
+  saveButton.disabled=false;
+  byId("intro").hidden=true; byId("results").hidden=false;
+  run.analysis=analyzeScroll(run);
+  showReport(run);
+}
+function showReport(data) {
+  const a=data.analysis;
+  statusText.textContent=!a.valid ? data.flags.join(" · ")+". Repeat the test." :
+       !a.moving ? "No position changes observed." :
+       "Recorded "+(data.duration/1000).toFixed(1)+" s · "+a.moving+" changes";
+  byId("numbers").replaceChildren();
+  function field(name,value) {
+    const row=document.createElement("div");
+    const label=document.createElement("dt"), amount=document.createElement("dd");
+    label.textContent=name; amount.textContent=value;
+    row.append(label,amount); byId("numbers").append(row);
+  }
+  const ms=v=>v===null?"—":v.toFixed(1)+" ms";
+  field("Animation samples",a.samples);
+  field("P95 sample interval",ms(a.intervalP95));
+  const observed=a.turns.filter(t=>t.state==="observed");
+  if(data.passive) {
+    field("Turns timed / seen",observed.length+" / "+a.turns.length);
+    if (observed.length) field("Longest observed response",ms(Math.max(...observed.map(t=>t.lag))));
+  }
+  for(const speed of ["slow","medium","fast"]) {
+    const group=a.bands.filter(w=>w.band===speed);
+    if(group.length) field(speed+" · largest step",Math.max(...group.map(w=>w.largest)).toFixed(2)+" px");
+  }
+  field("Stops with a quiet gap",a.stops.length);
+  if(a.stops.length) field("Longest gap near stop",ms(Math.max(...a.stops.map(s=>s.longestGap))));
+  byId("details").textContent="Speed uses 100 ms windows. Slow is below 120 CSS px/s. Medium is below 800. "+
+     (data.passive?"Turn timing starts at wheel delivery. Phase and finger contact are unavailable. ":"")+
+     (a.edgeMovements?"Edge movement detected. Repeat closer to the middle.":"");
+  plot();
+}
+function plot(){
+  if(active || !run || byId("results").hidden) return;
+  const canvas=byId("plot"), w=canvas.clientWidth, h=canvas.clientHeight, s=devicePixelRatio;
+  canvas.width=w*s; canvas.height=h*s;
+  const ctx=canvas.getContext("2d");ctx.scale(s,s);
+  const pos=run.positions,ys=pos.map(p=>p[1]);
+  if(!ys.length) return;
+  const lo=Math.min(...ys),range=Math.max(...ys)-lo;
+  ctx.strokeStyle="#123b30";ctx.lineWidth=1.6;ctx.beginPath();
+  for(const [t,y] of pos) ctx.lineTo(4+(w-8)*t/Math.max(run.duration,1),range?6+(h-12)*(y-lo)/range:h/2);
+  ctx.stroke();
+  ctx.fillStyle="#bb371e";
+  for(const {time} of run.analysis.turns) ctx.fillRect(3+(w-8)*time/Math.max(run.duration,1),0,2,5);
+}
+startButton.addEventListener("click",()=>active?stop():start());
+saveButton.addEventListener("click",()=>{
+  if(!run || active) return;
+  const link=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([JSON.stringify(run)],{type:"application/json"}));
+  link.href=url;link.download=run.passive?"scroll-wheel.json":"scroll-position.json";
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+});
+document.addEventListener("visibilitychange",()=>{if (document.hidden) stop("Tab hidden");});
+window.addEventListener("blur",()=>stop("Window lost focus"));
+window.addEventListener("resize",()=>active?stop("Window resized"):plot());
+</script>
+</html>

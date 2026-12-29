@@ -9,26 +9,27 @@ export DREAM
 kit="${1:-build/Glide}"
 if test -e "$kit"; then echo "Choose a new output folder." >&2; exit 2; fi
 umask 077
-mkdir -p "$kit/build" "$kit/src" "$kit/scripts" "$kit/lab" "$kit/tests" "$kit/floor" "$kit/lab/fixtures"
+mkdir -p "$kit/build" "$kit/src" "$kit/scripts" "$kit/lab" "$kit/tests" "$kit/floor" "$kit/lab/fixtures" "$kit/physics"
 OUT="$kit/build" ./build.sh
 # Re-link the host locally on the destination so no host executable needs
 # to be supplied. The SDK must include the Metal 4 headers.
 rm "$kit/build/scroll"
-cp build.sh Scroll.command Compare.command Glide.command Floor.command Replay.command check-glide.sh "$kit/"
+cp build.sh Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh "$kit/"
 cp lab/link-kit.sh "$kit/link.sh"
 cp src/* "$kit/src/"
+cp physics/observe.html physics/inspect_scroll.py "$kit/physics/"
 cp floor/check.sh floor/pixels.m "$kit/floor/"
 cp lab/fixtures/continuous.csv "$kit/lab/fixtures/"
 cp tests/spans.c tests/glide.m tests/coast.c tests/gesture.c tests/flick.m "$kit/tests/"
 cp scripts/display.m scripts/analyze.py "$kit/scripts/"
-cp lab/energy.m lab/continuous.py lab/wake.py lab/fixture.py lab/original.py lab/manual.py lab/score.py lab/coast.py lab/gesture.py lab/view.py lab/trace.html "$kit/lab/"
+cp lab/energy.m lab/continuous.py lab/wake.py lab/fixture.py lab/original.py lab/manual.py lab/wheel_fields.py lab/score.py lab/coast.py lab/gesture.py lab/view.py lab/trace.html "$kit/lab/"
 {
     git rev-parse HEAD
     git -C "$DREAM_REPO" rev-parse HEAD
 } > "$kit/REVISION"
 (
     cd "$kit"
-    shasum -a 256 REVISION Scroll.command Compare.command Glide.command Floor.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* \
+    shasum -a 256 REVISION Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* physics/* \
         build/libscroll.a build/scroll.h build/scroll.metallib > KIT.sha256
 )
 printf 'Kit directory %s\nRun ./link.sh and ./check-glide.sh in that folder on the other Mac.\n' "$kit"

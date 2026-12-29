@@ -2,6 +2,7 @@
 #import "Glide.h"
 #import "Flick.h"
 #import "Gesture.h"
+#import "WheelFields.h"
 #import "Trace.h"
 #import "Counters.h"
 #import "Metal4.h"
@@ -36,7 +37,7 @@ typedef struct {
     enum Input input;
     enum Document document;
     BOOL admission, lean, verify, earlyPause, four, counters, retryFinal, helper;
-    const char *csv, *png, *record, *motion;
+    const char *csv, *png, *record, *motion, *fields;
 } Settings;
 
 static double now(void) {
@@ -170,6 +171,7 @@ typedef struct {
     TailState tail;
     unsigned wheelFlags, flickCursor;
     Gesture gesture;
+    FieldBuffer wheelFields;
     double coastLast;
 }
 - (void)start;
@@ -445,6 +447,10 @@ static void deliver(void *context) {
 }
 - (void)start {
     mainThread = pthread_mach_thread_np(pthread_self());
+    if (config.fields) {
+        wheelFields.samples = calloc(FieldCapacity, sizeof(FieldSample));
+        if (!wheelFields.samples) exit(2);
+    }
     if ((config.record || config.motion) && !gestureOpen(&gesture)) exit(2);
     if (config.motion && !gestureLoad(&gesture, config.motion, config.duration + config.warmup)) {
         fprintf(stderr, "Motion file is invalid, empty, too large or longer than the run.\n");
@@ -571,7 +577,10 @@ static void deliver(void *context) {
                             (momentum & NSEventPhaseEnded ? 4u : 0u) | (e.phase & NSEventPhaseBegan ? 8u : 0u);
             l->wheelOffset =
                 wrapped(l->wheelOffset - e.scrollingDeltaY * l->scale * (e.hasPreciseScrollingDeltas ? 1 : 32));
+            double delivery = l->wheelFields.samples ? now() - l->epoch : 0;
             [l inputAt:e.timestamp offset:l->wheelOffset];
+            if (l->wheelFields.samples)
+                captureWheelFields(&l->wheelFields, e, delivery, l->scale, atomic_load(&l->packet));
         };
     }
     if (config.driver == Legacy || config.driver == Ahead || config.driver == Ticket) {
@@ -1271,6 +1280,11 @@ static void deliver(void *context) {
     if (stages) [stages resolve:count];
     isVisible = isVisible && (window.occlusionState & NSWindowOcclusionStateVisible) != 0;
     [window orderOut:nil];
+    if (config.fields && !saveWheelFields(&wheelFields, config.fields)) {
+        fprintf(stderr, "Cannot write input fields or the fixed recording buffer is full.\n");
+        exit(2);
+    }
+    free(wheelFields.samples);
     if (config.record && !gestureSave(&gesture, config.record)) {
         fprintf(stderr, "Cannot write the motion file or the recording exceeded its fixed capacity.\n");
         exit(2);
@@ -1393,6 +1407,7 @@ static void usage(int code) {
         "cache|glide-compute|rebuild|"
         "baked|clear  --driver "
         "split|main|legacy|ahead|ticket|demand|ca|layer\n"
+        "  --wheel-fields FILE (local wheel view only, no replay)\n"
         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
         "  --filter damped|four|seven|adaptive|paced (glide mode)\n"
@@ -1566,6 +1581,8 @@ static Settings options(int argc, const char **argv) {
         // clang-format on
         if (!strcmp(a, "--csv"))
             c.csv = s;
+        else if (!strcmp(a, "--wheel-fields"))
+            c.fields = s;
         else if (!strcmp(a, "--record-motion"))
             c.record = s;
         else if (!strcmp(a, "--replay-motion"))
@@ -1588,6 +1605,8 @@ static Settings options(int argc, const char **argv) {
           (c.driver != Split && c.driver != Demand) || (c.input == ClockMotion || c.input == Tape))) ||
         (colorCache(c.mode) && (c.four || c.counters || c.document != None)) ||
         (c.rest != Pause && (c.driver != Split || c.input == ClockMotion || c.input == Tape)) ||
+        (c.fields && (c.input != Wheel || c.record || c.motion || !c.csv || !strcmp(c.csv, c.fields) ||
+                      c.verify || !fractional(c.mode) || c.delayMS || c.leadMS)) ||
         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
         ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand && !layerControl) ||
                                     !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||

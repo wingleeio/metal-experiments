@@ -123,6 +123,10 @@ def measure(folder, exe, source, label, flags, iteration=1):
         if "--replay-motion" in flags and initial != meta["motion_sha256"]:
             raise SystemExit("Motion changed while the run was active.")
         flags = ["motion.csv" if x == str(folder / "motion.csv") else x for x in flags]
+    if "--wheel-fields" in flags:
+        fields = folder / "fields.csv"
+        meta["fields_sha256"] = sha(fields)
+        flags = ["fields.csv" if x == str(fields) else x for x in flags]
     zipped = path.with_suffix(".csv.gz")
     zipped.write_bytes(gzip.compress(path.read_bytes(), compresslevel=4))
     path.unlink()
@@ -204,6 +208,11 @@ def main():
     )
     kind = p.add_mutually_exclusive_group()
     kind.add_argument(
+        "--inspect-input",
+        action="store_true",
+        help="Compare AppKit and CG fields inside this view. Real wheel input only.",
+    )
+    kind.add_argument(
         "--bench",
         action="store_true",
         help="Replay a bundled sequence with steady contact, momentum and reversal.",
@@ -261,6 +270,8 @@ def main():
         "--metal4", action="store_true", help="Use the Metal 4 backend on supported systems."
     )
     opts = p.parse_args()
+    if opts.inspect_input and opts.raw:
+        p.error("Use a fractional renderer for input comparisons.")
     if opts.bench and opts.seconds is None:
         opts.seconds = 12.5
     if opts.floor and opts.raw:
@@ -374,7 +385,13 @@ def execute(p, opts, personal, seconds, exe, display, out):
     if opts.record_compare:
         print("Record once, then take your hands off the trackpad for the automatic replays.")
         print("Only this view’s relative timing, vertical positions and phases go into motion.csv.")
-    if source == "wheel" or opts.record_compare:
+    if opts.inspect_input:
+        print("Saving relative X/Y wheel deltas, phase, scroll count and timing inside this view only.")
+        print(
+            "After warmup, scroll slowly then moderately. Reverse without lifting, then catch a glide."
+        )
+        print("Also try several quick scrolls in one direction. Keep the pointer inside the view.")
+    elif source == "wheel" or opts.record_compare:
         print(
             "After two seconds, flick over the list and lift your fingers. Let it settle before the next flick."
         )
@@ -416,6 +433,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
                 flags += ["--retire-ms", str(opts.retire_ms)]
             if opts.reuse_first:
                 flags.append("--reuse-first")
+        if opts.inspect_input:
+            flags += ["--wheel-fields", str(folder / "fields.csv")]
         if replay:
             flags += ["--replay-motion", str(motion)]
         if label == "capture":
@@ -438,6 +457,10 @@ def execute(p, opts, personal, seconds, exe, display, out):
     for meta, zipped in records:
         lines.append(meta["label"].upper())
         lines.append(report(summaries[meta["label"]], meta, zipped))
+        if opts.inspect_input:
+            import wheel_fields
+
+            lines.append(wheel_fields.summarize(folder, meta, zipped))
         trials.append(folder / (meta["trial"] + ".json"))
     if opts.on_demand:
         lines.append(
