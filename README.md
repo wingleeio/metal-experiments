@@ -10,6 +10,14 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
+## Which version to use
+
+The best evidence for a static, opaque scrolling group favors a full-width page drawn once with Metal, immediate handling of contact and a bounded Core Animation handoff for momentum. The new code is available for [isolated testing](surface/arrival/admission/README.md). No new window results have superseded the 80.88 ms live stop. The following results are for **offscreen** destinations.
+
+* **Late movement.** A callback could arrive after the opportunity to cover a known movement. [The new rule](surface/arrival/phase/README.md) lets that movement continue through an interruption. On M5 Max the [rendered peak step](surface/arrival/admission/images/jumps.csv) went from 2.000 to 0.402 px in the final 250 ms of 21 selected problematic cases. Across 3,840 shifted stops it reached exact rest sooner 583 times and later zero times. It produced a larger last step in 426 cases and a longer hold in 35.
+* **Power.** The [16-round comparison](surface/arrival/power/README.md) measures the prior on-input policy R versus redrawing the same subpixel positions. With every input charged, CPU time fell 37.3% on M4 Pro and 34.0% on M5 Max. GPU execution fell 31.1% and 37.1%. Pooled whole-GPU power fell **11.69% and 1.08%**. Both passed the planned checks for the balanced sections. The [continuous runs](surface/arrival/cost/README.md) did not. G, the new timing candidate, has a separate cost comparison.
+* **Memory.** Reducing the cache to [10.89 MiB](surface/arrival/narrow/README.md) saved another 6.55 MiB of physical footprint on each Mac compared with a full page. It increased CPU time on all eight M4 Pro pairs and six of eight M5 Max pairs. Both chips had more late completions. Keep this option for memory pressure.
+
 ## Measured cost of processing every scroll event
 
 The strongest candidate for a static opaque group is to paint it once with Metal, apply direct contacts immediately and let Core Animation finish only movement already received. [Installing on input](surface/arrival/README.md) kept **26 of 32** tested stops on schedule during 5–50 ms pauses between delivery and the next sample. Waiting for the callback kept zero on schedule. Pausing before delivery delayed all eight controls on both paths. The worst irregular end still took 114.57 ms with a 50 ms pause.
@@ -46,7 +54,7 @@ Most of the savings came from painting once. Against the same cache driven manua
 
 ## Can we keep the smaller steps and spend less?
 
-**Yes on the M4 Pro in these offscreen tests. On the M5 Max, device power remains unresolved.** Paint a static card group once with Metal and move the cached image. [Two Macs ran the same 1,091 subpixel updates](surface/replica/README.md) through a local compositor. The smaller cache collapses four constant regions and uses 10.89 MiB of page storage. Each number is the median of eight paired changes. The final column counts pairs in which all four costs fell together.
+**In this earlier study the smaller cache reduced all four costs on M4 Pro. Device power remained unresolved for that layout on M5 Max.** Paint a static card group once with Metal and move the cached image. [Two Macs ran the same 1,091 subpixel updates](surface/replica/README.md) through a local compositor. The smaller cache collapses four constant regions and uses 10.89 MiB of page storage. Each number is the median of eight paired changes. The final column counts pairs in which all four costs fell together.
 
 | Smaller cache vs | CPU time | GPU time | Whole GPU power | End footprint | All four |
 |---|---:|---:|---:|---:|---:|

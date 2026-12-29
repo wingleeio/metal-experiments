@@ -316,6 +316,9 @@ if __name__ == "__main__":
     describe_cache(ROOT / "surface/replica")
     describe_handoff(ROOT / "surface/relay/paired")
     describe_delivery(ROOT / "surface/arrival")
+    import evidence
+
+    evidence.describe(ROOT / "surface/arrival")
     if args.html:
         if args.html.exists():
             parser.error("Choose a new filename for the viewer.")

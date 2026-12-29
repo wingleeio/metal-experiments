@@ -8,6 +8,8 @@ This experiment uses actual Metal and Core Animation output on the M5 Max. The e
 
 [Measured cost of every delivery](cost/README.md) · [Recorded M4 Pro installations](cost/m4/install.csv) · [Recorded M5 Max installations](cost/m5/install.csv)
 
+Further tests tracked [whole-GPU energy in balanced sections](power/README.md), [a smaller backing store](narrow/README.md), [handoff near a timing boundary](phase/README.md) and [a two-slot Metal queue](admission/README.md). The last two use G as the revised on-input policy. The original policy R remains the cost reference.
+
 ## Where this helps
 
 For the four continuous stops with a 50 ms pause, waiting for the callback (J) took 100.0, 87.5, 100.0 and 87.5 ms from the last movement. The early path (R) took **50.0, 37.5, 50.0 and 37.5 ms**. In that script R reproduced every uninterrupted image with 5, 10 and 20 ms pauses. With 50 ms pauses, 53 of 1,765 R samples differed. The greatest step immediately after a pause dropped from 2.00 to 0.345 px.

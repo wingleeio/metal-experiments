@@ -71,6 +71,8 @@ The last column assumes a first sample disappears and measures movement over two
 
 The [detail](cutoff/edges.csv) also counts which of 200 observed installation durations would exceed the available time at each offer, with and without a 350 µs allowance. Every duration is compared with every offer. These pairings do not give an observed miss probability. The `replaced` flag denotes a further change by the *following* sample. [Outcomes by stop](cutoff/changed.csv) · [Totals](cutoff/summary.csv) · [All three sets](boundary/pooled.csv)
 
+[Replay of the 11 replacements](cutoff/replacements.csv) with the prior animation still visible for one sample found an error of up to **0.411118 px**. Returning to the planned curve at the following date produced a maximum step of 0.411118 px and no reversal. The previous curve continues moving for that date. It covers neither multiple missed dates nor a delayed first installation.
+
 ## Reproduce
 
 These commands exercise the native owner and compare the resulting data with the archived tables. They need Python 3.9+, a C compiler, `patch` and a few minutes. No display or GPU is required to audit saved data. The archived [image audit](render.py) checks the recorded native and Metal outputs. The final [G experiment](../admission/README.md) has a separate verifier.
@@ -81,6 +83,7 @@ python3 -B surface/arrival/phase/cover.py
 python3 -B surface/arrival/phase/cover.py --boundary
 python3 -B surface/arrival/phase/pooled.py
 python3 -B surface/arrival/phase/lead.py
+python3 -B surface/arrival/phase/replacements.py
 python3 -B surface/arrival/phase/render.py
 ```
 

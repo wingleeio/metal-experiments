@@ -1,0 +1,383 @@
+{
+  "images": {
+    "G": {
+      "count": 1215,
+      "expected": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "owner": "G",
+      "peak_px": 0.002597377517560173,
+      "reverse": 0,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "stuck": 0
+    },
+    "R": {
+      "count": 1215,
+      "expected": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "owner": "R",
+      "peak_px": 0.002597377517560173,
+      "reverse": 0,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "stuck": 0
+    }
+  },
+  "log": {
+    "normal-1-A": "b7b863a39e5fe8504b47317f3016a5dd91c743f65e90e255e43dc5092fe3b963",
+    "normal-1-G": "665328b1d79feac9f2540f86822bd31ad4bdfc6ca6583ea1d4139893f4335ea8",
+    "normal-1-N": "8c021338fcdc6a9b5ccc258f79295ef45fac22922658a20579badc261ae9cb0e",
+    "normal-1-R": "d44dd11ee9db32b176b284ec3ee54447b0181e762a535c4de05712ec039b5a3e",
+    "normal-2-A": "6bff290c7e98e9a4a5d9ff4b423b5acaa1f3674235ab45cdfb03cb32e8be48a9",
+    "normal-2-G": "8dd9a5ac3819ca75343743f108c44a373c15b2acf7369c84e88e60ba9f43989b",
+    "normal-2-N": "98e8297af5dd5690298ef20a88df63a91ec657578e8448fb71dba5972791bcaa",
+    "normal-2-R": "cbb1ec74163f4b86719164c61022e209f37b2e5745e62baeb1cd4218a2fec6a2",
+    "normal-3-A": "869d097fa66beb5c4a20d81d798aac57b64c5b639bd8ec71bd659a8deb7099ad",
+    "normal-3-G": "b87747eb0138edf7bbb4ee9e606221f58dfdf9249bd99b99ebb20889fd9df2eb",
+    "normal-3-N": "b684a3995dbc579bc0827e3906a4d8a4d23328a74488c82e0d43adc7b05781d8",
+    "normal-3-R": "75f44d143df57be79ade74346a36234a204d76dbaa97b162c9a3f308ef7f5fcf",
+    "normal-4-A": "4bad8908e6ec20d9b177b6fd1ac92a191e9cf5f12a49fd08ef6cccfe72162019",
+    "normal-4-G": "1da9b6d8523f170e499d60cb11cf93c5b9d0ca587fee4cb1de97e05f3f58e856",
+    "normal-4-N": "683b1570f56301856bdf0e57a53f3ae83b2edbd0ff9c0c867dd166f15c42497d",
+    "normal-4-R": "239192c1f91e0127fbd19aab6bedc6a2db00a1f7ad54a6dd6d2c7f1dcc123d69",
+    "stress-1-A": "4313731c9180200a92c7d0725164a880b5e0671b0ca74770fd4f71de69759761",
+    "stress-1-G": "bc7435740ce1377e920fd7d0d54c2aff399672c830eae06a8c8abab5d54b671a",
+    "stress-1-N": "f2704dc429062ae304917913ca78388c2292a599b6ea12f8d64174898d5937ea",
+    "stress-1-R": "8bd98d9d199555a184d3e0c8c379ee225257c55c8072c95973d10804167a83a4",
+    "stress-2-A": "cedc47eaa720030ccb0496a6a90ed64f28f220c561a0488a468621ddeab4f7a2",
+    "stress-2-G": "38056a9a6c8dde124e8eeaa39df80895ccf205ef7d5d6073c8ea8a1677f6fd20",
+    "stress-2-N": "2451af75cdfe48ecc68738c9cf73d77e08384a3e14816323476ae85d43e84208",
+    "stress-2-R": "852cd3f032c92cb4f9ad6900df682bddd5ac64071a228b89c4b1cf5b179fba82",
+    "stress-3-A": "0616f11b2140f5bffddc72855823998dc7e448cd206c4a20a6a6d577abcdfc50",
+    "stress-3-G": "0f9e8a7311d4d9a1d0aa2d584ab953bbc9e9a4b01cc2f68aadb1288f86d5e828",
+    "stress-3-N": "3d12fc8eee14ec7406c58a075b64ca1a0fd65192e3e9ac31275b561897f5c32b",
+    "stress-3-R": "e90161ffa985ffa6b28a6e594c1d5c90c4159e47dc789b0b7d17e321af60eae4",
+    "stress-4-A": "0262f2b874ec33fc7f9b71ee2aa962d339d4ad3b9ae9fd2926dd205efd6e1bc4",
+    "stress-4-G": "9f7d3cf1798a36e69748fd34a29d024d1a94ac2920226634c8edd5f74528a4d1",
+    "stress-4-N": "2ce20f39307082f1b54c94d4a0494a1c947af8c08601fda6430690d0747d9094",
+    "stress-4-R": "9ddd44a17057ce0e9951590516a9c8b0e52f1b210bf70e8d9ea7f7b5006f064f"
+  },
+  "machine": "Apple M5 Max",
+  "meter": "04950037bde2993c786816a45905761239ab06e0aca119485710f5455411a8aa",
+  "os": "26.4",
+  "probe": false,
+  "schedule": [
+    [
+      "normal",
+      1,
+      0,
+      "R"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "G"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "A"
+    ],
+    [
+      "normal",
+      1,
+      0,
+      "N"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "R"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "G"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "A"
+    ],
+    [
+      "stress",
+      1,
+      1,
+      "N"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "G"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "N"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "R"
+    ],
+    [
+      "stress",
+      2,
+      3,
+      "A"
+    ],
+    [
+      "normal",
+      2,
+      2,
+      "G"
+    ],
+    [
+      "normal",
+      2,
+      2,
+      "N"
+    ],
+    [
+      "normal",
+      2,
+      2,
+      "R"
+    ],
+    [
+      "normal",
+      2,
+      2,
+      "A"
+    ],
+    [
+      "normal",
+      3,
+      4,
+      "N"
+    ],
+    [
+      "normal",
+      3,
+      4,
+      "A"
+    ],
+    [
+      "normal",
+      3,
+      4,
+      "G"
+    ],
+    [
+      "normal",
+      3,
+      4,
+      "R"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "N"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "A"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "G"
+    ],
+    [
+      "stress",
+      3,
+      5,
+      "R"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "A"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "R"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "N"
+    ],
+    [
+      "stress",
+      4,
+      7,
+      "G"
+    ],
+    [
+      "normal",
+      4,
+      6,
+      "A"
+    ],
+    [
+      "normal",
+      4,
+      6,
+      "R"
+    ],
+    [
+      "normal",
+      4,
+      6,
+      "N"
+    ],
+    [
+      "normal",
+      4,
+      6,
+      "G"
+    ]
+  ],
+  "scripts": {
+    "G": {
+      "normal": "1aa157e71f26e6cb450441694c45f5b132cd34fa49d2ed85440bb7c1e7ab556e",
+      "stress": "eb425fb585e78ad27edf0c70f2a31120e1a01eb153e9c03cb1ddf96b796e2095"
+    },
+    "R": {
+      "normal": "1aa157e71f26e6cb450441694c45f5b132cd34fa49d2ed85440bb7c1e7ab556e",
+      "stress": "eb425fb585e78ad27edf0c70f2a31120e1a01eb153e9c03cb1ddf96b796e2095"
+    }
+  },
+  "source": {
+    "build/admit/G/Arrival.h": "d04a14d673a80889d7aae684dffbaa8fc3152b86d25951be7bc15719869a53c2",
+    "build/admit/G/Events.h": "c12a3b8eabc9a009e59766c259438783a329ee5f18e1972637592339d8e13acd",
+    "build/admit/G/Glide.h": "76db714d3e2557feb3cd797a965a68e11a8ba57eb21d9f4ee842ca2f13fe8b0a",
+    "build/admit/G/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "build/admit/G/Relay.h": "b6631f9981f07dec61ec88c122e9f4d34dbc4a46fcad4f0a2b72bf19aafa80f6",
+    "build/admit/G/bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "build/admit/G/check-images": "1122c69ec2cbd85178b6c6d163d3dcd26b523be9ca2041ff08d7f91ad6727f9b",
+    "build/admit/G/gpu.m": "48528a3a93c25de5cb71aa04b0da1af84cacee9046b24bede9a168fa07138eac",
+    "build/admit/G/run": "e9030f71707e55802801aa7069bab9616d4ba1aaa9a80318f9027f6067f99b63",
+    "build/admit/G/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/admit/R/Arrival.h": "7b4f6941734215b0cf2bd51e4a02c468ec0d3adc9c42c48e916b059e26df435e",
+    "build/admit/R/Events.h": "c12a3b8eabc9a009e59766c259438783a329ee5f18e1972637592339d8e13acd",
+    "build/admit/R/Glide.h": "69f5b29f8e3999a2180cab5ca390ae71365f2157661114df3e4054b7e00c2766",
+    "build/admit/R/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "build/admit/R/Relay.h": "6c41ac65026e58d433d3d9b78eab80759f894e0e4fc0294c9884652682a354a3",
+    "build/admit/R/bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "build/admit/R/check-images": "d9fec2899c478e0fe780805a496dea79d1780563f20e5a46951d76691d15cf6d",
+    "build/admit/R/gpu.m": "48528a3a93c25de5cb71aa04b0da1af84cacee9046b24bede9a168fa07138eac",
+    "build/admit/R/run": "411e9e6f29acb17e305354f752239cfb6972443e88bbf53b3b68b4f3dca8bd85",
+    "build/admit/R/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/admit/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "build/balance/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "build/balance/Relay.h": "6c41ac65026e58d433d3d9b78eab80759f894e0e4fc0294c9884652682a354a3",
+    "build/balance/bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "build/tile/Metal4.m": "edae4ffc5c89365ebceb4f30423aec77b64bb4afe45c1f9e52b6884ecf9cebaf",
+    "build/tile/Renderer.m": "8844456b6a7c9a3121fd031fb8459c8b08579dea608fb09857c3e4d13ddfe9e6",
+    "build/tile/libscroll.a": "579d0c1f887d67152bcd384d3acc4ccfb448295f949ccd4e87a96a218d2a11e9",
+    "build/tile/scroll.h": "61b4b06e63b8baa7bb1696ffccdb2c05f611ddd01760b090ea2cf39dafaaccb6",
+    "build/tile/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "lab/fixtures/continuous.csv": "2d97db564a01c2f5b54e67e885209f4df3e744903d9357ac655919142c05105a",
+    "lab/fixtures/mixed.csv": "285fe880443b9e0adcc7d615350be76aa7513a1d612cdf034e0ef86cb82539f1",
+    "lab/score.py": "ff623b767f1a2c52879f046038a0c11533082c7de920ea142feee59cc89fbec7",
+    "src/Glide.h": "69f5b29f8e3999a2180cab5ca390ae71365f2157661114df3e4054b7e00c2766",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Renderer.h": "8c8d7bf3dd77e80cc04597c921d4b653314a5c8e127965be395c59cb6df625e7",
+    "src/Surface.h": "eef0a325aa49f69e13a3817b0c3cc4c9fd1dd525eef78fe42ec5d98332d40840",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "surface/arrival/Arrival.h": "7b4f6941734215b0cf2bd51e4a02c468ec0d3adc9c42c48e916b059e26df435e",
+    "surface/arrival/Events.h": "c12a3b8eabc9a009e59766c259438783a329ee5f18e1972637592339d8e13acd",
+    "surface/arrival/PLAN.md": "7d4af0ef4c4be1ffb087ed17d74e6a8e824fdfbb473ee210a16568e4eb9fed43",
+    "surface/arrival/admission/Admission.h": "88f7c6e8f6ccafa3427a4ff105fbdda39e1c4ba6d48dfd27088e71a2c7d3e0eb",
+    "surface/arrival/admission/PLAN.md": "45dc49a4956dc1695e229d95fa1512a0c969d8cecd099b9e84410b38630dfab4",
+    "surface/arrival/admission/build.sh": "bc0862f2871d8afadd1ec9fb65af0d30a84e316fddbecd6c792306b6cc36e132",
+    "surface/arrival/admission/read.patch": "8fc49c2c6410042b82525d7741f0adc83d8e776c50e1e8dbd2da743145e4b332",
+    "surface/arrival/admission/run.py": "4bbcea54356cba81652dd77eaa70fbe701ec9e86d3cb4a9d2f23bf15f29073e9",
+    "surface/arrival/admission/schedule.py": "fb352abbe65e3e1b7b03ca15c8ce55f64419a158ce35cb023b0b792572a425da",
+    "surface/arrival/admission/source.py": "15c2f4cc45e51ce746b0a4369794beae40965b2c11ead6e3da9776d2fd22a9b1",
+    "surface/arrival/admission/test.c": "f1514789aee4d754ba72b555d3807e7a948d8e72aa23a810eb315a631725e065",
+    "surface/arrival/admission/test.m": "52b94790ceba70817ee44942e04a4b577a64fe1c0a8a76f961a952c791655295",
+    "surface/arrival/build.sh": "279b37afaad4892c4002e895977651cab349fefeb806fb4fb8322acbc07a0175",
+    "surface/arrival/client.m": "52d58ccb87a5c55e80fb03a337e5aa42efb984c6b72ce08d97602248a46a4f82",
+    "surface/arrival/clock.py": "71fd801db95e11aa8c616bed8cb49666967d15448fba902f521b45605027ce7e",
+    "surface/arrival/cost/m5/R.images.csv": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+    "surface/arrival/images.py": "fa21ba25d5294b1e834a6929faab340cea6f8cef9ca1a864a29c632564dbf618",
+    "surface/arrival/interrupt.py": "30628ad72d4bf39d514751d98b6d0d1422f506239dd8171fec5a96feb67718ef",
+    "surface/arrival/phase/BOUNDARY.md": "31ede648e2ee9bc418a5726e30fe6d3031e5f38516bdf5095501a2946e0d72c7",
+    "surface/arrival/phase/boundary/first.csv": "4ac85c8ca1870753a1c82768eb08b504000ac02c1ef9f87cace3d58dc0823cce",
+    "surface/arrival/phase/boundary/second.csv": "fbd7785be4b3f7027638bd6960d5b672688c4273087b4109c5794c8bbacac360",
+    "surface/arrival/phase/boundary/third.csv": "467b8e3cce108238bdd595c60cf78db9b276aedfa49c7eefb9ddfa5fc12b5fc3",
+    "surface/arrival/phase/check.c": "fcbedc113bcb7f9a9bd2c441cd66f09f37274b22223a8ad31900d2cf7dde3f62",
+    "surface/arrival/phase/clock.patch": "45c69f56927555272db2be0d2182d5832cea7df2a77404520be1b44795432293",
+    "surface/arrival/phase/compare.py": "31e62b3569d73e51bb0aaa04a314daedf100e1c40152f100b6ac5488223f747d",
+    "surface/arrival/phase/cover.py": "190883305b583b253b100c2ea0635a9d90e0e98f664136e5dc92e026f885d7e0",
+    "surface/arrival/phase/glide.patch": "8ddbc70ed559a9d5d2f9ba3750f4e6a1da250432f2de29afdaf61c9852fc4496",
+    "surface/arrival/phase/prepare.py": "1585750edf551cf1540a230afc568fd21f0b2357ab2788896db08a24cf6b1f83",
+    "surface/arrival/phase/relay.patch": "184a47b65e85dc601c96f8ef0260c92d53be1f95014e9b5e322b3a7af0d2de5c",
+    "surface/arrival/phase/risk.patch": "954d2bd8c4c6b10a3b8e5660aadddcbcb1bd9335732b5397cc624dcf29fa74f9",
+    "surface/arrival/phase/tie.patch": "6a3f41ff9ce9d7821d8810faeb3913c15697904b3f3bc03e8def855a47a5d783",
+    "surface/arrival/power/m4/environment.json": "cdac760043f7cfdb163ee26ea9ba357b855ffaba1981d0e062976a43bd0a01c2",
+    "surface/arrival/power/m4/frames.csv.gz": "73b3897dfe01c5ffc43c657808b73a5c03f9b06953a677512c85afb30b565e48",
+    "surface/arrival/power/m4/input-R.txt": "51aa1d574935cc5128d8c439aa01d34b32f29850c1e85021936890552ec9ffc4",
+    "surface/arrival/power/m4/overruns.csv": "e7faabcc2ac666656d15ca62ce9997044817fe5c8ad203eb03308a99c2938492",
+    "surface/arrival/power/m4/slices.json.gz": "86c6ee4f17938b2ee0eee8d0eb11984a6fc6d6865f94b075b16effc9e53ff8f4",
+    "surface/arrival/replay.c": "5eba56b86454465482d04e6ba664bcfa199137c96fd964508bfbc292d2405b3e",
+    "surface/arrival/report.py": "42d89c11e022f630190fb4ac3dd27c53102f1962ca48faca1c1585c29fdb9045",
+    "surface/bands/Cache.h": "6224768c53b846c335a41eafdee54676cc7f9c1a94ef1e6a8b3731373d9e9296",
+    "surface/bands/Plan.h": "11acb7cc9f3b0c67de3d6ebff5388a8412345d1f92ac48ec80239826097462d9",
+    "surface/bands/run.py": "222c285dbc706d1628630e0ad30c614e8cb6e071115c5365da190f8e2feace56",
+    "surface/center/Center.h": "8d54e2b7b50133b7d19029cf53411f022c642952ae242e794100f1895ad6c3a3",
+    "surface/center/MeasuredQueue.h": "2d246a6faa5ab00b08c057811af793f2dab14a8d7400fc31ff8949223b8c9d52",
+    "surface/center/bench.m": "424b881846caec56218469d893536821d5bb9e2ea72c73b218f6092b5889f529",
+    "surface/compact/Dictionary.h": "88f38e2b2cc49697b4c3c58710a36f15f223bf24e1540959c43a4cad5f9559f4",
+    "surface/composition/Timing.h": "1403baf8432ffff33f930ce443a6d289a43c49046304209e52f06c6698c961bd",
+    "surface/relay/GEOMETRY.md": "484cddaa37a602108dffa56c6bf0a58a640724eafb01d8135abaa5636a644307",
+    "surface/relay/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "surface/relay/OVERLAP.md": "1fe71920b05f9e5db4996f585a17a14913e1d50c53a87d655b2a755a5e3d972e",
+    "surface/relay/PLAN.md": "f6ef57fb724b81da9e93e3d4c1db7a17891b3621ba03b491b35b43cbe5955a3a",
+    "surface/relay/Pages.h": "0f768e4627243ffed3145907763f356b7e48312abbd5fa40386a29d6cfc4c43f",
+    "surface/relay/Relay.h": "7ea681ea9250a3a0a0e62b31a37c89972cbe3abc4c887aff9a3f77c3758104b0",
+    "surface/relay/bench.patch": "e96319f8dd3e5722ce303da7b4a84f6af8450a2618163c2c36ccda11ece04811",
+    "surface/relay/packets.py": "21c6dd712673412358473ce19f9e998b10bc4f10976cbd2b5995ac3531b9ef15",
+    "surface/relay/paired/bench.patch": "10195c01778ef93f987382cbf3d27a7dbd14d6eac581b0e33dc5925bcfe67cdc",
+    "surface/relay/paired/overlap.patch": "911bdb16508750a63670f2f1d0de5baadae051f6d243849c1699d5723a38d3c0",
+    "surface/relay/paired/package.py": "b1f895aab0950f78654bec70cbbb56aa9a415b33b249d750e56894acd428c6d7",
+    "surface/relay/replay.c": "092824e7b26c22da0c04321591293bf17a930d451ca57a2c32dd5d8345172970",
+    "surface/replica/PLAN.md": "d604e2a6c411316f8e047158b7b100df21595254a61aba63f570d99f7c134a31",
+    "surface/replica/bench.patch": "765b4cd115240073399efa4fa52f9ede941684b86541bcad0cacf03fdc4a3130",
+    "surface/tile/Rows.h": "14394fa3f76a1c9008fdaf1ab456a3ff6102a5b5460e6eb040daade9ad92306c",
+    "surface/tile/Shapes.h": "413ab2e5f871ec2deaae13c6f9eaac437a7e8bb2b912234014f7f5de6f57927b",
+    "tests/arrival.c": "c9f48cbd275b657a2354dee1c76881acec8f95c54e2f4bde91a639201e087dea"
+  },
+  "status": 0
+}

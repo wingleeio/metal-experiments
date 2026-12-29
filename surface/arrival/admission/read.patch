@@ -1,0 +1,24 @@
+--- client.m
++++ build/admit/gpu.m
+@@ -29,9 +29,11 @@
+     checkFrame(i, i % N);
+ }
+ int main(int argc, const char **argv) {
+-    if (argc != 3 || strlen(argv[1]) != 1 || !strchr("JR", argv[1][0]) ||
++    if (argc != 5 || strlen(argv[1]) != 1 || !strchr("JR", argv[1][0]) ||
+         (strcmp(argv[2], "1") && strcmp(argv[2], "2")) || !chooseShape("6"))
+         return 2;
++    unsigned first=0,last=0;
++    if (sscanf(argv[3],"%u",&first)!=1 || sscanf(argv[4],"%u",&last)!=1 || first>last) return 2;
+     @autoreleasepool {
+         scale = argv[2][0] - '0';
+         cached = validation = YES;
+@@ -52,7 +54,7 @@
+                 } else {
+                     assert(id <= 1 && t < 1000000);
+                     if (eventSample(&owner, t, id)) update();
+-                    render(images++, t);
++                    if (first<=t && t<=last) render(images++, t);
+                 }
+             }
+         }
