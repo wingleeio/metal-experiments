@@ -1,0 +1,17 @@
+--- surface/arrival/Arrival.h
++++ build/phase/Arrival.h
+@@ -24,7 +24,13 @@
+         c->consecutive = 0;
+         return;
+     }
+-    bool regular = c->consecutive && tick == c->tick + 1 && fabs(target - c->sample - 1. / RelayHz) <= .00035;
++    // Only two adjacent callbacks can acquire phase. A qualified
++    // clock may keep it when the link resumes on the same grid.
++    int64_t distance = tick > c->tick && c->tick >= 0 ? tick - c->tick : 0;
++    double dt = target - c->sample;
++    bool allowed = distance == 1 || (c->consecutive == 2 && distance > 1 && distance <= RelayHz / 2);
++    bool regular = c->consecutive && allowed && dt > 0. && dt <= .5 &&
++                   fabs(dt - (double)distance / RelayHz) <= .00035;
+     c->sample = target;
+     c->tick = tick;
+     c->consecutive = regular ? 2 : 1;
