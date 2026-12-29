@@ -100,6 +100,22 @@ function analyzeScroll(run) {
     smallestCss: ms.length ? Math.min(...ms.map(m=>Math.abs(m[1]))) : null
   });
   const increments=stepCounts(moves.filter(m=>!m[2]));
+  // Save actual script order even when performance.now() is rounded.
+  // A wheel delivery may follow compositor movement. Do not attribute
+  // the sampled position to a particular packet or infer platform phases.
+  const betweenSamples=[];
+  if (run.passive) for(let i=1; i<positions.length; i++) {
+    const [ta,a,,from]=positions[i-1], [tb,b,,to]=positions[i];
+    if (!Number.isInteger(from) || !Number.isInteger(to) || to<=from ||
+        from<0 || to>wheels.length || edge(a) || edge(b)) continue;
+    const chunk=wheels.slice(from,to);
+    if(chunk.some(([, , ,unit,y,ctrl])=>ctrl || unit!==0 || edge(y))) continue;
+    const positive=chunk.reduce((n,w)=>n+Math.max(0,w[2]),0);
+    const negative=chunk.reduce((n,w)=>n+Math.max(0,-w[2]),0);
+    if (positive+negative===0) continue;
+    betweenSamples.push({start:ta,end:tb,from,to,positive,negative,
+      both:positive>0 && negative>0,net:positive-negative,sampledStep:b-a});
+  }
   // Only time an observable reversal. A passive wheel event may arrive
   // after the compositor already moved, and multiple events may coalesce.
   let last=0, previousTime=-Infinity, previousOffset=0;
@@ -161,7 +177,7 @@ function analyzeScroll(run) {
           moving:steps.length,intervalP95:quantile(intervals,.95),
           maxStep:steps.length?Math.max(...steps):null,
           edgeMovements:moves.filter(p=>p[2]).length,
-          bands,turns,stops,increments,valid:!flags.length};
+          bands,turns,stops,increments,betweenSamples,valid:!flags.length};
 }
 </script>
 <script>
@@ -189,7 +205,7 @@ let run=null, active=false, origin=0, raf=0, timer=0;
 const stamp=()=>performance.now()-origin;
 function sample(t) {
   if (!active) return;
-  run.positions.push([stamp(),track.scrollTop,t-origin]);
+  run.positions.push([stamp(),track.scrollTop,t-origin,run.wheels.length]);
   if (stamp()>=30000 || run.positions.length>=16000) stop();
   else raf=requestAnimationFrame(sample);
 }
@@ -211,7 +227,7 @@ function start() {
     statusText.textContent="Move farther from the edge. Use Go to middle, then start.";
     byId("jump").focus(); return;
   }
-  run={format:1,passive,maxY,scale:devicePixelRatio,viewport:[track.clientWidth,track.clientHeight],
+  run={format:2,passive,maxY,scale:devicePixelRatio,viewport:[track.clientWidth,track.clientHeight],
        positions:[],wheels:[],scrolls:[],flags:[],duration:0};
   byId("results").hidden=true; byId("intro").hidden=false;
   byId("jump").hidden=true; byId("modes").disabled=true;
@@ -262,6 +278,8 @@ function showReport(data) {
   }
   const observed=a.turns.filter(t=>t.state==="observed");
   if(data.passive) {
+    const spans=a.betweenSamples;
+    if (spans.length) field("Intervals with both signs",spans.filter(s=>s.both).length+" / "+spans.length);
     field("Turns timed / seen",observed.length+" / "+a.turns.length);
     if (observed.length) field("Longest observed response",ms(Math.max(...observed.map(t=>t.lag))));
   }

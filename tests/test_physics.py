@@ -155,6 +155,7 @@ def packet(us, delta, offset, phase=4, momentum=0, sequence=1, integer=None):
         phase=phase,
         momentum=momentum,
         offset_q16=offset * 65536,
+        scale=2,
         precise=1,
         flags=3 if momentum else 2,
         has_cg=1,
@@ -182,6 +183,50 @@ def report(p, us, y):
 
 
 class ObserverTests(unittest.TestCase):
+    def test_direct_travel_separates_commit_and_report(self):
+        # Validate accounting with hand-written numeric records only.
+        events = [packet(1000, 0, 0, 1), packet(2000, 1, 3070), packet(3000, -1, 0)]
+        a = report(events[0], 4000, 0)
+        b = report(events[1], 0, 3070)
+        c = report(events[2], 12000, 0)
+        b["shown"] = 0
+        for frames, pre, post in [([a, c], 4, 0), ([a, b, c], 0, 4)]:
+            (row,), excluded = wheel.turn_travel(events, frames, 0)
+            self.assertFalse(excluded)
+            self.assertEqual((row["input_path_px"], row["returned_to_start"]), (4, 1))
+            self.assertEqual((row["before_submission_px"], row["after_submission_px"]), (pre, post))
+        b.update(shown=1, actual=0.009)
+        rows, excluded = wheel.turn_travel(events, [a, b, c], 0)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(sum(x["mixed"] for x in rows), 0)
+
+    def test_direct_travel_rejects_ambiguous_or_cross_phase_samples(self):
+        a, m, b = packet(1000, 0, 2, 1), packet(2000, -1, 4), packet(3000, 1, 2)
+        left, right = report(a, 3500, 2), report(b, 7000, 2)
+        self.assertEqual(wheel.turn_travel([a, m, b, b], [left, right], 0), ([], {"ambiguous": 1}))
+        self.assertEqual(wheel.turn_travel([a, m, b], [right, left], 0), ([], {"report_order": 1}))
+        self.assertEqual(
+            wheel.turn_travel([a, m, b], [left, dict(right, visual_offset=2.5)], 0),
+            ([], {"target_mismatch": 1}),
+        )
+        for altered in (dict(m, phase=1), dict(m, phase=32), dict(m, momentum=4), dict(m, precise=0)):
+            self.assertEqual(wheel.turn_travel([a, altered, b], [left, right], 0), ([], {}))
+
+    def test_direct_travel_partitions_partial_cancellation(self):
+        # Five packets. One out-and-back section collapsed before commit,
+        # another submitted without a positive report, one pixel net.
+        points = [0, 2, 0, 3, 1]
+        events = [
+            packet((i + 1) * 1000, (points[i - 1] - x) / 2 if i else 0, x) for i, x in enumerate(points)
+        ]
+        frames = [report(events[i], t, points[i]) for i, t in [(0, 4000), (3, 0), (4, 12000)]]
+        frames[1]["shown"] = 0
+        (row,), _ = wheel.turn_travel(events, frames, 0)
+        self.assertEqual(
+            [row[k] for k in ("input_path_px", "submitted_path_px", "reported_path_px")], [9, 5, 1]
+        )
+        self.assertEqual((row["before_submission_px"], row["after_submission_px"]), (4, 4))
+
     def test_recontact_without_turn_needs_postcontact_evidence(self):
         m = packet(20000, -1, 2, 0, 4)
         start = packet(30000, 0, 2, 32)
@@ -361,6 +406,16 @@ class ObserverTests(unittest.TestCase):
         const base={positions:[],wheels:[],scrolls:[],duration:600,flags:[],maxY:100};
         assert.equal(analyzeScroll(base).intervalP95,null);
         assert.equal(analyzeScroll(base).increments.fractionalScaled,null);
+        const both={...base,passive:true,
+          positions:[[8,10,8,0],[16,10,16,2],[24,12,24,3]],
+          wheels:[[8,0,3,0,10,0],[8,0,-3,0,10,0],[16,0,2,0,10,0]]};
+        assert.deepEqual(analyzeScroll(both).betweenSamples.map(s=>[s.both,s.net,s.sampledStep]),
+          [[true,0,0],[false,2,2]]);
+        assert.deepEqual(analyzeScroll({...both,passive:false}).betweenSamples,[]);
+        for (const [idx,v] of [[3,1],[4,0],[5,1]]) {
+          const wheels=both.wheels.map(w=>w.slice());wheels[0][idx]=v;
+          assert.equal(analyzeScroll({...both,wheels}).betweenSamples.length,1);
+        }
         const fine={...base,scale:2,positions:[[0,0],[10,1],[15,1],[20,1.5],[35,1.75],[60,2.75],[70,2.25],[80,100]]};
         assert.deepEqual(analyzeScroll(fine).increments,
           {count:4, fractionalCss:3, fractionalScaled:1, smallestCss:.25});

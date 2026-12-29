@@ -184,34 +184,114 @@ def reversals(events):
     return out
 
 
-def index_reports(events, frames, epoch):
-    # A presentation timestamp, not a screenshot. Exact matching identifies
-    # the input sampled by a submission, including when delivery was coalesced.
+def indexed_submissions(events, frames, epoch):
+    """Associate each committed frame with a delivered event, without guessing between duplicate keys."""
+
     def key(e):
         return int(e["event_us"]), int(e["offset_q16"]), int(e["flags"])
 
     lookup = {key(e): i for i, e in enumerate(events)}
     repeats = Counter(key(e) for e in events)
-    shown = []
-    for r in sorted(
-        (f for f in frames if f["commit"] and f["shown"] and f["actual"] > 0), key=lambda r: r["actual"]
-    ):
+    for frame in frames:
+        if not frame["commit"]:
+            continue
         packet = (
-            round((r["input"] - epoch) * 1e6),
-            round(r["source_offset"] * 65536) % (3072 * 65536),
-            int(r["event_flags"]),
+            round((frame["input"] - epoch) * 1e6),
+            round(frame["source_offset"] * 65536) % (3072 * 65536),
+            int(frame["event_flags"]),
         )
         if packet not in lookup and packet != (1, 0, 0):
-            raise ValueError("Displayed packet missing from local wheel events")
-        shown.append(
-            (
-                (r["actual"] - epoch) * 1e6,
-                lookup.get(packet, -1),
-                r["visual_offset"],
-                repeats[packet] > 1,
+            raise ValueError("Submitted packet missing from local wheel events")
+        yield frame, lookup.get(packet, -1), repeats[packet] > 1
+
+
+def index_reports(events, frames, epoch):
+    shown = [
+        ((r["actual"] - epoch) * 1e6, k, r["visual_offset"], ambiguous)
+        for r, k, ambiguous in indexed_submissions(events, frames, epoch)
+        if r["shown"] and r["actual"] > 0
+    ]
+    return sorted(shown, key=lambda row: row[0])
+
+
+def turn_travel(events, frames, epoch):
+    """Partition direct Y travel between adjacent positive reports, in physical pixels."""
+    units = 65536
+    period = 3072 * units
+    samples = list(indexed_submissions(events, frames, epoch))
+    displayed = [i for i, (f, k, dup) in enumerate(samples) if f["shown"] and f["actual"] > 0]
+    if any(
+        samples[b][0]["actual"] <= samples[a][0]["actual"] for a, b in zip(displayed, displayed[1:])
+    ):
+        return [], {"report_order": 1}
+
+    known = [k for f, k, dup in samples if k >= 0 and not dup]
+    if any(b < a for a, b in zip(known, known[1:])):
+        return [], {"packet_order": 1}
+
+    def location(k):
+        return int(events[k]["offset_q16"])
+
+    def travel(offsets):
+        return sum(
+            abs((b - a + period // 2) % period - period // 2) for a, b in zip(offsets, offsets[1:])
+        )
+
+    rejected = Counter()
+    rows = []
+    for left, right in zip(displayed, displayed[1:]):
+        chunk = samples[left : right + 1]
+        indices = [k for f, k, dup in chunk]
+        a, b = indices[0], indices[-1]
+        if any(dup for f, k, dup in chunk):
+            rejected["ambiguous"] += 1
+            continue
+        if a < 0 or b == a:
+            continue
+        if any(j < i for i, j in zip(indices, indices[1:])):
+            rejected["packet_order"] += 1
+            continue
+        # Keep a single direct contact. A catch or a phase boundary could
+        # release residual glide distance and needs the other diagnostics.
+        if int(events[a]["phase"]) not in (BEGAN, CHANGED) or any(
+            int(e["phase"]) != CHANGED for e in events[a + 1 : b + 1]
+        ):
+            continue
+        if any((not e["precise"] or e["momentum"] or int(e["flags"]) & 1) for e in events[a : b + 1]):
+            continue
+        if any(round(f["visual_offset"] * units) % period != location(k) for f, k, dup in chunk):
+            rejected["target_mismatch"] += 1
+            continue
+        positions = [location(k) for k in range(a, b + 1)]
+        path = travel(positions)
+        if path >= period // 2 or any(
+            abs(e["app_y"] * e["scale"]) >= 1536 for e in events[a + 1 : b + 1]
+        ):
+            rejected["wrap"] += 1
+            continue
+        if not path:
+            continue
+        sent = travel([location(k) for k in indices])
+        net = travel([positions[0], positions[-1]])
+        if not net <= sent <= path:
+            raise ValueError("Direct travel must decrease or stay equal when subsampled")
+        rows.append(
+            dict(
+                from_packet=a + 1,
+                to_packet=b + 1,
+                changes=b - a,
+                submissions=right - left,
+                display_ms=(chunk[-1][0]["actual"] - chunk[0][0]["actual"]) * 1000,
+                input_path_px=path / units,
+                submitted_path_px=sent / units,
+                reported_path_px=net / units,
+                before_submission_px=(path - sent) / units,
+                after_submission_px=(sent - net) / units,
+                mixed=int(path > net),
+                returned_to_start=int(net == 0),
             )
         )
-    return shown
+    return rows, dict(rejected)
 
 
 def zero_contacts(events, shown, until_us):
@@ -518,10 +598,12 @@ def summarize(folder, meta, zipped):
     contacts = zero_contacts(events, shown, until_us)
     stops = ends(events, shown, until_us)
     speeds = speed_windows(events, frames, meta["epoch"], meta["end"])
+    travel, rejected = turn_travel(events, frames, meta["epoch"])
     for path, rows in (
         ("fields-summary.csv", comparisons),
         ("point-signs.csv", signs),
         ("turns.csv", turns),
+        ("turn-travel.csv", travel),
         ("speed.csv", speeds),
         ("zero-contact.csv", contacts),
         ("momentum-end.csv", stops),
@@ -548,6 +630,19 @@ def summarize(folder, meta, zipped):
         latency = f"{q([t['response_ms'] for t in ok], 50):.2f} ms" if ok else "n/a"
         lines.append(
             f"{kind}   {len(ok)}/{len(items)} turns observed. Median delivery to reversed report {latency}."
+        )
+    if travel:
+        mixed = sum(r["mixed"] for r in travel)
+        pre = sum(r["before_submission_px"] for r in travel)
+        post = sum(r["after_submission_px"] for r in travel)
+        lines.append(
+            f"Direct travel   {mixed}/{len(travel)} moving intervals contained both directions. "
+            f"{pre:.3f} px of travel absent from submissions, {post:.3f} px more absent from positive reports. "
+            "See turn-travel.csv."
+        )
+    if rejected:
+        lines.append(
+            "Excluded from direct travel   " + ", ".join(f"{k} {v}" for k, v in rejected.items())
         )
     caught = [r for r in contacts if r["observed"]]
     settled = [r for r in stops if r["observed"]]
