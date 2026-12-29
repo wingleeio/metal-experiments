@@ -135,7 +135,7 @@ def reversals(events):
     return out
 
 
-def correlate(events, frames, epoch, end):
+def index_reports(events, frames, epoch):
     # A presentation timestamp, not a screenshot. Exact matching identifies
     # the input sampled by a submission, including when delivery was coalesced.
     def key(e):
@@ -162,6 +162,178 @@ def correlate(events, frames, epoch, end):
                 repeats[packet] > 1,
             )
         )
+    return shown
+
+
+def zero_contacts(events, shown, until_us):
+    """Check the first zero-delta contact even when no reversal follows."""
+    rows = []
+    coast = None
+    for i, e in enumerate(events):
+        phase = int(e["phase"])
+        if not e["precise"] or phase & CANCELLED:
+            coast = None
+            continue
+        if int(e["flags"]) & 1:
+            if int(e["momentum"]) & BEGAN:
+                coast = None
+            if e["app_y"]:
+                coast = i
+            continue
+        if coast is None:
+            continue
+        last = events[coast]
+        coast = None
+        t = e["delivery_us"]
+        if (
+            not phase & (BEGAN | MAY_BEGIN)
+            or e["app_y"]
+            or e["app_x"]
+            or t - last["delivery_us"] > LIMIT_US
+        ):
+            continue
+        # A later Began can confirm an earlier MayBegin. Stop the interval
+        # at actual input, cancellation, a second gesture or the trace end.
+        began = i if phase & BEGAN else None
+        limit = min(t + LIMIT_US, until_us)
+        stop = i + 1
+        for other in events[i + 1 :]:
+            p = int(other["phase"])
+            when = other["delivery_us"]
+            if when >= limit:
+                break
+            if p & BEGAN and began is None:
+                began = stop
+            if (
+                not other["precise"]
+                or int(other["flags"]) & 1
+                or other["app_x"]
+                or other["app_y"]
+                or p & (CANCELLED | ENDED | MAY_BEGIN)
+                or (p & BEGAN and stop != began)
+            ):
+                limit = when
+                break
+            stop += 1
+        if t >= until_us:
+            continue
+        old = post = back = 0.0
+        ambiguous = False
+        seen = 0
+        first = None
+        sign = 1 if last["app_y"] < 0 else -1
+        for a, b in zip(shown, shown[1:]):
+            actual, j, y, dup = b
+            if not t <= actual < limit or j >= stop:
+                continue
+            if dup or a[3] or j < a[1] or a[0] == actual:
+                ambiguous = True
+            delta = displacement(y, a[2]) * sign
+            if j < i:
+                old += max(0, delta)
+            else:
+                seen += 1
+                if first is None:
+                    first = (actual - t) * 0.001
+                post += max(0, delta)
+                back += max(0, -delta)
+        rows.append(
+            dict(
+                packet=i + 1,
+                phase="began" if phase & BEGAN else "may_begin",
+                began_packet=began + 1 if began is not None else None,
+                delivery_us=int(t),
+                prior_motion_ms=(t - last["delivery_us"]) * 0.001,
+                window_ms=(limit - t) * 0.001,
+                reports=seen,
+                first_report_ms=first,
+                old_queued_px=old,
+                continued_px=post,
+                opposite_px=back,
+                ambiguous=int(ambiguous),
+                observed=int(seen > 0 and not ambiguous),
+            )
+        )
+    return rows
+
+
+def ends(events, shown, until_us):
+    """Account for every precise momentum end. Quiet is an observation, not an HID end type."""
+    rows = []
+    last = None
+    for i, e in enumerate(events):
+        momentum = int(e["momentum"])
+        if not e["precise"] or not (int(e["flags"]) & 1) or momentum & CANCELLED:
+            last = None
+            continue
+        if momentum & BEGAN:
+            last = None
+        if e["app_y"]:
+            last = i
+        if not momentum & ENDED:
+            continue
+        t = e["delivery_us"]
+        next_us = events[i + 1]["delivery_us"] if i + 1 < len(events) else math.inf
+        quiet = t + 250000
+        end = min(quiet, until_us, next_us)
+        status = "quiet" if end == quiet else "truncated" if end == until_us else "next_event"
+        if last is None:
+            rows.append(dict(packet=i + 1, delivery_us=int(t), status="no_vertical_motion", observed=0))
+            continue
+        start = events[last]["delivery_us"] - 240000
+        sign = 1 if events[last]["app_y"] < 0 else -1
+        # Stay in the same delivered coast. Do not charge direct travel to it.
+        first = last
+        while first > 0 and not int(events[first]["momentum"]) & BEGAN:
+            earlier = events[first - 1]
+            if (
+                not int(earlier["flags"]) & 1
+                or int(earlier["momentum"]) & (ENDED | CANCELLED)
+                or earlier["app_y"] * sign > 0
+                or earlier["delivery_us"] < start
+            ):
+                break
+            first -= 1
+        last_input = events[last]["delivery_us"]
+        last = None
+        hits = [(a, b) for a, b in zip(shown, shown[1:]) if start <= b[0] < end and first <= b[1] <= i]
+        step = [displacement(b[2], a[2]) * sign for a, b in hits if a[1] >= first]
+        gaps = [(b[0] - a[0]) * 0.001 for a, b in hits if a[1] >= first]
+        ambiguous = any(a[3] or b[3] or a[1] > b[1] or a[0] == b[0] for a, b in hits)
+        terminal = [b for a, b in hits if b[1] == i and b[0] >= t]
+        ok = status == "quiet" and not ambiguous and bool(terminal) and bool(step)
+        target = e["offset_q16"] / 65536
+        residual = abs(displacement(terminal[-1][2], target)) if terminal else None
+        late_moves = [
+            b[0] for a, b in hits if a[1] >= first and abs(displacement(b[2], a[2])) > 1 / 65536
+        ]
+        rows.append(
+            dict(
+                packet=i + 1,
+                delivery_us=int(t),
+                status=status,
+                observed=int(ok),
+                last_input_us=int(last_input),
+                steps=len(step),
+                terminal_reports=len(terminal),
+                max_gap_ms=max(gaps, default=None),
+                max_step_px=max(map(abs, step), default=None),
+                over_one=sum(abs(d) > 1 + 1 / 65536 for d in step),
+                reverse=sum(d < -1 / 65536 for d in step),
+                last_move_ms=(late_moves[-1] - last_input) * 0.001 if late_moves else None,
+                residual_px=residual,
+                exact=int(ok and residual <= 1 / 65536),
+                ambiguous=int(ambiguous),
+            )
+        )
+    # Keep field names consistent when a trace starts with an orphaned end.
+    keys = dict.fromkeys(k for row in rows for k in row)
+    return [{**keys, **row} for row in rows]
+
+
+def correlate(events, frames, epoch, end, shown=None):
+    if shown is None:
+        shown = index_reports(events, frames, epoch)
     turns = []
     for first, i, kind, sign in reversals(events):
         t = events[i]["delivery_us"]
@@ -290,12 +462,18 @@ def summarize(folder, meta, zipped):
     with gzip.open(zipped, "rt") as f:
         frames = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
     comparisons = field_comparison(events)
-    turns = correlate(events, frames, meta["epoch"], meta["end"])
+    shown = index_reports(events, frames, meta["epoch"])
+    turns = correlate(events, frames, meta["epoch"], meta["end"], shown)
+    until_us = (meta["end"] - meta["epoch"]) * 1e6
+    contacts = zero_contacts(events, shown, until_us)
+    stops = ends(events, shown, until_us)
     speeds = speed_windows(events, frames, meta["epoch"], meta["end"])
     for path, rows in (
         ("fields-summary.csv", comparisons),
         ("turns.csv", turns),
         ("speed.csv", speeds),
+        ("zero-contact.csv", contacts),
+        ("momentum-end.csv", stops),
     ):
         if rows:
             write_table(folder / path, rows)
@@ -314,6 +492,24 @@ def summarize(folder, meta, zipped):
         lines.append(
             f"{kind}   {len(ok)}/{len(items)} turns observed. Median delivery to reversed report {latency}."
         )
+    caught = [r for r in contacts if r["observed"]]
+    settled = [r for r in stops if r["observed"]]
+    if contacts:
+        lines.append(
+            f"Zero-delta starts   {len(caught)}/{len(contacts)} resolved. "
+            f"{sum(r['continued_px'] > 1 / 65536 for r in caught)} continued in the old direction on a contact packet. "
+            "See zero-contact.csv for MayBegin, Began and previously queued motion."
+        )
+    if stops:
+        lines.append(
+            f"Momentum ends   {len(settled)}/{len(stops)} quiet and resolved. "
+            f"{sum(r['exact'] for r in settled)} exact. See momentum-end.csv."
+        )
+        if settled:
+            lines.append(
+                f"Largest end step {max(r['max_step_px'] for r in settled):.3f} px. "
+                f"Largest gap {max(r['max_gap_ms'] for r in settled):.2f} ms."
+            )
     lines.append(f"{len(speeds)} complete 100 ms input windows. See speed.csv when present.")
     lines.append(
         "These are the test view’s input and Metal reports. Browser motion needs its own observation."

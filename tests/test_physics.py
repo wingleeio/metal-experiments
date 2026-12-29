@@ -47,7 +47,7 @@ class CurveTests(unittest.TestCase):
 
     def test_actual_inspection_and_mutation(self):
         a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
-        self.assertEqual(evidence.verify(a, b, c), (49, 29, 11))
+        self.assertEqual(evidence.verify(a, b, c), (55, 29, 11))
         c["unique_results"][0]["setting_q16"] -= 1
         with self.assertRaisesRegex(ValueError, "midpoint"):
             evidence.verify(a, b, c)
@@ -61,7 +61,7 @@ class CurveTests(unittest.TestCase):
 
     def test_second_safari_requires_native_branch_and_edge_values(self):
         a, b, c = [evidence.read(file) for file in ("26.4.json", "27.0.1.json", "curve-27.json")]
-        self.assertEqual(evidence.verify_second(a, b, c), 57)
+        self.assertEqual(evidence.verify_second(a, b, c), 63)
         b["safari"]["checks"]["native_event_source_zero"] = False
         with self.assertRaisesRegex(ValueError, "signatures"):
             evidence.verify_second(a, b, c)
@@ -100,7 +100,7 @@ class CurveTests(unittest.TestCase):
 
     def test_manifest_is_limited_to_reviewed_release_roots(self):
         data = evidence.read("sources.json")
-        self.assertEqual(evidence.sources(data), 40)
+        self.assertEqual(evidence.sources(data), 41)
         for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
             with self.assertRaises(ValueError):
                 bad = dict(data)
@@ -142,6 +142,49 @@ def report(p, us, y):
 
 
 class ObserverTests(unittest.TestCase):
+    def test_recontact_without_turn_needs_postcontact_evidence(self):
+        m = packet(20000, -1, 2, 0, 4)
+        start = packet(30000, 0, 2, 32)
+        b = packet(40000, 0, 2, 1)
+        events = [m, start, b]
+        frames = [
+            report(m, 28000, 0.5),
+            report(m, 35000, 1),
+            report(start, 39000, 1.75),
+            report(b, 52000, 2),
+        ]
+        shown = wheel.index_reports(events, frames, 0)
+        (r,) = wheel.zero_contacts(events, shown, 200000)
+        self.assertEqual(
+            (r["observed"], r["began_packet"], r["old_queued_px"], r["continued_px"]), (1, 3, 0.5, 1)
+        )
+        (r,) = wheel.zero_contacts(events, shown, 38000)
+        self.assertEqual((r["observed"], r["began_packet"]), (0, None))
+        self.assertEqual(wheel.zero_contacts([m, packet(190000, 0, 2, 1)], shown, 300000), [])
+        self.assertEqual(wheel.zero_contacts([m, packet(30000, 1, 0, 1)], shown, 200000), [])
+
+    def test_quiet_end_distinguishes_spacing_and_steps_across_wrap(self):
+        events = [packet(1000, -1, 3070, 0, 1), packet(30000, -1, 0, 0, 4), packet(41000, 0, 0, 0, 8)]
+        frames = [
+            report(events[0], 18000, 3070),
+            report(events[1], 30000, 3071.25),
+            report(events[2], 64000, 0),
+        ]
+        shown = wheel.index_reports(events, frames, 0)
+        (r,) = wheel.ends(events, shown, 400000)
+        self.assertEqual((r["observed"], r["reverse"], r["over_one"], r["exact"]), (1, 0, 1, 1))
+        self.assertAlmostEqual(r["max_gap_ms"], 34)
+        self.assertAlmostEqual(r["max_step_px"], 1.25)
+        self.assertAlmostEqual(r["last_move_ms"], 34)
+        (r,) = wheel.ends(events, shown, 65000)
+        self.assertEqual((r["observed"], r["status"]), (0, "truncated"))
+        (r,) = wheel.ends(events + [packet(90000, 0, 0, 1)], shown, 400000)
+        self.assertEqual((r["observed"], r["status"]), (0, "next_event"))
+        (r,) = wheel.ends(events, shown[:-1], 400000)
+        self.assertEqual((r["exact"], r["residual_px"]), (0, None))
+        (r,) = wheel.ends(events[-1:], [], 400000)
+        self.assertEqual(r["status"], "no_vertical_motion")
+
     def test_direction_change_and_coast_catch(self):
         events = [
             packet(2000, -1, 2),

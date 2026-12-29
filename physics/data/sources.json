@@ -7,6 +7,7 @@
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/ScrollingEffectsController.mm": "fdbf5f137330620d836d6c079beca7bbf457d8ff2b2b588f2bead27c0a03ea1f",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.cpp": "95c69750f8a910fe4e3958baec0fa79a673d6985da2749dc3f54e0cbf6df8c88",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.h": "84ff9d37faca261f3d063e0a313709c75c1a20054d0f889d211046abfc0142f2",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/WebWheelEvent.h": "ba51686e5e9f5f23535556094ba40d344d44b2369e58228ef84547371dd12e3e",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/WebWheelEventCoalescer.cpp": "b66d4f3dd9308aae0e9b6ab2d19a970ae6fb9b962be532bdd4df8f7789e03617",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/ScrollingAccelerationCurveMac.mm": "fe1fecb59b3107225898d2ccfdf49d39f872732931b4dafa03bdd639fff8a946",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/WebEventFactory.mm": "98850f2996ca7241f80b32837f1118ae2a60c2dbec792845d9ae0b8a0f60f799",

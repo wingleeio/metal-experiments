@@ -59,7 +59,7 @@ def verify(signals, testing, comparison):
         "continuous CG fields",
     )
     counts = (
-        signatures(safari, "Safari", 49),
+        signatures(safari, "Safari", 55),
         signatures(chrome, "Chrome", 29),
         signatures(other, "comparison", 11),
     )
@@ -96,7 +96,7 @@ def verify_second(first, second, comparison):
     }
     require(apple["checks"].keys() == common | changes, "specific Safari 27 evidence")
     verify_curve(apple, comparison)
-    return signatures(apple, "Safari 27", 57)
+    return signatures(apple, "Safari 27", 63)
 
 
 def verify_curve(safari, comparison):
@@ -128,7 +128,7 @@ def verify_curve(safari, comparison):
 
 def sources(files, folder=None, online=False):
     require(
-        len(files) == 40 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
+        len(files) == 41 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
         "full source manifest",
     )
     for url, digest in files.items():

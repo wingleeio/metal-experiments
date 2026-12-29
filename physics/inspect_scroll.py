@@ -542,6 +542,95 @@ def tail_checks(wheel, consume, display, modern=False):
     }
 
 
+def stopping_checks(event, wheel, display, end, modern):
+    """Follow the marker from HID to the decision to retain or interrupt a running coast."""
+    phase, active, override = ("w24", "300", "2f4") if modern else ("w28", "210", "204")
+    accum = "3e0" if modern else "2f0"
+    send = "bl __ZN6WebKit23MomentumEventDispatcher30dispatchSyntheticMomentumEvent"
+    stop = "bl __ZN6WebKit23MomentumEventDispatcher19didEndMomentumPhase"
+    begin = wheel.index(f"ldrb {phase}, [x20, #0x52]")
+    h = wheel[begin : begin + 40]
+    # For the same page, the phase and end-type tests skip the call to end
+    # via the same branch destination as the already-inactive case.
+    skip = adjacent(h, f"ldrb w8, [x19, #0x{active}]", "cmp w8, #0x1", "b.ne ")
+    choice = adjacent(
+        h,
+        f"cmp {phase}, #0x3",
+        "cset w9, ne",
+        "ldrb w10, [x20, #0x53]",
+        "cmp w10, #0x2",
+        "cset w10, ne",
+        f"cmp {phase}, #0x4",
+        "csel w9, w10, w9, eq",
+        "cbz x8, ",
+        "cmp x8, x21",
+        "b.ne ",
+        "cbz w9, ",
+    )
+    skips_stop = (
+        skip
+        and choice
+        and h[3].split()[-1] == h[15].split()[-1]
+        and h[12].split()[-1] == h[14].split()[-1]
+    )
+    return {
+        "hid_interruption_bit_and_end_type": count(event, "^bl _IOHIDEventGetScrollMomentum$") == 2
+        and adjacent(event, "tst w0, #0x10", "mov w25, #0x1", "cinc w20, w25, eq")
+        and adjacent(event, "strb w9, [x19, #0x51]", "strb w8, [x19, #0x52]", "strb w20, [x19, #0x53]"),
+        "natural_end_and_change_bypass_active_stop": skips_stop
+        and adjacent(h, stop, "ldrb w8, [x20, #0x51]"),
+        "direct_phases_require_raw_for_history": adjacent(
+            wheel,
+            "ldrb w8, [x20, #0x51]",
+            "orr w8, w8, #0x2",
+            "cmp w8, #0x3",
+            "b.ne ",
+            "ldr w8, [x20, #0x68]",
+            "tbz w8, #0x0, ",
+            "ldr d",
+        ),
+        "begin_applies_and_sends_initial_pair": adjacent(
+            wheel,
+            f"ldr d1, [x19, #0x{accum}]",
+            "fadd.2s v0, v1, v0",
+            f"str d0, [x19, #0x{accum}]",
+            "ldp s0, s1, [x20, #0x40]",
+            "mov x0, x19",
+            "mov w1, #0x1",
+            send,
+            "mov w8, #0x1",
+            f"strb w8, [x19, #0x{override}]",
+        )
+        and count(wheel, "dispatchSyntheticMomentumEvent") == 1,
+        "override_excludes_pending_and_clears_on_end": adjacent(
+            wheel,
+            f"cbz {phase}, ",
+            f"cmp {phase}, #0x7",
+            "b.eq ",
+            f"ldrb w8, [x19, #0x{override}]",
+            "tbz w8, #0x0, ",
+            "mov w8, #0x1",
+            "b ",
+        )
+        and adjacent(
+            wheel,
+            f"ldrb w8, [x19, #0x{active}]",
+            "ldrb w9, [x20, #0x52]",
+            "cmp w9, #0x4",
+            "b.ne ",
+            f"strb wzr, [x19, #0x{override}]",
+            "and w0, w8, #0x1",
+        ),
+        "display_changed_and_zero_end_stop_link": contains(
+            display, "mov w1, #0x3", "dispatchSyntheticMomentumEvent"
+        )
+        and adjacent(
+            end, "movi.2d v0, #0000000000000000", "movi.2d v1, #0000000000000000", "mov w1, #0x4", send
+        )
+        and contains(end, "15stopDisplayLink"),
+    }
+
+
 def alternate_curve(event, wheel, values):
     # The byte written by the event builder and read by the dispatcher is the
     # central check. No inference from a nearby release is needed to test it.
@@ -720,6 +809,7 @@ def safari_checks(files, modern=False):
         "gain_literals_and_two_axis_calls": close(values, -955 / 65536)
         and close(values, 98369 / 65536)
         and count(wheel, "ScrollingAccelerationCurve18accelerationFactor") == 2,
+        **stopping_checks(event, wheel, display, select(w, MOM + "19didEndMomentumPhase"), modern),
         **tail_checks(wheel, consume, display, modern),
         **(alternate_curve(event, wheel, values) if modern else {}),
         "tail_6_and_half": count(wheel, r"^fmov s\d+, #6\.0+$") >= 1
@@ -756,7 +846,7 @@ def safari():
         ),
         (
             WK,
-            "WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent|ScrollingAccelerationCurve18accelerationFactor",
+            "WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|19didEndMomentumPhase|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent|ScrollingAccelerationCurve18accelerationFactor",
         ),
         (
             WC,
