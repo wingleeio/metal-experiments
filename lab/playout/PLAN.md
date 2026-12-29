@@ -1,0 +1,9 @@
+# Can an individually accurate image still arrive too late to use?
+
+Check every original request in the three viewport studies on each GPU, including the injected delays. Preserve skipped requests and idle dates. Audit the full active sequence, the last 250 ms of each gesture through rest and the wider 400 ms window. Use the same ending intervals and direction as [the guarded owner](../../surface/arrival/phase/compare.py). Use only images already validated by readback for that specific method and GPU.
+
+At the end of each nominal 120 Hz interval, take the newest dated image for which CPU return and any required GPU execution are both complete. Keep a previously available image if necessary. A late old command is never allowed to rewind a newer result. Test a 4 ms and 1 ms cutoff on the same data for sensitivity. These measurements model a consumer that can preserve the last image and accept a new one at the cutoff. They cannot include the cost of a new reader, prove a single writable texture is always safe to read, or stand in for actual presentation timestamps.
+
+1. Reconcile the 8.33 ms request count, missed dates and stale positions with the existing summaries. Log every tick with a different intended and available image, even when there was no request.
+2. For each ending, compare the sequence that arrived with the ideal sequence of the same measured images. Track lost changes, longest gaps between changes, steps over one physical pixel, peak displacement and change in displacement, reversals and the first stable exact position. Include the two intentionally repeated final requests. Never call a repeated request a new movement.
+3. Report every method. A clean row means the local motion matched on that workload. Keep the independent power, P99 and timing decisions. Additional cutoffs are a sensitivity analysis. The application made its actual admission decision for one full period.

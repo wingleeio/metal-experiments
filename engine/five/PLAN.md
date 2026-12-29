@@ -1,0 +1,12 @@
+# Leave room for a missing refresh
+
+The [half-pixel experiment](../finish/README.md) gave one additional over-one-pixel step after readback. It was **1.000016 px** on a list where two neighboring half-pixel increments reached one presentation. Treat one pixel as a conservative engineering limit. The small excess is measurable by the projection. It says nothing by itself about perceptibility.
+
+Only change isolated explicit finishes **over 1.6 through 2 physical px**, at 120 Hz. Shorter distances already finish in five samples or fewer. For d = 2, four steps cannot keep every pair below one pixel. Choose five. Limit each interior increment to 0.48 px so any adjacent pair is at most 0.96. This leaves 0.56 for the two endpoints. Splitting them equally gives the smallest possible larger endpoint under this speed limit. Scale the profile 7, 12, 12, 12, 7 out of 50 to the received distance. In the maximum case this increases initial and terminal speed changes from 0.20 to 0.28 px per sample. This is a separate trade from the 0.4 px option. Keep the latter as the reference.
+
+* Test every signed Q16 distance through two pixels. Check the residual, endpoint, monotonicity, adjacent sums and transition into and out of rest. A skipped callback, irregular initial velocity or a second missing refresh can still violate the nominal bounds.
+* Run all 312 archived opportunities in their original order. Measure the replacement pixels with the full-size offscreen Metal readback. Cross-check the original and bounded controls. Report raw zero feedback, any credit lost at exact rest, any new over-one-pixel jump or reversal, later exact stop, larger final step, change in acceleration or additional hold.
+* At each interior positive presentation in those recordings, remove that one opportunity as a sensitivity test. Check the largest merged change **during the terminal profile**. Count every extra change over one pixel. Keep the original observed gaps in this calculation. Do not label these extra omissions as observations.
+* Test the on-input owner across all four sets of 1,280 shifted stops. Add another set of shifts with seed 4273985. Compare with the bounded owner. Require no new jumps, reversals, longer holds or later stops on the unmodified dated schedules to retain it as an option.
+
+This experiment prices motion and the number of required terminal updates. Keep the power and command-buffer measurements with the policies actually used for those runs.
