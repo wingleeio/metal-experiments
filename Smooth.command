@@ -20,8 +20,9 @@ case "${1-}" in
     --help|-h)
         echo "Default: review the M5 Max traces offline. Use --html FILE for an offline frame viewer."
         echo "Live tests are experimental. A WindowServer crash occurred during testing."
-        echo "The source checkout adds --live --relay [--on-input] [--manual] [--screen N] [--list] for 120 Hz."
+        echo "The source checkout adds --live --relay [--on-input] [--compact-page] [--manual] [--screen N] [--list] for 120 Hz."
         echo "The --on-input option can install known movement before the next callback."
+        echo "The --compact-page option uses the 10.89 MiB cache on the tested cards. Other layouts use the full page."
         echo "Space switches manual and automatic movement. Esc closes the relay window."
         echo "Options for an isolated lab session with --live follow."
         exec /usr/bin/python3 -B lab/manual.py --smooth --help

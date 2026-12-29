@@ -3,6 +3,7 @@
 #import <Layer.h>
 #import "Arrival.h"
 #import "Pages.h"
+#import "Narrow.h"
 #import "Shapes.h"
 #include <stdio.h>
 #include <string.h>
@@ -11,7 +12,17 @@ Shape tile;
 char compactMode = 'D';
 static unsigned Width = 1531, Height = 961;
 static unsigned display;
-static bool useHandoff = true, useCards = true, onInput;
+static bool useHandoff = true, useCards = true, onInput, narrow;
+
+// Only this opaque Dream layout passed both GPU sweeps. A new scene
+// needs its own geometry checks before opting in to stretched columns.
+static bool verifiedLayout(const BandPlan *p) {
+    static const Band expected[] = {{432, 568}, {632, 800}, {864, 1032}, {1088, 1248}};
+    if (p->width != 1531 || p->storage != 907 || p->count != 4) return false;
+    for (unsigned i = 0; i < 4; ++i)
+        if (p->runs[i].start != expected[i].start || p->runs[i].end != expected[i].end) return false;
+    return true;
+}
 
 @interface ScrollTest : NSView <NSWindowDelegate> {
     CADisplayLink *link;
@@ -205,14 +216,27 @@ static bool useHandoff = true, useCards = true, onInput;
                                                verify:NO
                                                 cards:useCards];
         SurfaceData data = {0};
-        IOSurfaceRef surface = r ? paintSurface(r, &data) : NULL;
-        if (!surface) {
-            fprintf(stderr, "Static page preparation failed.\n");
-            exit(2);
+        owner = nil;
+        if (narrow && r && Width == 1531 && Height == 961 && useCards) {
+            BandPlan plan = {0};
+            IOSurfaceRef small = paintBands(r, &data, &plan, 4);
+            if (small) {
+                if (verifiedLayout(&plan))
+                    owner = narrowPages(small, &plan, Height, scale, 1, true);
+                CFRelease(small);
+            }
         }
-        owner = relayPages(surface, Width, Height, scale);
-        CFRelease(surface);
+        if (!owner) {
+            IOSurfaceRef surface = r ? paintSurface(r, &data) : NULL;
+            if (!surface) {
+                fprintf(stderr, "Static page preparation failed.\n");
+                exit(2);
+            }
+            owner = relayPages(surface, Width, Height, scale);
+            CFRelease(surface);
+        }
         if (!owner) exit(2);
+        printf("Source bytes %zu   layers %lu\n", data.bytes, (unsigned long)owner.sublayers.count);
     }
     NSRect area = NSOffsetRect(screen.visibleFrame, -NSMinX(screen.frame), -NSMinY(screen.frame));
     NSRect frame = NSMakeRect(NSMidX(area) - Width / scale / 2, NSMidY(area) - Height / scale / 2,
@@ -252,6 +276,8 @@ int main(int argc, const char **argv) {
             useHandoff = false;
         else if (!strcmp(argv[i], "--on-input"))
             onInput = true;
+        else if (!strcmp(argv[i], "--compact-page"))
+            narrow = true;
         else if (!strcmp(argv[i], "--list"))
             useCards = false;
         else if (!strcmp(argv[i], "--cards"))
@@ -266,13 +292,21 @@ int main(int argc, const char **argv) {
             return 2;
     }
     if (!useCards) {
+        narrow = false;
         Width = 1440;
         Height = 900;
     }
     if (!chooseShape("6")) return 2;
     if (check) {
-        printf("%u %u %u %u %u %u %u %u\n", useHandoff, useCards, display, tile.x, tile.y, Width, Height,
-               onInput);
+        if (narrow) {
+            ScrollQuad input[COUNT * QUADS];
+            BandPlan layout = {0};
+            if (!scroll_glide_cards(input, COUNT * QUADS, Width, 0, 0) ||
+                !makeBands(&layout, input, COUNT * QUADS, Width, 4) || !verifiedLayout(&layout))
+                return 2;
+        }
+        printf("%u %u %u %u %u %u %u %u%s\n", useHandoff, useCards, display, tile.x, tile.y, Width, Height,
+               onInput, narrow ? " compact" : "");
         return 0;
     }
     fprintf(stderr,

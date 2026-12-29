@@ -1,0 +1,7 @@
+# Is 1 ms too conservative?
+
+In one of the 35 shifted stops with a longer hold under G, input 245 arrived at an age giving 0.883 ms to the next sample. The existing guard delayed it until the callback. During the next 50 ms the app could not update the layer. G had finished the previous response. R continued that response before processing the same new target. The two finished at the same time.
+
+The existing [GPU installation records](../cost/README.md) have 200 R transactions per Mac. The most recent test had an observed P99 host installation time of about 506 µs on the M4 Pro and 175 µs on the M5 Max. Add the 350 µs phase tolerance and round up to 10 µs. Compare those two candidate thresholds and the original 1 ms on the three prior sets. Include a deliberately unsafe control taking almost any positive lead. Count recovered holds and newly longer holds. Retain the coincident-tick fallback.
+
+For each newly admitted sub-millisecond animation, estimate the change if the first image were missed and two steps were seen together. This is a counterfactual, never a display measurement. The same calculation against the 200 measured transaction durations gives the number that exceed the nominal time remaining, with and without the phase allowance. These 200 installations were performed on a wider schedule. Only a test with real display feedback can validate the cutoff for a real window. Keep the guarded on-screen experiment at 1 ms unless the result justifies a change.
