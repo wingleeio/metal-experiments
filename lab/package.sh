@@ -21,7 +21,7 @@ cp physics/README.md physics/observe.html physics/inspect_scroll.py physics/hand
 mkdir "$kit/physics/data"
 cp physics/data/*.json "$kit/physics/data/"
 cp floor/build.sh floor/context.sh floor/context.m floor/work.m floor/work.py floor/deltas.py floor/queue_memory.py "$kit/floor/"
-cp floor/check.sh floor/check-link.sh floor/ledger.sh floor/ledger.m floor/pixels.m floor/stop_pixels.h floor/stop-offsets.txt "$kit/floor/"
+cp floor/check.sh floor/check-link.sh floor/ledger.sh floor/ledger.m floor/pixels.m floor/stop_pixels.h floor/stop-offsets.txt floor/atlas.sh floor/atlas_control.h "$kit/floor/"
 cp lab/fixtures/continuous.csv "$kit/lab/fixtures/"
 cp tests/spans.c tests/glide.m tests/coast.c tests/gesture.c tests/flick.m "$kit/tests/"
 cp scripts/display.m scripts/analyze.py "$kit/scripts/"
