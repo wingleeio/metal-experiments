@@ -1,0 +1,97 @@
+{
+  "build": "25E246",
+  "chrome": {
+    "arch": "arm64",
+    "build": "8154.113",
+    "bundle": "com.google.Chrome",
+    "checks": {
+      "continuous_xy_then_discrete_yx": true,
+      "discrete_delta_times_40": true,
+      "integer_to_float": true,
+      "local_monitor_and_phase": true,
+      "monitor_removal": true,
+      "rail_accumulate_absolute": true,
+      "rail_min_doubled_strictly_greater": true,
+      "rail_phase_gate_and_begin_reset": true,
+      "rail_two_component_multiply_0.8": true,
+      "tick_divisor_40": true,
+      "timestamp_cg_phase_momentum": true
+    },
+    "fields": {
+      "DeltaAxis1": 11,
+      "DeltaAxis2": 12,
+      "IsContinuous": 88,
+      "PointDeltaAxis1": 96,
+      "PointDeltaAxis2": 97
+    },
+    "framework_uuid": "4C4C4448-5555-3144-A16B-7544B60BF9D8",
+    "shared_helpers": 2,
+    "signing_team": "EQHXZ8M8AV",
+    "uuid": "4C4C4486-5555-3144-A1B5-8FD1329790EE",
+    "version": "159.0.8154.113"
+  },
+  "format": 1,
+  "os": "26.4",
+  "safari": {
+    "arch": "arm64e",
+    "build": "21624.1.16.11.4",
+    "bundle": "com.apple.Safari",
+    "checks": {
+      "Safari_links_AppKit": true,
+      "Safari_links_WebKit": true,
+      "WebKit_links_WebCore": true,
+      "appkit_compare_magnitudes": true,
+      "appkit_default_mode_3_to_4": true,
+      "appkit_delta_history_and_velocity": true,
+      "appkit_point_x_count_3_scale_100_and_floor": true,
+      "appkit_point_y_count_3_scale_100_and_floor": true,
+      "curve_60_and_inverse": true,
+      "decay_0.975_slope_minus_0.065": true,
+      "elapsed_time_round_and_increment": true,
+      "gain_literals_and_two_axis_calls": true,
+      "history_four_positive_tests": true,
+      "history_two_half_second_checks": true,
+      "history_two_size_ten_checks": true,
+      "intervals_1ms_150ms": true,
+      "launcher_links_Safari": true,
+      "momentum_stop_curve_display": true,
+      "power_exponent_1_over_60_over_8ms": true,
+      "preference_and_curve_lookup": true,
+      "refresh_consume_emit_and_stop": true,
+      "remote_calls_momentum": true,
+      "remote_delta_and_velocity_branches": true,
+      "safari_view_delegation_and_momentum": true,
+      "tail_6_and_half": true,
+      "two_sort_directions": true,
+      "velocity_magnitude_and_250": true,
+      "webcore_filter_and_reset": true,
+      "webcore_interval_literal_1ms": true,
+      "webcore_precise_and_discrete": true,
+      "webkit_hid_xy": true,
+      "webkit_unaccelerated_xy_and_hid_time": true,
+      "webkit_wheel_phase_and_direction": true,
+      "webprocess_calls_momentum": true
+    },
+    "frameworks": {
+      "AppKit": {
+        "build": "2685.50.120",
+        "uuid": "59E23BD5-D01E-305A-B96F-A5790356049A"
+      },
+      "Safari": {
+        "build": "21624.1.16.11.4",
+        "uuid": "34DF0608-B139-30AE-9105-DF684C5F165E"
+      },
+      "WebCore": {
+        "build": "21624.1.16.11.4",
+        "uuid": "48EF348C-3541-378A-B6E4-2C659A5BEE46"
+      },
+      "WebKit": {
+        "build": "21624.1.16.11.4",
+        "uuid": "E7E04C4F-689C-3E21-BD4A-C7591FD3D5CA"
+      }
+    },
+    "signing_team": null,
+    "uuid": "62544A5B-A2FD-3B56-8A7F-B234849B4C26",
+    "version": "26.4"
+  }
+}

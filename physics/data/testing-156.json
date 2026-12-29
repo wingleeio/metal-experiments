@@ -1,0 +1,35 @@
+{
+  "build": "25E246",
+  "chrome": {
+    "arch": "arm64",
+    "build": "8078.4",
+    "bundle": "com.google.chrome.for.testing",
+    "checks": {
+      "continuous_xy_then_discrete_yx": true,
+      "discrete_delta_times_40": true,
+      "integer_to_float": true,
+      "local_monitor_and_phase": true,
+      "monitor_removal": true,
+      "rail_accumulate_absolute": true,
+      "rail_min_doubled_strictly_greater": true,
+      "rail_phase_gate_and_begin_reset": true,
+      "rail_two_component_multiply_0.8": true,
+      "tick_divisor_40": true,
+      "timestamp_cg_phase_momentum": true
+    },
+    "fields": {
+      "DeltaAxis1": 11,
+      "DeltaAxis2": 12,
+      "IsContinuous": 88,
+      "PointDeltaAxis1": 96,
+      "PointDeltaAxis2": 97
+    },
+    "framework_uuid": "4C4C4463-5555-3144-A12C-8F6BE761A52F",
+    "shared_helpers": 2,
+    "signing_team": null,
+    "uuid": "4C4C4432-5555-3144-A157-6AE7A1AB167B",
+    "version": "156.0.8078.4"
+  },
+  "format": 1,
+  "os": "26.4"
+}

@@ -1,0 +1,112 @@
+# What macOS browsers actually do with a scroll
+
+**A turn under the finger, a catch during momentum and a slow natural stop are three different cases.** On these builds the two browsers differ even before the rendering pipeline. Chrome uses integer point deltas and retains axis history. Safari’s WebKit receives AppKit’s result, can also see raw device movement and has a display-driven momentum generator. A common low-pass filter across all three situations would obscure those differences.
+
+This is a static inspection of shipping arm64 code with release-source cross-checks. No browser received generated wheel events. No live user gestures or browser display times are part of this evidence. The controlled GPU replays in [the Metal study](../floor/REPORT.md) answer separate questions about our renderer.
+
+## Evidence and limits
+
+* Safari 26.4, build 21624.1.16.11.4 on macOS 26.4 (25E246). Followed the signed arm64e launcher into Safari.framework, the shared WebKit and WebCore images with the same build, and AppKit 2685.50.120. The Safari view checks momentum and delegates scrolling. The engine behavior below is in the linked system frameworks. The launcher alone cannot answer this question.
+* Chrome Stable 159.0.8154.113 for arm64, signed by Google LLC (EQHXZ8M8AV). Read the framework of the expanded, notarized [Google package](https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg) without installing or executing it. The rolling URL can change. The package inspected had SHA-256 `6884f1f65cb8d4514f8855bd97d2e4ba1b2745f294e2cbb4c6323f1a94ff55d5`. Both application signatures passed `codesign --verify --strict --all-architectures`. [All image UUIDs and 45 checks](data/26.4.json) identify the actual targets.
+* An independent [Chrome for Testing 156.0.8078.4](data/testing-156.json) also matched the 11 Chrome checks. It has no signing team in its metadata. The retail build is the primary observation.
+* The probe follows named Objective-C methods and a bounded set of their direct calls on Chrome. Both wheel entry points call the same two helpers in order. Imported selectors, Core Graphics field numbers from the installed SDK, conversion instructions, the loaded coefficient and the comparisons distinguish event construction from axis selection. The names of stripped helpers are inferred from their behavior and the release source.
+* For the Apple frameworks, the probe streams selected functions from `dyld_info`, checks call sites, immediate constants and referenced scalar data in the shared cache. Only constants actually loaded in the selected functions count. The checks are fingerprints for manual review. They cannot prove every branch is taken, prove the current preference value or measure a trajectory. Compiler or architecture changes can invalidate a fingerprint even when behavior is unchanged.
+* [Source hashes](data/sources.json) pin 20 public files used for interpretation. The WebKit release tag shares the installed version suffix. Safari can contain additional patches. The primary evidence is the local machine code. No browser executable, proprietary disassembly, profile, browsing history, customer recording or private framework is redistributed.
+
+## Contact and direction
+
+| Stage | Chrome | Safari and WebKit |
+|---|---|---|
+| Continuous input | The native wheel builder tests continuity, then reads CG integer point fields 97 for X and 96 for Y. It stores floating representations. Dividing by 40 produces a separate tick count. | WebCore branches on `hasPreciseScrollingDeltas`. The precise branch reads `scrollingDeltaX` and `scrollingDeltaY`. Other fields carry unaccelerated movement, HID time, raw scroll components and interruption information when available. |
+| Axis choice | With phases present, the builder’s next helper keeps decayed magnitudes per axis. History resets at direct begin. A nonempty event multiplies history by 0.8 and adds the absolute component, per event. A dominant magnitude at least twice the other engages a rail. A diagonal inside the ratio stays free. | The inspected default AppKit filter mode resolves to a comparison of the two current absolute components. It keeps Y on a tie. WebCore also computes velocity from the event and elapsed HID time with a 1 ms minimum, then applies the axis mask. Direct began and changed are eligible for filtered deltas. |
+| Turn on one axis | An upward-to-downward turn changes the sign of the incoming Y. The history used for the rail contains magnitudes, so it is not a signed velocity that has to decay through zero. | Active movement and the historical samples used to estimate subsequent momentum are separate. The latter history clears per axis on a change of the test `component > 0` or an interval above 500 ms. Zero is grouped with nonpositive values in that test. |
+| Queueing | Compatible wheel events may add their components. The queue keeps an unconstrained delta and can suppress the non-dominant component on non-page scrolls. | Compatible wheel events can also merge. The event type, positions, modifiers, phases, precision and other conditions matter. The engine has separate dispatch paths and an additional dominant-axis decision for some scroll effects. |
+
+**Low-speed lead.** In the inspected AppKit `NSEvent` implementation, the precise path can read CG field 100, [scroll count](https://developer.apple.com/documentation/coregraphics/cgeventfield/scrollwheeleventscrollcount). For counts at least three, the two point-read branches contain scaling by `1 + count / 100`. One uses a double-valued field. The other uses an integer field and rounds the result toward negative infinity. The latter operation can make positive and negative steps asymmetric. A configuration check selects the path. The Chrome builder inspected here reads the integer point fields directly. Whether any real event exhibits a difference depends on the device, the count, the active branch and later processing. Compare the **same event** locally before changing gain. Do not apply this scaling a second time to AppKit output.
+
+The corresponding source locations are the Chromium [Cocoa entry points][cocoa], [wheel builder][build], [rail filter][rails], [wheel queue][queue] and [coalescing][cc]. Chromium’s [scroll predictor][predict] gates this resampling path on a touchscreen, while the wheel queue creates touchpad gestures. It would be misleading to import a touchscreen fling curve to explain this Mac path. These findings do not exclude downstream scheduling, scroll snap, zoom or other filters. On the WebKit side see [event creation][web], [precise deltas][platform], [filter eligibility][eligibility], [macOS filter][filter], [coalescing][wc] and [scroll effects][effects].
+
+## Momentum and the last few steps
+
+The signed WebKit binary contains a momentum animator with calls from both dispatch routes. The [WebKit preference][pref] defaults on in this release source. The [page proxy][page] and [remote path][remote] can acquire a [device curve][device] or use a fallback. A momentum begin, raw platform delta and a curve are required for the synthetic path. Starting it also depends on display information. The public app cannot assume it has the same private inputs.
+
+1. **Transfer ownership once.** On the eligible path the initiating delta is consumed and dispatched once. WebKit can take over changed momentum events. A fresh direct input, a different page, a new momentum gesture or interruption can end the old animation. A natural end from the system can leave the generated glide running. An end and an interruption have different meanings.
+2. **Estimate direction per component.** Direct samples with HID time differences feed two histories with room for nine samples apiece. When estimating gain, an interval over 150 ms contributes 150 ms and cuts off older history. The history also has a 500 ms time bound. The average interval is clamped between 1 and 150 ms. This estimate feeds gain during coasting. It does not instruct the page to smooth every direct delta.
+3. **Decay in device space.** The initial raw vector is scaled by the curve dispatch rate divided by 60. For a table step of length `dt = 1/60 s`, speed is the two-dimensional raw vector magnitude divided by `dt`. The base is 0.975 at and above 250 raw units/s and moves linearly toward 0.91 as speed falls to zero. The multiplier is that base raised to `dt / 0.008`. The compiled path contains 250, 0.975, roughly −0.065, an exponent near 2.08333, a magnitude operation and a power call. None of these are coefficients per 120 Hz display refresh.
+4. **Apply gain per axis.** The averaged absolute component and the average interval in milliseconds enter a quadratic gain estimate. The loaded coefficients include −955/65536 and 98369/65536. Two acceleration calls use the [device-dependent curve][curve]. This is why copying a decay number onto already accelerated AppKit points cannot reproduce WebKit.
+5. **Change scheduling near rest.** Before the tail, elapsed monotonic time selects an interpolated cumulative offset from a 60 Hz reference table. The dispatcher rounds the difference from what it has consumed. When both decayed raw components are below 6 in magnitude, the tail builder scales accelerated increments by 60 divided by the nominal display rate, carries rounding error and quantizes increments. Table construction ends when both raw components are at most 0.5 in magnitude.
+6. **Prevent a late burst.** The builder orders the initial nonzero run by magnitude, can insert zero steps so successive gaps on each axis do not shrink, and trims trailing silence. The display callback consumes **one tail entry per matching refresh**. A delayed refresh in the tail need not repay several tiny steps in one jump. The table is precomputed, so this is different from extrapolating unknown future user input.
+
+See the [dispatcher and handoff][dispatcher], [history size][history], [tail construction][tail], [decay and gain][decay], [refresh handling][refresh] and [WebProcess route][process]. The source describes scheduling intent. Actual frames still depend on the compositor, display and device. There is no evidence here of a particular browser’s frame-loss rate.
+
+## Implications for this renderer
+
+* Keep direct input on the latest delivered position. Keep signed deltas intact. Do not use a rail’s decayed magnitude as signed scroll velocity. Preserve both components until the scroll container and diagonal policy are known.
+* Distinguish a finger reversal, a new contact during a glide, and a natural coast end. Keep a trace of the direction before events are merged. Never replay buffered motion from the old direction after a confirmed catch.
+* The current [Glide filter](../src/Glide.h) is causal and limited to native momentum. It bounds lag at 3.5 physical pixels. Resetting it to the accumulated target on a zero-delta recontact could spend that remaining lag in the old direction. This is a **testable risk**. The new probe reports movement from earlier queued packets separately from movement after a contact packet. A confirmed zero-delta catch with the latter movement would justify evaluating a new anchor. Unconditionally dropping the remaining distance would break exact stops.
+* Distinguish the spacing of nonzero steps near rest from actual frame losses. Keep fractional positions through coverage and sample once per available frame. Avoid mixing generated inertia with a second native inertia stream. Neither WebKit’s raw thresholds nor Chrome’s wheel-tick conversion are general pixel tuning constants.
+
+## Reproduce the binary inspection
+
+On an Apple silicon Mac with Xcode command line tools, run these commands from the repository. A scan can take a few minutes. Avoid running it during a power benchmark.
+
+```sh
+mkdir -p build
+python3 physics/inspect_scroll.py --safari --out build/safari.json
+python3 physics/inspect_scroll.py --chrome --out build/chrome.json
+```
+
+Use `--chrome "/path/to/Google Chrome.app"` for an expanded bundle. To inspect the public Stable package without installing, use a fresh directory and check the developer identity first. The download is a moving release.
+
+```sh
+dir=$(mktemp -d)
+curl -fL https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg -o "$dir/GoogleChrome.pkg"
+shasum -a 256 "$dir/GoogleChrome.pkg"
+pkgutil --check-signature "$dir/GoogleChrome.pkg"
+```
+
+After confirming the trusted Google LLC package, expand and read it.
+
+```sh
+pkgutil --expand-full "$dir/GoogleChrome.pkg" "$dir/stable"
+app="$dir/stable/GoogleChrome.pkg/Payload/Google Chrome.app"
+codesign --verify --strict --all-architectures "$app"
+python3 physics/inspect_scroll.py --chrome "$app" --safari --out "$dir/inspection.json"
+```
+
+A missing fingerprint exits nonzero. Review the affected function and release source before making a claim about another OS or browser version. The probe never attaches a debugger, hooks input, reads a profile, calls private browser APIs or changes system protections.
+
+## Get real motion evidence
+
+1. Build the lab or use the Mac kit. Run `./WheelProbe.command --seconds 30` and put the pointer over the lower-right view. After warmup, scroll slowly and then moderately, turn without lifting, catch a coast and reverse, flick several times in one direction, then let one glide end. This only measures the lab window. It writes local relative wheel fields and the associated Metal trace. No global event monitor. The extra field reads are diagnostic work, so leave them off for power comparisons.
+2. In [observe.html](observe.html), choose **Go to middle**, then **Start recording**. Use Safari and Chrome separately at the same zoom on the same display. Try the gestures above in **Position only**, then repeat with **Position + passive wheel events**. Use the real trackpad. Keep the tab foreground, avoid edges, leave capture and developer tools off, and alternate browser order. Save each JSON locally if needed. No event synthesis, CSS smooth scrolling, scripted scroll movement or network requests.
+3. Inspect `fields-summary.csv` for differences between AppKit and integer CG points, split by count and phase. In `turns.csv`, `old_queued_px` came from an earlier packet. `opposed_after_contact_px` came from a sampled contact or later packet. Responses start at delivery of the reversing nonzero delta. The window ends at the next incompatible event, the run end or 150 ms. Ambiguous packet matches and unobserved responses stay in the denominator. `speed.csv` uses complete 100 ms direct-input windows. Empty groups produce no file.
+4. The browser page samples [scroll position][top] on [animation callbacks][raf], counts native scroll events and optionally listens for [wheel events][wheel] passively. Each output includes relative timing, CSS positions, optional deltas, viewport dimensions, scale and a summary. Wheel sign turns within 250 ms are inspected for up to 150 ms. Already moving, unresolved and edge cases remain visible. Near-stop gaps cover the preceding 240 ms followed by at least 250 ms quiet. DOM code cannot identify finger phase, natural momentum end, hardware presentation or photon time. A wheel listener can perturb the path. Do not equate a repeated DOM sample with a dropped drawable.
+5. In both tools the descriptive slow and medium cutoffs are 120 and 800 units/s. The native tool bins **input points** and the browser page bins **observed CSS travel**, so compare within one instrument. A human repeating a gesture does not supply identical input. Keep the two modes separate and report the distribution and unresolved cases. If a run is interrupted or the page loses focus, repeat it.
+
+[cocoa]: https://github.com/chromium/chromium/blob/159.0.8154.113/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm#L1856-L1936
+[build]: https://github.com/chromium/chromium/blob/159.0.8154.113/components/input/web_input_event_builders_mac.mm#L577-L622
+[rails]: https://github.com/chromium/chromium/blob/159.0.8154.113/content/browser/renderer_host/input/mouse_wheel_rails_filter_mac.cc#L12-L62
+[queue]: https://github.com/chromium/chromium/blob/159.0.8154.113/components/input/mouse_wheel_event_queue.cc#L142-L216
+[cc]: https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/common/input/web_mouse_wheel_event.cc#L29-L97
+[predict]: https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/renderer/platform/widget/input/scroll_predictor.cc#L75-L95
+[web]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/WebEventFactory.mm#L138-L216
+[platform]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/PlatformEventFactoryMac.mm#L679-L691
+[eligibility]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/page/WheelEventDeltaFilter.cpp#L56-L77
+[filter]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/page/mac/WheelEventDeltaFilterMac.mm#L40-L110
+[wc]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/WebWheelEventCoalescer.cpp#L50-L126
+[effects]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/ScrollingEffectsController.mm#L122-L213
+[pref]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml#L5662-L5673
+[page]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/UIProcess/WebPageProxy.cpp#L4395-L4436
+[remote]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/UIProcess/RemoteLayerTree/mac/RemoteLayerTreeEventDispatcher.mm#L180-L347
+[device]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/ScrollingAccelerationCurveMac.mm
+[curve]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.cpp#L87-L113
+[dispatcher]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L56-L237
+[history]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.h#L147
+[tail]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L414-L547
+[decay]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L568-L646
+[refresh]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp#L331-L412
+[process]: https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/EventDispatcher.cpp
+[wheel]: https://developer.mozilla.org/en-US/docs/Web/API/Element/wheel_event
+[raf]: https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+[top]: https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollTop

@@ -1,0 +1,22 @@
+{
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml": "e5441ebdc656971e73e9e7eb56491e46291e071f917f42f556859b1f14382c57",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebCore/page/WheelEventDeltaFilter.cpp": "6a38f8d9f18a50ee1a624a40a8f10e16ac31e19e693063395a4b808e65b82d2f",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebCore/page/mac/WheelEventDeltaFilterMac.mm": "df01eaa7ec4ab5cca079bcc4bebeb716abd3d36d6e0f3a6731a6a67b1ab1c78d",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/PlatformEventFactoryMac.mm": "34b93665b21c7c08aa48c1e64081784e4f53f96eb91c5d2433557eeae05e56fc",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/ScrollingEffectsController.mm": "fdbf5f137330620d836d6c079beca7bbf457d8ff2b2b588f2bead27c0a03ea1f",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.cpp": "95c69750f8a910fe4e3958baec0fa79a673d6985da2749dc3f54e0cbf6df8c88",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/WebWheelEventCoalescer.cpp": "b66d4f3dd9308aae0e9b6ab2d19a970ae6fb9b962be532bdd4df8f7789e03617",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/ScrollingAccelerationCurveMac.mm": "fe1fecb59b3107225898d2ccfdf49d39f872732931b4dafa03bdd639fff8a946",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/Shared/mac/WebEventFactory.mm": "98850f2996ca7241f80b32837f1118ae2a60c2dbec792845d9ae0b8a0f60f799",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/UIProcess/RemoteLayerTree/mac/RemoteLayerTreeEventDispatcher.mm": "9f68711b0775236d2405a860b7dda345bd552d62230ebd3f0af9c4da6988813f",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/UIProcess/WebPageProxy.cpp": "b48ec0deecbb71e8681daefb915e6109c19f381d3f5bc3f2a5065ec950703689",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/EventDispatcher.cpp": "c259389db3a48d9af33b9a02953a44e2417e7182d5d654b62dac58162200e53f",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp": "c3ce9f5617247f3610934b39fd1dc99d789956e5863441ef6ecaea32815a11ee",
+  "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.h": "4e7bb8b15aade55238b79add6dfaff2f63e7f718c09deef171ed30785fe46c27",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/components/input/mouse_wheel_event_queue.cc": "94c84358f1a197aa62df6b6406a56cab2162fb741db6c2cb1c2bddc0865357e5",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/components/input/web_input_event_builders_mac.mm": "5fe442d3ba40038903829f5443e06d18f28dbc1e9c95487d4c267302ae10e38b",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm": "11bda3f1383ebb6e0355b271f75a52dc445a921a835a0dfcc5540dd36aa1923e",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/browser/renderer_host/input/mouse_wheel_rails_filter_mac.cc": "94bcea8d9f51a1fdb7c541883c598ceb78644e653b70fc3a53de0c04dc75c0a3",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/common/input/web_mouse_wheel_event.cc": "c00b3bf7ce4a1c98fe8831a65ab0575404b9ecd597199a5613b94cb2e19a70ad",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/renderer/platform/widget/input/scroll_predictor.cc": "8a86a2256ddacafda1b41bf36a2a1eef91395f1fc8b39d9db7955d7fed04b4b1"
+}
