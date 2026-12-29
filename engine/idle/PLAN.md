@@ -1,0 +1,7 @@
+# Idle cost with the page retained
+
+Keep the same prepared page, output texture, loaded Metal library and motion request across a one-second quiet interval. Compare three choices after all GPU writes have completed. Keep the hot renderer (H), release and replace it before idle (E), or release it and wait until the next request to reconstruct it (C). In each case use the [component](../DMScroll.h) unchanged for both the full texture A and the packed texture P.
+
+Use six independent blocks and all six choices in each block. Balance the position in the order. Run 32 warm draws, drain, change state, wait one second and submit two positions from the card fixture one 120 Hz period apart. Measure physical footprint after warmup, immediately after the idle decision and before the new request. Price the transition and the first two requests, including any synchronous work to recreate the queue or renderer. Verify the final image hash against the full validation run on that device. There is no layer or display.
+
+Treat any first GPU completion over one period as a missed local deadline. Price the second from its original due time as well. Never discard a slow launch. Six wakeups are a diagnostic, too few to estimate a steady-state tail percentile. Keep an option for immediate reuse only if all twelve local dates per method and representation on each device are met. Document cold cost even if that test passes. These measurements omit public display delivery and pipeline recompilation after a cache purge.
