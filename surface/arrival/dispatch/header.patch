@@ -1,0 +1,80 @@
+--- Direct.h
++++ Direct.h
+@@ -56,7 +56,11 @@
+     pageHeight = map.height;
+ }
+ 
+-static void setupDirect(char client) {
++static id<MTLComputePipelineState> writer;
++
++static void setupDirect(char armName) {
++    const bool compute = armName == 'K' || armName == 'T';
++    const char client = compute ? (armName == 'K' ? 'D' : 'F') : armName;
+     pageWidth = W;
+     pageHeight = PERIOD + 2;
+     if (client == 'N') {
+@@ -99,19 +103,30 @@
+         pageWidth = pageHeight = 0;
+         fragment = @"sheetDictionary";
+     }
+-    MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
+-    d.vertexFunction = [library newFunctionWithName:@"sheetVertex"];
+-    d.fragmentFunction = [library newFunctionWithName:fragment];
+-    d.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+-    pipeline = [device newRenderPipelineStateWithDescriptor:d error:&error];
++    if (compute) {
++        NSString *fn = client == 'D' ? @"pageDecode" : @"pageSample";
++        writer = [device newComputePipelineStateWithFunction:[library newFunctionWithName:fn] error:&error];
++        assert(writer && writer.maxTotalThreadsPerThreadgroup >= 256);
++    } else {
++        MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
++        d.vertexFunction = [library newFunctionWithName:@"sheetVertex"];
++        d.fragmentFunction = [library newFunctionWithName:fragment];
++        d.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
++        pipeline = [device newRenderPipelineStateWithDescriptor:d error:&error];
++    }
+     MTLTextureDescriptor *dest =
+         [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                            width:W
+                                                           height:H
+                                                        mipmapped:NO];
+     dest.storageMode = MTLStorageModeShared;
+-    dest.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
++    dest.usage = (compute ? MTLTextureUsageShaderWrite : MTLTextureUsageRenderTarget)
++                 | MTLTextureUsageShaderRead;
+     target = [device newTextureWithDescriptor:dest];
++    if (compute) {
++        assert(sheet && target && storageBytes && !pipeline);
++        return;
++    }
+     pass = [MTLRenderPassDescriptor new];
+     pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+@@ -131,11 +146,23 @@
+     r->arrive = CACurrentMediaTime();
+     assert(!pending[k] && !composing[k]);
+     id<MTLCommandBuffer> command = [caQueue commandBuffer];
+-    id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
+-    assert(encoder);
+-    if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:0];
+     ScrollView params = {W, H, r->q, 0};
+-    scroll_encode(metalPointer(encoder), metalPointer(pipeline), metalPointer(sheet), 0, params);
++    if (writer) {
++        id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
++        assert(encoder);
++        if (bindings) {
++            scroll_lookup(metalPointer(encoder), metalPointer(writer), metalPointer(bindings),
++                          metalPointer(sheet), metalPointer(target), params, 1, 32, 8);
++        } else {
++            scroll_compute(metalPointer(encoder), metalPointer(writer), metalPointer(sheet),
++                           metalPointer(target), params);
++        }
++    } else {
++        id<MTLRenderCommandEncoder> encoder = [command renderCommandEncoderWithDescriptor:pass];
++        assert(encoder);
++        if (bindings) [encoder setFragmentBuffer:bindings offset:0 atIndex:0];
++        scroll_encode(metalPointer(encoder), metalPointer(pipeline), metalPointer(sheet), 0, params);
++    }
+     [command commit];
+     composing[k] = command;
+     pending[k] = r;

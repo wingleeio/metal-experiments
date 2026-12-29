@@ -59,11 +59,16 @@ def sources(meta, folder, build, tapes, kit=package, directory="direct"):
         ("bench.m", build / "base.m", "surface/relay/paired/bench.patch"),
         ("standard.m", "surface/arrival/admission/test.m", "surface/arrival/direct/client.patch"),
     ]
-    if directory == "slots":
+    if directory in ("slots", "dispatch", "component"):
+        srcdir = "engine" if directory == "component" else f"surface/arrival/{directory}"
         layers.extend(
             [
-                ("client.m", build / "standard.m", "surface/arrival/slots/client.patch"),
-                ("Direct.h", "surface/arrival/direct/Direct.h", "surface/arrival/slots/header.patch"),
+                ("client.m", build / "standard.m", f"{srcdir}/client.patch"),
+                (
+                    "Direct.h",
+                    "surface/arrival/direct/Direct.h",
+                    f"{srcdir}/header.patch",
+                ),
             ]
         )
     for name, src, p in layers:
@@ -75,7 +80,7 @@ def sources(meta, folder, build, tapes, kit=package, directory="direct"):
             match(name, sha(build / name))
     if directory == "direct":
         match("client.m", sha(build / "standard.m"))
-    for name in ("energy", "test" if directory == "direct" else "ledger", "run"):
+    for name in ("energy", "ledger" if directory == "slots" else "test", "run"):
         assert len(bytes.fromhex(inputs[prefix + name])) == 32
 
 
