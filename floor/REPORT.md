@@ -260,6 +260,48 @@ We repeated the cards with five treatments, four launches per display. [Protocol
 
 Both requests still predicted about 24.95 ms from callback to display. No measured return or GPU end was late. **None of the 40 launches was uninterrupted.** The higher request improved one display and regressed the other for each Metal 4 path. Active map still ended near 167 MiB versus 225 MiB on both displays. Gross GPU mW for the latency-one comparison moved from 1,219 to 1,259 on display 0 and 1,797 to 2,052 on display 1. This directly limits the earlier power conclusion. The 1.1% and 4.4% reductions are specific to those pairs. The [same](data/sync0/transitions.csv) [two patterns](data/sync1/transitions.csv) recurred 2,483 and 2,479 times respectively. The displays shared a desktop, and measurements were sequential. Their differences cannot be assigned to the hardware alone.
 
+### A measured pause and double step
+
+In [card run map-02](data/rail1/map-02.csv.gz), the renderer moved at a fixed 1,375 px/s. These are actual submissions in the [first short example](data/rail1/lag-examples.csv) in this block. Each interval and displacement starts at the previous positive report. GPU lead is the target display time minus the GPU end. The app requested ordinary presentation. The layer reported time zero for 416.
+
+| Submission | Target interval, ms | Reported interval, ms | Travel, physical px | GPU lead, ms |
+|---:|---:|---:|---:|---:|
+| 414 | 8.33 | 8.33 | 11.46 | 24.35 |
+| 415 | 8.33 | 16.67 | 11.46 | 24.34 |
+| 416 | — | No positive time | — | 24.36 |
+| 417 | 16.67 | 8.33 | 22.92 | 24.34 |
+| 418 | 8.33 | 8.33 | 11.46 | 24.40 |
+
+At the sample for 417, the handler for 415 was still **17.38 ms** away and the zero report for 416 was **25.71 ms** away. Both calls for 417 had already returned before either result arrived. We cannot use that zero callback to repair 417.
+
+The long interval and double step can also be far apart. We found every contiguous run of positive reports with one extra period of lag. We paired only runs starting with the exact extra-pause pattern above and ending with the two-target recovery. The three duration columns span the first late presentation through the recovery, with both endpoints observed. Some runs have further irregularities inside. The [classifier](episodes.py) keeps those, the unpaired runs and the boundary cases in the downloadable data.
+
+| Study | One-period runs | Paired | Only one late report in pair | Median ms | P90 ms | Longest ms |
+|---|---:|---:|---:|---:|---:|---:|
+| [List, 24 launches](data/rail0/lag-summary.csv) | 250 | 220 | 9 | 133.33 | 749.99 | 4,766.62 |
+| [Cards, 24 launches](data/rail1/lag-summary.csv) | 95 | 84 | 16 | 58.33 | 500.00 | 4,633.30 |
+| [Latency, display 0](data/sync0/lag-summary.csv) | 2,133 | 2,102 | 626 | 16.67 | 50.00 | 150.00 |
+| [Latency, display 1](data/sync1/lag-summary.csv) | 413 | 330 | 63 | 58.33 | 683.33 | 3,274.98 |
+
+These are **durations of an additional refresh of lag**. Content can continue to move on every refresh during that time. In the list and cards, 271 of 304 paired runs had regular one-period target and actual intervals throughout the interior, counting single-report interiors as regular. The compact example file limits illustrated runs to five late reports with ordinary neighbors and one intervening zero at the exit. There is no duration cut in the counts.
+
+### Could earlier feedback predict a recovery?
+
+In all 324 recoveries in the first comparison and 2,479 in the later latency block, the callback for the immediately preceding positive arrived after the new commit and present calls returned. In the 321 and 2,365 cases with an intervening zero, **every** such zero also arrived too late. At 294 of the first 324 recoveries at least one handler for the same run of lag had arrived by sampling. This is a retrospective observation. The app could not know when the run would end.
+
+The [fixed rules](FEEDBACK.md) score earlier feedback on every measured submission after the first measured positive in each launch. `Late` flags if the most recent available positive by submission order was one refresh late. `Gap` uses the two-period jump from the previous submitted target. It cannot see that an intermediate drawable will have no positive time. `Both` requires both. The denominators differ from positive-to-positive pairs because flags can occur on unpresented submissions.
+
+| Study and rule | Flags | Correct / recoveries | Other positives flagged | Zeros flagged | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 pairs · Late | 15,152 | 296 / 324 | 14,504 | 352 | 1.95% | 91.36% |
+| 24 pairs · Gap | 15 | 3 / 324 | 8 | 4 | 20.00% | 0.93% |
+| 24 pairs · Both | 10 | 2 / 324 | 6 | 2 | 20.00% | 0.62% |
+| Latency · Late | 20,346 | 996 / 2,479 | 17,525 | 1,825 | 4.90% | 40.18% |
+| Latency · Gap | 267 | 114 / 2,479 | 141 | 12 | 42.70% | 4.60% |
+| Latency · Both | 256 | 114 / 2,479 | 134 | 8 | 44.53% | 4.60% |
+
+The first block contains 51,634 scored submissions across the [list](data/rail0/signal-summary.csv) and [cards](data/rail1/signal-summary.csv). The second contains 42,442 across [display 0](data/sync0/signal-summary.csv) and [display 1](data/sync1/signal-summary.csv). In two of its 296 correct flags the Late rule used a delayed report from an earlier run of lag. No flag changes a rendered position. These three rules give poor support for slowing motion whenever lag was last observed. Use the callback for measurement and for confirming the final pose. Keep a new direct movement responsive even when earlier results are pending.
+
 ## Allocation and energy checks
 
 I repeated the indexed card path with [allocation markers](../lab/heap.py) in a separate build. Each of eight runs covers 120 submissions after the first 60. The schedule reverses order and includes both submission threads. The [call-site check](data/heap-map/call-sites.txt) found no direct call to the checked allocation functions from the ten Dream operations. It cannot see through Objective-C dispatch. The [heap records](data/heap-map/summary.csv) show why that matters.

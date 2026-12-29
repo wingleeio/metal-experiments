@@ -21,6 +21,7 @@ import analyze
 import continuous
 import intervals
 import episodes
+import feedback
 import gesture
 import mixed
 import wake
@@ -399,7 +400,7 @@ def process(folder):
         names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
     assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
     timing, grids, links, phase = [], [], [], []
-    spans, examples = [], []
+    spans, examples, forecasts = [], [], []
     readings = meter(folder)
     trials, starts, tails, strokes, motion = [], [], [], [], []
     rng = random.Random(spec["seed"])
@@ -443,6 +444,7 @@ def process(folder):
                 duration, sample = episodes.counts(m, trace, phase[-1])
                 spans.extend(duration)
                 examples.extend(sample)
+                forecasts.extend(feedback.score(m, trace, phase[-1]))
             if "--replay-motion" in args:
                 motion.append(trajectory.classify(m, trace, row["driver"]))
             trials.append(row)
@@ -466,6 +468,8 @@ def process(folder):
             "transitions.csv": intervals.totals(phase),
             "lag-runs.csv": spans,
             "lag-summary.csv": episodes.summary(spans),
+            "signals.csv": forecasts,
+            "signal-summary.csv": feedback.summary(forecasts),
             "lag-examples.csv": examples,
             "gaps.csv": intervals.totals(timing),
             "motion.csv": motion,

@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "floor"))
 import deltas
 import intervals
 import episodes
+import feedback
 import report
 import trajectory
 import work
@@ -68,6 +69,45 @@ class FloorTests(unittest.TestCase):
         trace[2]["actual"] -= 0.4 / 120
         r = intervals.link_changes(meta, trace, dict(zero=3, step_errors=1), 1200)
         self.assertEqual(r["off_phase"], 2)
+
+    def test_newest_available_positive_and_earlier_target(self):
+        meta = dict(hz=120, label="map", trial="map-01")
+
+        def frame(target, actual, handler, sample, measured=True):
+            return dict(
+                measured=measured,
+                commit=1,
+                shown=True,
+                actual=actual / 120,
+                target=target / 120,
+                feedback=handler / 120,
+                sampled=sample / 120,
+            )
+
+        # Handler for 1 arrives after 2, which is still the newest result at sample 4.8.
+        trace = [
+            frame(1, 1, 4.5, 0, False),
+            frame(2, 3, 3.1, 0.5),
+            frame(3, 0, 5, 2),
+            frame(4, 4, 5, 3.2),
+            frame(5, 5, 5.1, 4.8),
+            frame(7, 7, 7.1, 6),
+        ]
+        scored = feedback.score(meta, trace, dict(lower_transition=1))
+        late, gap, both = scored
+        self.assertEqual((late["opportunities"], late["hits"], late["wrong_positive"]), (4, 1, 1))
+        self.assertEqual((late["no_history"], late["wrong_zero"]), (1, 0))
+        self.assertEqual((gap["flags"], gap["missed"], both["flags"]), (1, 1, 0))
+        self.assertIsNone(
+            next(row for row in feedback.summary(scored) if row["rule"] == "both")["precision_pct"]
+        )
+        # Keep earlier late feedback unavailable until after both samples.
+        trace[1]["feedback"] = 5 / 120
+        late = feedback.score(meta, trace, dict(lower_transition=1))[0]
+        self.assertEqual((late["flags"], late["missed"]), (0, 1))
+        with self.assertRaises(AssertionError):
+            feedback.score(meta, trace, dict(lower_transition=2))
+        self.assertEqual(feedback.summary([]), [])
 
     def test_lag_episode_pairs_and_delayed_feedback(self):
         meta = dict(hz=120, label="map", trial="map-01")

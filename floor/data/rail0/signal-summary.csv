@@ -1,0 +1,10 @@
+label,rule,opportunities,no_history,recoveries,flags,hits,wrong_positive,wrong_zero,missed,precision_pct,recall_pct
+map,both,12899,0,110,4,0,3,1,110,0.0,0.0
+map,gap,12899,0,110,6,1,4,1,109,16.666667,0.909091
+map,late,12899,0,110,5591,107,5348,136,3,1.91379,97.272727
+original,both,12921,0,122,3,0,2,1,122,0.0,0.0
+original,gap,12921,0,122,3,0,2,1,122,0.0,0.0
+original,late,12921,0,122,6334,112,6086,136,10,1.768235,91.803279
+pooled,both,25820,0,232,7,0,5,2,232,0.0,0.0
+pooled,gap,25820,0,232,9,1,6,2,231,11.111111,0.431034
+pooled,late,25820,0,232,11925,219,11434,272,13,1.836478,94.396552
