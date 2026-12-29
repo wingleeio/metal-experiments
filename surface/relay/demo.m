@@ -1,6 +1,6 @@
 // Optional manual test. No NSApplication, window or display link is
 // created by the configuration check or by any of the offscreen tests.
-#import "Layer.h"
+#import <Layer.h>
 #import "Pages.h"
 #import "Shapes.h"
 #include <stdio.h>
@@ -8,7 +8,7 @@
 
 Shape tile;
 char compactMode = 'D';
-enum { Width = 1531, Height = 961 };
+static unsigned Width = 1531, Height = 961;
 static unsigned display;
 static bool useHandoff = true, useCards = true;
 
@@ -97,6 +97,7 @@ static bool useHandoff = true, useCards = true;
 }
 
 - (void)publish:(CFTimeInterval)t {
+    state.acceptOverlap = true;
     int64_t tick = llround(fmax(0., t - base) * RelayHz);
     // A contact may arrive while a display target is still in the
     // future. It must cancel the animated coast on this transaction.
@@ -229,9 +230,13 @@ int main(int argc, const char **argv) {
         } else
             return 2;
     }
+    if (!useCards) {
+        Width = 1440;
+        Height = 900;
+    }
     if (!chooseShape("6")) return 2;
     if (check) {
-        printf("%u %u %u %u %u\n", useHandoff, useCards, display, tile.x, tile.y);
+        printf("%u %u %u %u %u %u %u\n", useHandoff, useCards, display, tile.x, tile.y, Width, Height);
         return 0;
     }
     fprintf(stderr,

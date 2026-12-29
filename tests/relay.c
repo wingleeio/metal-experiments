@@ -5,6 +5,9 @@
 static void interrupt(double origin, double delta, bool end, unsigned after, int next) {
     const double span = 3072.;
     RelayState m = {0}, h = {0};
+#ifdef TEST_OVERLAP
+    h.acceptOverlap = true;
+#endif
     RelayCurve p = {0}, q = {0};
     RelayPacket contact = {1., origin, false, false};
     assert(relaySample(&m, &p, contact, 120, span, false));
@@ -38,9 +41,41 @@ static void interrupt(double origin, double delta, bool end, unsigned after, int
     assert(p.y[0] == relayGrid(follow.target));
     assert(relaySample(&h, &p, coast, 1, span, true));
     assert(!h.autonomous && !relayNeedsTick(&h) && p.y[0] == relayGrid(coast.target));
+#ifdef TEST_OVERLAP
+    assert(h.acceptOverlap);
+#endif
+}
+
+static void overlapping(int sign) {
+    RelayState h = {0};
+#ifdef TEST_OVERLAP
+    h.acceptOverlap = true;
+#endif
+    RelayCurve q;
+    const double span = 3072.;
+    RelayPacket contact = {1., 7., false, false};
+    RelayPacket shortStep = {1.033, 7. + sign, true, false};
+    RelayPacket longStep = {1.075, 7. + sign * 2., true, false};
+    assert(relaySample(&h, &q, contact, 120, span, true));
+    assert(relaySample(&h, &q, shortStep, 124, span, true));
+    assert(!h.autonomous && relayNeedsTick(&h));
+    for (int tick = 125; tick < 129; tick++)
+        assert(relaySample(&h, &q, shortStep, tick, span, true));
+    assert(relaySample(&h, &q, longStep, 129, span, true));
+    assert(h.tail.count == 2);
+#ifdef TEST_OVERLAP
+    assert(h.autonomous && !relayNeedsTick(&h));
+    assert(q.count > 1 && q.y[q.count - 1] == longStep.target);
+#else
+    assert(!h.autonomous && relayNeedsTick(&h));
+#endif
+    assert(relaySample(&h, &q, contact, 129, span, true));
+    assert(!h.autonomous && !relayNeedsTick(&h) && q.count == 1 && q.y[0] == contact.target);
 }
 
 int main(void) {
+    overlapping(1);
+    overlapping(-1);
     unsigned n = 0;
     for (unsigned j = 0; j < 4; j++)
         for (int d = -2; d <= 2; d++)

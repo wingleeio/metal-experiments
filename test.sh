@@ -29,6 +29,10 @@ xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/steps tests/ste
 "$OUT/step-tests"
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/relay tests/relay.c -o "$OUT/relay-tests"
 "$OUT/relay-tests"
+mkdir -p "$OUT/overlap"
+patch -s -o "$OUT/overlap/Relay.h" surface/relay/Relay.h <surface/relay/paired/overlap.patch
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -I"$OUT/overlap" -DTEST_OVERLAP tests/relay.c -o "$OUT/overlap-tests"
+"$OUT/overlap-tests"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561
