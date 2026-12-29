@@ -1,0 +1,227 @@
+{
+  "images": {
+    "B": {
+      "bytes": 18890752,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "peak_px": 0.002597377517560173,
+      "regions": 0,
+      "reverse": 0,
+      "scale": 2,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "spans": [],
+      "stuck": 0,
+      "tape": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d",
+      "width": 1531
+    },
+    "H": {
+      "bytes": 18890752,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "peak_px": 0.002597377517560173,
+      "regions": 0,
+      "reverse": 0,
+      "scale": 2,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "spans": [],
+      "stuck": 0,
+      "tape": "a6b823a52035a56d91f26cd4245b92d97912fd7e440f8aa0cdbb2fafb188a5f9",
+      "width": 1531
+    }
+  },
+  "machine": "Apple M5 Max",
+  "meter_sha256": "a31789bf5cbaa3e03b4b8deddad7d13c859a672d986dc6a972f9dc025e254818",
+  "meter_status": 0,
+  "order": [
+    [
+      1,
+      "B",
+      0
+    ],
+    [
+      1,
+      "H",
+      0
+    ],
+    [
+      2,
+      "H",
+      4
+    ],
+    [
+      2,
+      "B",
+      4
+    ],
+    [
+      3,
+      "H",
+      2
+    ],
+    [
+      3,
+      "B",
+      2
+    ],
+    [
+      4,
+      "B",
+      6
+    ],
+    [
+      4,
+      "H",
+      6
+    ],
+    [
+      5,
+      "B",
+      1
+    ],
+    [
+      5,
+      "H",
+      1
+    ],
+    [
+      6,
+      "H",
+      5
+    ],
+    [
+      6,
+      "B",
+      5
+    ],
+    [
+      7,
+      "H",
+      3
+    ],
+    [
+      7,
+      "B",
+      3
+    ],
+    [
+      8,
+      "B",
+      7
+    ],
+    [
+      8,
+      "H",
+      7
+    ]
+  ],
+  "os": "26.4",
+  "positions": {
+    "B": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d",
+    "H": "a6b823a52035a56d91f26cd4245b92d97912fd7e440f8aa0cdbb2fafb188a5f9"
+  },
+  "samples": {
+    "cards": "0a271513eedfccf1885b7899b8dee61066217d5f7a3c7fca90b3c9f038f77921",
+    "edge": "0b6fd03c6194341b01c5e17b93520b02fbef333ea799ed5b061004de191716c5",
+    "list": "2ea1702fef9d3f20e02665cef6a1c519df5b7313a755768db9e17a49e5f3c551"
+  },
+  "shapes": [
+    [
+      32,
+      4
+    ],
+    [
+      8,
+      16
+    ],
+    [
+      16,
+      8
+    ],
+    [
+      64,
+      2
+    ],
+    [
+      8,
+      32
+    ],
+    [
+      16,
+      16
+    ],
+    [
+      32,
+      8
+    ],
+    [
+      64,
+      4
+    ],
+    [
+      16,
+      4
+    ],
+    [
+      32,
+      2
+    ]
+  ],
+  "source": {
+    "build/relay/bench.m": "cf8d21d41cbcd2d69b96a8576d6fb25f3c4d21acf2fe16b2e2a7dfd2eca947f6",
+    "build/relay/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/relay/test": "72b36bd5a72501f652ffa8ad8dc62a61557b328d40fd3c018712fc79b7e11e3f",
+    "build/tile/Metal4.m": "edae4ffc5c89365ebceb4f30423aec77b64bb4afe45c1f9e52b6884ecf9cebaf",
+    "build/tile/Renderer.m": "8844456b6a7c9a3121fd031fb8459c8b08579dea608fb09857c3e4d13ddfe9e6",
+    "build/tile/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "build/tile/libscroll.a": "579d0c1f887d67152bcd384d3acc4ccfb448295f949ccd4e87a96a218d2a11e9",
+    "build/tile/scroll.h": "61b4b06e63b8baa7bb1696ffccdb2c05f611ddd01760b090ea2cf39dafaaccb6",
+    "build/tile/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "lab/fixtures/continuous.csv": "2d97db564a01c2f5b54e67e885209f4df3e744903d9357ac655919142c05105a",
+    "lab/fixtures/mixed.csv": "285fe880443b9e0adcc7d615350be76aa7513a1d612cdf034e0ef86cb82539f1",
+    "src/Glide.h": "69f5b29f8e3999a2180cab5ca390ae71365f2157661114df3e4054b7e00c2766",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Renderer.h": "8c8d7bf3dd77e80cc04597c921d4b653314a5c8e127965be395c59cb6df625e7",
+    "src/Surface.h": "eef0a325aa49f69e13a3817b0c3cc4c9fd1dd525eef78fe42ec5d98332d40840",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "surface/bands/Cache.h": "6224768c53b846c335a41eafdee54676cc7f9c1a94ef1e6a8b3731373d9e9296",
+    "surface/bands/Plan.h": "11acb7cc9f3b0c67de3d6ebff5388a8412345d1f92ac48ec80239826097462d9",
+    "surface/bands/run.py": "222c285dbc706d1628630e0ad30c614e8cb6e071115c5365da190f8e2feace56",
+    "surface/center/Center.h": "8d54e2b7b50133b7d19029cf53411f022c642952ae242e794100f1895ad6c3a3",
+    "surface/center/MeasuredQueue.h": "2d246a6faa5ab00b08c057811af793f2dab14a8d7400fc31ff8949223b8c9d52",
+    "surface/center/bench.m": "424b881846caec56218469d893536821d5bb9e2ea72c73b218f6092b5889f529",
+    "surface/center/report.py": "3dc9b0502c8dda13ca25a9fde288c083a3e787251286c4abe83a0b97c1fb8be0",
+    "surface/compact/Dictionary.h": "88f38e2b2cc49697b4c3c58710a36f15f223bf24e1540959c43a4cad5f9559f4",
+    "surface/composition/Timing.h": "1403baf8432ffff33f930ce443a6d289a43c49046304209e52f06c6698c961bd",
+    "surface/composition/run.py": "2ba2f241757277ac493492a5f2720ca257cb23320139d428ffce827600061372",
+    "surface/relay/GEOMETRY.md": "484cddaa37a602108dffa56c6bf0a58a640724eafb01d8135abaa5636a644307",
+    "surface/relay/Layer.h": "89e4243b335ef2eaba946070f28b51d33bfb7e74faca2ee342c47359c35748f8",
+    "surface/relay/PLAN.md": "f6ef57fb724b81da9e93e3d4c1db7a17891b3621ba03b491b35b43cbe5955a3a",
+    "surface/relay/Pages.h": "0f768e4627243ffed3145907763f356b7e48312abbd5fa40386a29d6cfc4c43f",
+    "surface/relay/Relay.h": "7ea681ea9250a3a0a0e62b31a37c89972cbe3abc4c887aff9a3f77c3758104b0",
+    "surface/relay/bench.patch": "e96319f8dd3e5722ce303da7b4a84f6af8450a2618163c2c36ccda11ece04811",
+    "surface/relay/build.sh": "51d2a955ee9546eecbe1e82b451d0ce46a62c6eebc2ef2c0fd91d3a49e29562d",
+    "surface/relay/packets.py": "21c6dd712673412358473ce19f9e998b10bc4f10976cbd2b5995ac3531b9ef15",
+    "surface/relay/replay.c": "092824e7b26c22da0c04321591293bf17a930d451ca57a2c32dd5d8345172970",
+    "surface/relay/run.py": "5e32a9ce77a98f4221112b788f5c69e46bf44374d105f567aca8b0ad09724a10",
+    "surface/replica/PLAN.md": "d604e2a6c411316f8e047158b7b100df21595254a61aba63f570d99f7c134a31",
+    "surface/replica/bench.patch": "765b4cd115240073399efa4fa52f9ede941684b86541bcad0cacf03fdc4a3130",
+    "surface/tile/Rows.h": "14394fa3f76a1c9008fdaf1ab456a3ff6102a5b5460e6eb040daade9ad92306c",
+    "surface/tile/Shapes.h": "413ab2e5f871ec2deaae13c6f9eaac437a7e8bb2b912234014f7f5de6f57927b"
+  }
+}
