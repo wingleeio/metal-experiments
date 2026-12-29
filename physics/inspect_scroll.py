@@ -268,7 +268,7 @@ def chrome(app, handoff=False):
         return {**meta, **chrome_paths(thin, handoff)}
 
 
-def apple_methods(binary, pattern):
+def apple_methods(binary, pattern, starts=None):
     """Stream the shared cache through a fixed method-name filter. Do not persist disassembly."""
     select = "/^[^0].*:$/ {on=($0 ~ query)} on {print}"
     with sp.Popen(["dyld_info", "-arch", "arm64e", "-disassemble", binary], stdout=sp.PIPE) as process:
@@ -282,18 +282,25 @@ def apple_methods(binary, pattern):
             process.stdout.close()
         if process.wait():
             raise RuntimeError("Failed reading " + binary.name)
-    return parse_methods(data.decode("utf-8", "replace"))
+    return parse_methods(data.decode("utf-8", "replace"), starts)
 
 
-def parse_methods(text):
+def parse_methods(text, starts=None):
     result = {}
+    method = ""
     current = None
     for line in text.splitlines():
         if line.startswith("0x"):
             if current is not None:
-                current.append(" ".join(line.split()[1:]))
+                fields = line.split()
+                if starts is not None:
+                    address = int(fields[0], 16)
+                    if starts.setdefault(method, address) + 4 * len(current) != address:
+                        raise ValueError("Non-contiguous code in " + method)
+                current.append(" ".join(fields[1:]))
         elif line.endswith(":"):
-            current = result.setdefault(line[:-1], [])
+            method = line[:-1]
+            current = result.setdefault(method, [])
     return result
 
 

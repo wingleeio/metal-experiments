@@ -12,7 +12,7 @@
 typedef struct {
     uint32_t eventUS, deliveredUS, phase, momentum, flags, q16;
     int64_t sequence, x, y;
-    double pointX, pointY, appX, appY, scale;
+    double pointX, pointY, appX, appY, scale, fixedX, fixedY;
     bool precise, hasCG, continuous;
 } FieldSample;
 
@@ -50,6 +50,9 @@ static inline void captureWheelFields(FieldBuffer *b, NSEvent *event, double del
     r->y = CGEventGetIntegerValueField(cg, kCGScrollWheelEventPointDeltaAxis1);
     r->pointX = CGEventGetDoubleValueField(cg, kCGScrollWheelEventPointDeltaAxis2);
     r->pointY = CGEventGetDoubleValueField(cg, kCGScrollWheelEventPointDeltaAxis1);
+    // Independent 16.16 fields. Never integrate or mix these units with point deltas.
+    r->fixedX = CGEventGetDoubleValueField(cg, kCGScrollWheelEventFixedPtDeltaAxis2);
+    r->fixedY = CGEventGetDoubleValueField(cg, kCGScrollWheelEventFixedPtDeltaAxis1);
 }
 
 static inline bool saveWheelFields(const FieldBuffer *b, const char *path) {
@@ -57,14 +60,14 @@ static inline bool saveWheelFields(const FieldBuffer *b, const char *path) {
     FILE *f = fopen(path, "wx");
     if (!f) return false;
     bool ok = fputs("delivery_us,event_us,phase,momentum,flags,offset_q16,scale,precise,has_cg,continuous,"
-                    "scroll_count,integer_x,integer_y,double_x,double_y,app_x,app_y\n",
+                    "scroll_count,integer_x,integer_y,double_x,double_y,app_x,app_y,fixed_x,fixed_y\n",
                     f) >= 0;
     for (unsigned i = 0; ok && i < b->count; ++i) {
         FieldSample r = b->samples[i];
-        ok = fprintf(f, "%u,%u,%u,%u,%u,%u,%.9g,%d,%d,%d,%lld,%lld,%lld,%.17g,%.17g,%.17g,%.17g\n",
+        ok = fprintf(f, "%u,%u,%u,%u,%u,%u,%.9g,%d,%d,%d,%lld,%lld,%lld,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
                      r.deliveredUS, r.eventUS, r.phase, r.momentum, r.flags, r.q16, r.scale, r.precise, r.hasCG,
                      r.continuous, (long long)r.sequence, (long long)r.x, (long long)r.y, r.pointX, r.pointY,
-                     r.appX, r.appY) > 0;
+                     r.appX, r.appY, r.fixedX, r.fixedY) > 0;
     }
     return fclose(f) == 0 && ok;
 }

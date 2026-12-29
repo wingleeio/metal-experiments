@@ -15,7 +15,8 @@ SELECTORS = frozenset(
     handleScrollEvent: momentumPhase phase isDirectionInvertedFromDevice
     _unacceleratedScrollingDeltaX _unacceleratedScrollingDeltaY
     filterInputDelta:timestamp:outputDelta:velocity: reset predominantAxisMode
-    addDelta:withTimestamp: filteredVelocity""".split()
+    addDelta:withTimestamp: filteredVelocity
+    standardUserDefaults objectForKey: boolForKey:""".split()
 )
 COEFFICIENT = "_NSScrollingBehaviorHyperbolicCoefficient"
 CG = ("CopyIOHIDEvent", "GetDoubleValueField", "GetIntegerValueField")

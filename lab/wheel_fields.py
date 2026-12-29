@@ -44,6 +44,54 @@ def point_paths(events, axis):
     return out
 
 
+def fixed_fields(events, axis):
+    """Count fractional or nonzero observations without inferring distance units."""
+    key = "fixed_" + axis
+    valid = [e for e in events if key in e]
+    return dict(
+        fixed_samples=len(valid),
+        fixed_nonzero=sum(e[key] != 0 for e in valid),
+        fixed_fractional=sum(e[key] != math.trunc(e[key]) for e in valid),
+        fixed_while_point_zero=sum(e[key] != 0 and e["integer_" + axis] == 0 for e in valid),
+    )
+
+
+def signed_point_groups(events):
+    """Compare both signs at the same count and CG magnitude. Leave missing signs empty."""
+    groups = {}
+    for e in events:
+        if not (e["precise"] and e["continuous"] and e["has_cg"]):
+            continue
+        if e["scroll_count"] < 3:
+            continue
+        phase = "inertial" if int(e["flags"]) & 1 else "other"
+        for axis in ("x", "y"):
+            point = e["integer_" + axis]
+            if not point or point != e["double_" + axis]:
+                continue
+            key = phase, axis, int(e["scroll_count"]), abs(point)
+            groups.setdefault(key, ([], []))[int(point > 0)].append(e["app_" + axis])
+
+    rows = []
+    for (phase, axis, count, size), (neg, pos) in sorted(groups.items()):
+        a = math.fsum(neg) / len(neg) if neg else None
+        b = math.fsum(pos) / len(pos) if pos else None
+        rows.append(
+            dict(
+                phase=phase,
+                axis=axis,
+                scroll_count=count,
+                absolute_point=size,
+                negative_count=len(neg),
+                positive_count=len(pos),
+                negative_app_mean=a,
+                positive_app_mean=b,
+                signed_sum=a + b if neg and pos else None,
+            )
+        )
+    return rows
+
+
 def field_comparison(events):
     rows = []
     for turn in ("single_or_pair", "repeated"):
@@ -77,6 +125,7 @@ def field_comparison(events):
                         absolute_difference=sum(map(abs, diff)),
                         largest=max(map(abs, diff)),
                         **point_paths(subset, axis),
+                        **fixed_fields(subset, axis),
                     )
                 )
     return rows
@@ -462,6 +511,7 @@ def summarize(folder, meta, zipped):
     with gzip.open(zipped, "rt") as f:
         frames = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
     comparisons = field_comparison(events)
+    signs = signed_point_groups(events)
     shown = index_reports(events, frames, meta["epoch"])
     turns = correlate(events, frames, meta["epoch"], meta["end"], shown)
     until_us = (meta["end"] - meta["epoch"]) * 1e6
@@ -470,6 +520,7 @@ def summarize(folder, meta, zipped):
     speeds = speed_windows(events, frames, meta["epoch"], meta["end"])
     for path, rows in (
         ("fields-summary.csv", comparisons),
+        ("point-signs.csv", signs),
         ("turns.csv", turns),
         ("speed.csv", speeds),
         ("zero-contact.csv", contacts),
@@ -485,6 +536,12 @@ def summarize(folder, meta, zipped):
             lines.append(
                 f"{r['group']} {r['phase']}   Y differed on {r['app_differs']}/{r['packets']} packets. Largest {r['largest']:.3f} pt."
             )
+    if signs:
+        paired = [r for r in signs if r["signed_sum"] is not None]
+        uneven = sum(abs(r["signed_sum"]) > 1e-8 for r in paired)
+        lines.append(
+            f"Repeated input   {len(paired)}/{len(signs)} groups saw both signs, {uneven} asymmetric. See point-signs.csv."
+        )
     for kind in ("within", "recatch"):
         items = [t for t in turns if t["kind"] == kind]
         ok = [t for t in items if t["observed"]]

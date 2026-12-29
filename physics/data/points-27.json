@@ -1,0 +1,19 @@
+{
+  "build": "26A434",
+  "checks": {
+    "appkit_fraction_fallback_and_floor_x": true,
+    "appkit_fraction_fallback_and_floor_y": true,
+    "config_no_registered_value_no_provider_fallback": true,
+    "coregraphics_getter_exports": true,
+    "fixed_axes_have_separate_signed_16_16_loads": true,
+    "point_conversion_returns_without_division": true,
+    "sdk_wheel_and_field_identifiers": true,
+    "wheel_double_points_reach_integer_getter": true,
+    "wheel_table_and_signed_point_loads": true
+  },
+  "uuids": {
+    "AppKit": "2688AFBC-5C39-3132-BCF5-8D00D32D7615",
+    "CoreGraphics": "B0FB9AC2-E3CC-31C2-A90E-0D38A776BAE2",
+    "SkyLight": "8A3B348E-4637-3685-92D0-6CBC2F36A234"
+  }
+}

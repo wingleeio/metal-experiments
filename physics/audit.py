@@ -33,6 +33,33 @@ def signatures(row, key, minimum):
     return len(checks)
 
 
+def verify_points(report, browser):
+    require(report["build"] == browser["build"], "wheel field OS")
+    ids = report["uuids"]
+    require(set(ids) == {"AppKit", "CoreGraphics", "SkyLight"}, "wheel frameworks")
+    require(ids["AppKit"] == browser["safari"]["frameworks"]["AppKit"]["uuid"], "AppKit identity")
+    require(
+        all(re.fullmatch("[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}", x) for x in ids.values()),
+        "wheel UUIDs",
+    )
+    require(
+        set(report["checks"])
+        == {
+            "appkit_fraction_fallback_and_floor_x",
+            "appkit_fraction_fallback_and_floor_y",
+            "config_no_registered_value_no_provider_fallback",
+            "coregraphics_getter_exports",
+            "fixed_axes_have_separate_signed_16_16_loads",
+            "point_conversion_returns_without_division",
+            "sdk_wheel_and_field_identifiers",
+            "wheel_double_points_reach_integer_getter",
+            "wheel_table_and_signed_point_loads",
+        },
+        "wheel checks",
+    )
+    return signatures(report, "wheel points", 9)
+
+
 def verify(signals, testing, comparison):
     safari, chrome = signals["safari"], signals["chrome"]
     require(safari["version"] == "26.4" and safari["build"] == "21624.1.16.11.4", "Safari build")
@@ -182,9 +209,12 @@ if __name__ == "__main__":
         f"Saved checks passed for Safari 26 ({n[0]}), Safari 27 ({n2}), Chrome Stable ({n[1]}) and Chrome for Testing ({n[2]})."
     )
     print("All eight curve parameters match at float32 precision on both Macs.")
+    for os, version in [("26", "26.4"), ("27", "27.0.1")]:
+        verify_points(read(f"points-{os}.json"), read(version + ".json"))
+    print("Nine additional wheel field checks match on each OS build.")
     total = sources(read("sources.json"), a.source_root, a.online)
     print(
         f"{total} release sources. "
         + ("Contents verified." if a.online or a.source_root else "Manifest only.")
     )
-    print("To inspect your local binaries again, use inspect_scroll.py.")
+    print("To inspect your local binaries again, use inspect_scroll.py and points.py.")

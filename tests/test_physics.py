@@ -45,6 +45,26 @@ class CurveTests(unittest.TestCase):
                 self.assertFalse(result["comparison_available"])
                 self.assertEqual(result["unique_results"], [])
 
+    def test_point_image_identity_and_missing_fields(self):
+        for generation, version in [("26", "26.4"), ("27", "27.0.1")]:
+            browser = evidence.read(version + ".json")
+            report = evidence.read("points-" + generation + ".json")
+            self.assertEqual(evidence.verify_points(report, browser), 9)
+            with self.assertRaisesRegex(ValueError, "AppKit identity"):
+                evidence.verify_points(dict(report, uuids={**report["uuids"], "AppKit": "x"}), browser)
+            report["checks"]["wheel_double_points_reach_integer_getter"] = False
+            with self.assertRaisesRegex(ValueError, "signatures"):
+                evidence.verify_points(report, browser)
+
+    def test_method_addresses_require_contiguous_code(self):
+        start = {}
+        self.assertEqual(
+            inspector.parse_methods("a:\n0x10 first\n0x14 next", start), {"a": ["first", "next"]}
+        )
+        self.assertEqual(start, {"a": 16})
+        with self.assertRaisesRegex(ValueError, "Non-contiguous"):
+            inspector.parse_methods("a:\n0x10 first\n0x18 next", {})
+
     def test_actual_inspection_and_mutation(self):
         a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
         self.assertEqual(evidence.verify(a, b, c), (55, 29, 11))
@@ -217,6 +237,41 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(wheel.correlate([a, b], frames, 0, 0.2)[0]["observed"], 0)
         with self.assertRaises(ValueError):
             wheel.correlate([], frames, 0, 0.2)
+
+    def test_fixed_fields_are_independent(self):
+        old = packet(1000, 1, 0)
+        a = dict(packet(2000, 0, 0), fixed_y=-0.25)
+        b = dict(packet(3000, -2, 0), fixed_y=1)
+        self.assertEqual(wheel.fixed_fields([old], "y")["fixed_samples"], 0)
+        self.assertEqual(
+            wheel.fixed_fields([old, a, b], "y"),
+            dict(fixed_samples=2, fixed_nonzero=2, fixed_fractional=1, fixed_while_point_zero=1),
+        )
+
+    def test_matched_point_groups_exclude_other_counts_phases_and_field_disagreements(self):
+        def observed(t, direction, app, count=3, momentum=0):
+            return dict(
+                packet(t, app, 0, sequence=count, integer=direction, momentum=momentum),
+                double_y=direction,
+            )
+
+        events = [
+            observed(1, -1, -2),
+            observed(2, +1, 1),
+            observed(3, -1, -2),
+            observed(4, -1, -1.04, 4),
+            observed(5, 1, 1.04, 4),
+            observed(6, 1, 1, momentum=4),
+            observed(7, -1, -1, 2),
+            dict(observed(8, -1, -2, momentum=4), double_y=-0.5),
+            dict(observed(9, -1, -2, momentum=4), has_cg=0),
+        ]
+        rows = wheel.signed_point_groups(events)
+        self.assertEqual(len(rows), 3)
+        self.assertIsNone(rows[0]["signed_sum"])
+        self.assertEqual(rows[1]["negative_count"], 2)
+        self.assertEqual(rows[1]["positive_count"], 1)
+        self.assertEqual([r["signed_sum"] for r in rows[1:]], [-1.0, 0.0])
 
     def test_point_compatibility_requires_different_candidates(self):
         events = [
