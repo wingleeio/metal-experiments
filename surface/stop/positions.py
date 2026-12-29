@@ -21,17 +21,23 @@ PATHS = ("glide", "map", "extended", "worker")
 
 
 def sequences(name):
-    folder = HERE / "data" / name
+    return extract(HERE / "data" / name, PATHS, name == "contact1")
+
+
+def extract(folder, paths, cards):
     env = json.loads((folder / "environment.json").read_text())
     events = packets(ROOT / "lab/fixtures/continuous.csv")
-    for label in PATHS:
+    for label in paths:
         for i in range(1, env["plan"]["rounds"] + 1):
             trial = f"{label}-{i:02}"
             meta = json.loads((folder / (trial + ".json")).read_text())
             assert not meta["exit_status"] and not meta["unknown"] and meta["hz"] == 120
-            assert ("--cards" in meta["args"]) == (name == "contact1")
-            assert "--prepaint" not in meta["args"] and "--metal4" in meta["args"]
-            assert ("glide-linear" if label == "glide" else "glide-map") in meta["args"]
+            assert ("--cards" in meta["args"]) == cards
+            assert (meta["width"], meta["height"]) == ((1531, 961) if cards else (1440, 900))
+            assert "--prepaint" not in meta["args"]
+            assert ("--metal4" in meta["args"]) == (label != "original")
+            mode = {"original": "retained", "glide": "glide-linear"}.get(label, "glide-map")
+            assert mode in meta["args"]
             data = folder / (trial + ".csv.gz")
             assert sha(data) == meta["trace_sha256"]
             with gzip.open(data, "rt") as f:
@@ -46,6 +52,8 @@ def sequences(name):
                 assert active and active[0] > 0 and active == list(range(active[0], active[-1] + 1))
                 timeline = frames[active[0] - 1 : active[-1] + 1]
                 positions = [(t["actual"], recover(t["visual_offset"])) for t in timeline]
+                if label == "original":
+                    assert all(q % UNIT == 0 for _, q in positions)
                 assert positions[-1][1] == recover(dest)
                 yield label, trial, leg, positions
 
@@ -57,6 +65,11 @@ def offsets(items):
 def summarize(name, path):
     items = list(sequences(name))
     w, h = (1531, 961) if name == "contact1" else (1440, 900)
+    allowed = [(163581293, 2)] if name == "contact0" else []
+    return images(items, path, PATHS, w, h, allowed)
+
+
+def images(items, path, paths, w, h, residual_check=None):
     with path.open() as stream:
         pixels = list(csv.DictReader(stream))
     assert [int(r["q16"]) for r in pixels] == offsets(items)
@@ -66,6 +79,9 @@ def summarize(name, path):
         q = int(t["q16"])
         assert int(t["bytes"]) == 4 * w * h and int(t["comparisons"]) == 3
         residual = int(t["max_error"])
+        assert residual >= 0
+        if q % UNIT == 0:
+            assert residual == 0 and not int(t["changed_bytes"])
         if residual > int(q % UNIT != 0):
             residuals.append((q, residual))
         assert re.fullmatch("[0-9a-f]{64}", t["sha256"])
@@ -78,7 +94,8 @@ def summarize(name, path):
     # on all channels here. The separate ideal integer-row blend did not.
     if residuals:
         print("Blend residuals beyond one level", residuals, file=sys.stderr)
-    assert residuals == ([(163581293, 2)] if name == "contact0" else [])
+    if residual_check is not None:
+        assert residuals == residual_check
     tails = []
     for label, trial, leg, positions in items:
         equal, changed, wrong = 0, 0, 0
@@ -123,7 +140,7 @@ def summarize(name, path):
             )
         )
     results = []
-    for label in PATHS:
+    for label in paths:
         group = [t for t in tails if t["label"] == label]
         row = dict(
             label=label,
