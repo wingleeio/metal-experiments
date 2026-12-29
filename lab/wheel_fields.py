@@ -214,6 +214,67 @@ def index_reports(events, frames, epoch):
     return sorted(shown, key=lambda row: row[0])
 
 
+def coast_gaps(events, samples, epoch):
+    """Classify adjacent positive reports in one precise coast. Times share the run epoch."""
+    out = []
+    for (a, i, prior_dup), (b, j, dup) in zip(samples, samples[1:]):
+        if i < 0 or j < i or prior_dup or dup:
+            continue
+        if not int(a["event_flags"]) & 1 or not int(b["event_flags"]) & 1:
+            continue
+        if any(not int(e["flags"]) & 1 for e in events[i : j + 1]):
+            continue
+        if any(
+            int(e.get("momentum", 0)) & (ENDED | CANCELLED) or int(e["flags"]) & 4 for e in events[i:j]
+        ):
+            continue
+        if any(int(e.get("momentum", 0)) & BEGAN for e in events[i + 1 : j + 1]):
+            continue
+        start = (a["actual"] - epoch) * 1e6
+        stop = (b["actual"] - epoch) * 1e6
+        if stop <= start:
+            continue
+        # Anchor to the first subsequent target change, including packets
+        # that never occupied a drawable of their own.
+        k = next(
+            (n for n in range(i + 1, j + 1) if events[n]["offset_q16"] != events[i]["offset_q16"]), None
+        )
+        arrived = events[k]["delivery_us"] if k is not None else None
+        span = (stop - start) / 1000
+        rest = (
+            not a["settling"] and abs(displacement(a["source_offset"], a["visual_offset"])) <= 1 / 65536
+        )
+        if not rest:
+            kind = "pending"
+        elif arrived is None:
+            kind = "unchanged"
+        elif arrived <= start:
+            kind = "already_due"
+        elif arrived >= stop:
+            kind = "inconsistent_time"
+        else:
+            kind = "new_after_rest"
+        quiet = (arrived - start) / 1000 if kind == "new_after_rest" else None
+        out.append(
+            dict(
+                from_packet=i + 1,
+                to_packet=j + 1,
+                change_packet=k + 1 if k is not None else None,
+                kind=kind,
+                gap_ms=span,
+                step_px=displacement(b["visual_offset"], a["visual_offset"]),
+                change_interval_ms=(arrived - events[i]["delivery_us"]) / 1000
+                if k is not None
+                else None,
+                before_change_ms=quiet,
+                after_change_ms=span - quiet if quiet is not None else None,
+                previous_actual_us=start,
+                actual_us=stop,
+            )
+        )
+    return out
+
+
 def turn_travel(events, frames, epoch):
     """Partition direct Y travel between adjacent positive reports, in physical pixels."""
     units = 65536
@@ -598,12 +659,22 @@ def summarize(folder, meta, zipped):
     contacts = zero_contacts(events, shown, until_us)
     stops = ends(events, shown, until_us)
     speeds = speed_windows(events, frames, meta["epoch"], meta["end"])
+    positive = sorted(
+        (
+            t
+            for t in indexed_submissions(events, frames, meta["epoch"])
+            if t[0]["shown"] and t[0]["actual"] > 0
+        ),
+        key=lambda t: t[0]["actual"],
+    )
+    gaps = coast_gaps(events, positive, meta["epoch"])
     travel, rejected = turn_travel(events, frames, meta["epoch"])
     for path, rows in (
         ("fields-summary.csv", comparisons),
         ("point-signs.csv", signs),
         ("turns.csv", turns),
         ("turn-travel.csv", travel),
+        ("coast-gaps.csv", gaps),
         ("speed.csv", speeds),
         ("zero-contact.csv", contacts),
         ("momentum-end.csv", stops),
@@ -631,6 +702,13 @@ def summarize(folder, meta, zipped):
         lines.append(
             f"{kind}   {len(ok)}/{len(items)} turns observed. Median delivery to reversed report {latency}."
         )
+    if gaps:
+        for group in ("new_after_rest", "pending"):
+            subset = [r["gap_ms"] for r in gaps if r["kind"] == group]
+            if subset:
+                lines.append(
+                    f"Coast {group}   {len(subset)} intervals, longest {max(subset):.2f} ms. See coast-gaps.csv."
+                )
     if travel:
         mixed = sum(r["mixed"] for r in travel)
         pre = sum(r["before_submission_px"] for r in travel)

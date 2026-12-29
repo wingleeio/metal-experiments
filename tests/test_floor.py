@@ -14,6 +14,7 @@ import intervals
 import episodes
 import feedback
 import queue_memory
+import stop_pixels
 import report
 import trajectory
 import work
@@ -356,6 +357,17 @@ class FloorTests(unittest.TestCase):
         for broken in ({"src/main.m": "a"}, {**a, "src/main.m": "b"}):
             with self.assertRaises(AssertionError):
                 audit.validate_manifest(broken, a)
+
+    def test_q16_stop_projection(self):
+        self.assertEqual(stop_pixels.recover("3071.999999900"), 0)
+        self.assertEqual(stop_pixels.recover("1.031250000"), 67584)
+        with self.assertRaisesRegex(ValueError, "precision"):
+            stop_pixels.recover("0.000007629")
+        with self.assertRaisesRegex(ValueError, "position"):
+            stop_pixels.recover("-1.2")
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            stop_pixels.estimates(audit.DATA / "stops.csv", [0])
+        audit.recorded_stops()
 
     def test_pair_context_by_api_and_stage(self):
         rows = audit.records("direct-context")

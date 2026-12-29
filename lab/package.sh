@@ -16,6 +16,7 @@ OUT="$kit/build" ./build.sh
 rm "$kit/build/scroll"
 cp build.sh Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh "$kit/"
 cp lab/link-kit.sh "$kit/link.sh"
+cp lab/KIT.md "$kit/README.md"
 cp src/* "$kit/src/"
 cp physics/README.md physics/observe.html physics/inspect_scroll.py physics/handoff.py physics/queueing.py physics/placement.py physics/apple_stubs.py physics/points.py physics/layers.py physics/device_curves.py physics/audit.py "$kit/physics/"
 mkdir "$kit/physics/data"
@@ -32,7 +33,7 @@ cp lab/energy.m lab/continuous.py lab/wake.py lab/fixture.py lab/original.py lab
 } > "$kit/REVISION"
 (
     cd "$kit"
-    shasum -a 256 REVISION Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* physics/*.* physics/data/* \
+    shasum -a 256 REVISION README.md Scroll.command Compare.command Glide.command Floor.command WheelProbe.command Replay.command check-glide.sh build.sh link.sh src/* scripts/* tests/* lab/*.py lab/*.m lab/*.html lab/fixtures/* floor/* physics/*.* physics/data/* \
         build/libscroll.a build/scroll.h build/scroll.metallib > KIT.sha256
 )
 printf 'Kit directory %s\nRun ./link.sh and ./check-glide.sh in that folder on the other Mac.\n' "$kit"

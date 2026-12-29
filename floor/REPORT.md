@@ -1,6 +1,6 @@
 # The cost of moving the same pixels
 
-**Keep Glide as the reference.** On the M5 Max a single indexed compute dispatch saved about 58 MiB and cut GPU duration per positive report by 45% on the list and 65% on the cards in the [matched 120 Hz runs](#what-the-meter-saw-at-120-hz). CPU savings were smaller. The card scene missed more positions. The measured whole-GPU power change reversed in a later run. See [how lag changes produce double steps](#the-frame-before-and-the-frame-after-a-hitch). No combination established perfect pacing or a minimum energy budget.
+**Keep Glide as the reference.** On the M5 Max a single indexed compute dispatch saved about 58 MiB and cut GPU duration per positive report by 45% on the list and 65% on the cards in the [matched 120 Hz runs](#what-the-meter-saw-at-120-hz). CPU savings were smaller. The card scene missed more positions. The measured whole-GPU power change reversed in a later run. See [why a stop can pause with no missing drawables](#can-a-stop-look-uneven-with-no-missing-drawables) and [how lag changes produce double steps](#the-frame-before-and-the-frame-after-a-hitch). No combination established perfect pacing or a minimum energy budget.
 
 The archive covers 566 valid launches, 396,375 measured submissions and 581 offscreen blocks, plus 13 launches in two abandoned sequences. The [offline audit](verify.py) rechecked 290,969 motion samples and found no changed direct positions. Only the test renderer received generated motion. The [browser study](../physics/README.md) inspects actual binaries.
 
@@ -239,6 +239,31 @@ The [Metal 4 follow-up](COMPUTE4.md) kept the same serial acquisition worker, st
 | 1 · Pinned | 1 | 16 | 61 | 22.30 | 76 | 162 | 155.8 |
 
 [Display 0](data/api0/summary.csv) · [Display 1](data/api1/summary.csv). All 128 complete stops reached their exact endpoints. No tested tail step exceeded one pixel. All 32 turns moved in the intended direction on the first reported direct sample. A low submission P99 excludes time spent waiting for a drawable on the worker. The classic-to-4 change shortened the call path on both displays. It failed to preserve all of the classic map positions. Pinning did not produce a consistent improvement.
+
+## Can a stop look uneven with no missing drawables?
+
+**Every one of the 128 tested stops contained a pause and a small restart.** There were no zero or unknown reports in the scored tails. Every one of the 2,443 position changes produced a different bitmap in an offscreen readback. Those facts still permit uneven movement. The gaps tell us why.
+
+We rechecked all [display 0](data/api0/tails.csv) and [display 1](data/api1/tails.csv) stops, covering the four API treatments above. We used the same complete windows and the positive report immediately before each window. [Every interval](data/stop-intervals.csv) is classified from the previous frame’s pending state, its target and the scheduled delivery of the first new position. This is the lab’s [controlled input](../lab/fixtures/continuous.csv). The fixture's due times describe the schedule. Actual dispatch to the app can run late. The [live probe](../physics/README.md#read-the-coast-intervals) uses the delivery time recorded inside the view.
+
+| Previous report and next input | Intervals | Longer than 12.5 ms | Longest |
+|---|---:|---:|---:|
+| Motion still pending | 2,187 | 165 | 16.67 ms |
+| At target, next change already due | 41 | 19 | 25.00 ms |
+| At target, next change due later | 215 | 214 | 166.67 ms |
+
+There was exactly one gap over 50 ms per stop. All 128 were in the last row. The median gap was 133.33 ms, with the next change due a median 122.21 ms after the earlier report. The median from that due time to the next positive was 14.45 ms. The medians are computed separately. The new report moved just 0.03125 or 0.0625 px. The input changes defining these gaps were scheduled 192–216 ms apart. **This is a restart after a quiet stretch in the test input.** Counting the whole gap as dropped frames would blame the renderer for motion it had no instruction to perform. Conversely, 165 intervals took more than 1.5 refresh periods while motion was pending, so these tests do exhibit pacing problems too.
+
+This distinguishes two ways a late coast can feel wrong. A direct replay of sparse positions can stop and start. An uninterrupted supply of positions can still suffer a missed opportunity or a recovery step. A display callback fix cannot supply an unknown future delta. Lengthening every response to span the longest gap would delay the endpoint and risk dragging old movement into the next contact. Measure which case a real flick exhibits before changing physics.
+
+### Did the pixels follow those positions?
+
+The [readback protocol](STOP-PIXELS.md) recovered all 85 distinct Q16 offsets without rounding ambiguity. The new test used the archived shaders, the same 1531 × 961 cards and the original renderer's two adjacent integer frames to estimate fractional progress. These are new offscreen renders of logged positions. The two display traces both originated on the M5 Max.
+
+* On **each** of the [M5 Max](data/stops.csv) and [M4 Pro](data/stops-m4.csv), the linear and map paths on classic Metal and Metal 4 agreed across 1,500,716,820 compared bytes. All 85 image digests were distinct. The largest deviation from rounded linear interpolation was one BGRA8 code. The maximum logged step was 0.4375 px. The largest fitted step was 0.43762 px. No fitted step reversed or repeated, and the largest difference from the requested step was below 0.00067 px. [Results by trace and GPU](data/stop-transitions.csv)
+* **Across** the two Macs the 85 corresponding native image digests all differed. A [two-way control](ATLAS.md) isolated the input. The grayscale atlas drawn by Core Text differed at 604 of 49,152 coverage bytes, each by one, across 83 cells. Capturing the bitmap left the native result unchanged. Exchanging just that bitmap before packing and upload reproduced the other Mac’s entire report in both directions, including every image digest. [Report and atlas hashes](data/atlas.json). No font bitmap is published. The control does not identify why the CPU-side glyphs differed.
+
+For this scene, a subpixel position survives to the output texture. The image coefficient measures agreement with a linear transition in stored channel space. It cannot measure the light from the panel, perceived smoothness or an individual’s gesture.
 
 ## What the meter saw at 120 Hz
 

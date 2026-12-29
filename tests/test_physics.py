@@ -183,6 +183,31 @@ def report(p, us, y):
 
 
 class ObserverTests(unittest.TestCase):
+    def test_sparse_delivery_while_already_at_rest(self):
+        events = [packet(1000, -1, 2, 0, 4), packet(70000, -1, 4, 0, 4), packet(100000, -1, 6, 0, 4)]
+        frames = [
+            dict(report(events[i], at, 2 + i * 2), settling=0) for i, at in ((0, 20000), (2, 110000))
+        ]
+
+        def measure():
+            return wheel.coast_gaps(events, list(wheel.indexed_submissions(events, frames, 0)), 0)
+
+        (row,) = measure()
+        self.assertEqual(
+            (row["kind"], row["gap_ms"], row["before_change_ms"], row["after_change_ms"]),
+            ("new_after_rest", 90, 50, 40),
+        )
+        self.assertEqual(row["change_packet"], 2)
+        frames[0]["settling"] = 1
+        self.assertEqual(measure()[0]["kind"], "pending")
+        frames[0]["settling"] = 0
+        frames[0]["actual"] = 0.080
+        self.assertEqual(measure()[0]["kind"], "already_due")
+        events[1]["momentum"] = 8
+        self.assertFalse(measure())
+        events[1]["momentum"] = 1
+        self.assertFalse(measure())
+
     def test_direct_travel_separates_commit_and_report(self):
         # Validate accounting with hand-written numeric records only.
         events = [packet(1000, 0, 0, 1), packet(2000, 1, 3070), packet(3000, -1, 0)]

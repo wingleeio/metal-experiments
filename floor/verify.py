@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 
 import deltas
 import queue_memory
+import stop_pixels
 import report
 import work
 from analyze import write_table
@@ -300,7 +301,52 @@ def ledger(name, device):
             assert int(r["passes"]) == 960 and float(r["metal_ms"]) > 0
 
 
+def recorded_stops():
+    project = json.loads((DATA / "atlas.json").read_text())
+    captured = source_hashes("93a34ac")
+    assert project["control_revision"].startswith("93a34ac")
+    assert project["readback_revision"].startswith("9b3bc26")
+    for name, digest in project["control"].items():
+        assert captured["floor/" + name] == digest
+    kit = json.loads((DATA / "paired-kit.json").read_text())
+    assert all(kit[k] == project[k] for k in ("shaders", "library"))
+    for group in ("api0", "api1"):
+        env = json.loads((DATA / group / "environment.json").read_text())
+        assert env["shaders"] == project["shaders"]
+        for item in (
+            "Metal4.h",
+            "Metal4.m",
+            "Pack.c",
+            "Pack.h",
+            "Renderer.h",
+            "Renderer.m",
+            "scroll.dream",
+            "scroll.metal",
+        ):
+            assert env["source_sha256"]["src/" + item] == captured["src/" + item]
+    gaps = []
+    cases = list(stop_pixels.windows(gaps))
+    offsets = "".join(f"{x}\n" for x in stop_pixels.offset_list(cases))
+    assert offsets == (ROOT / "floor/stop-offsets.txt").read_text()
+    assert len(cases) == 128 and len(gaps) == 2443
+    results = []
+    for gpu, other, filename in (("m5", "m4", "stops.csv"), ("m4", "m5", "stops-m4.csv")):
+        record = project[gpu]
+        assert record["mask"] != project[other]["mask"]
+        assert (
+            record["native"] == record["capture"] == project[other]["exchange"] == sha(DATA / filename)
+        )
+        score = stop_pixels.score(DATA / filename, cases)
+        assert score["images"] == score["unique_images"] == 85
+        assert score["bytes_compared"] == 1500716820 and score["worst_channel"] <= 2
+        results.extend(score["transitions"])
+    assert project["changed"] == project["total_abs"] == 604 and project["maximum_delta"] == 1
+    assert all(a["sha256"] != b["sha256"] for a, b in zip(records("stops"), records("stops-m4")))
+    tables(DATA, {"stop-intervals.csv": gaps, "stop-transitions.csv": results})
+
+
 def diagnostics():
+    recorded_stops()
     ledger("task-gpu", "Apple M5 Max")
     ledger("task-gpu-m4", "Apple M4 Pro")
     assert pixels("pixels-final") == pixels("pixels-m4") == 5363830800

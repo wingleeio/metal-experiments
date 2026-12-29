@@ -232,6 +232,16 @@ The page reports the smallest nonzero interior step and counts fractional CSS de
 
 Use `point-signs.csv` for repeated input with counts of at least three. It groups precise continuous events by phase class, axis, exact count and absolute nonzero CG point. The two getters must agree. The file retains the two sample counts and signed AppKit means. The sum stays blank if one sign is missing. Zero means symmetry of the means, which can conceal mixed outcomes. The per-event values remain in `fields.csv`. Look at `double_differs` and `compatible_neither` in `fields-summary.csv` before interpreting a difference. The `fixed_` counts are a separate check for sub-unit readings, including nonzero fixed fields on zero point events. The renderer never uses these fields for displacement.
 
+### Read the coast intervals
+
+`coast-gaps.csv` pairs adjacent positive Metal reports in the same coast, including warmup, while both packets are uniquely identifiable. Look at the longest `gap_ms` rows and the corresponding `step_px`.
+
+* `pending` means the image had distance left or the filter still had work. A long interval here deserves a look at the submission and drawable records.
+* `new_after_rest` means the previous image reached its target with no pending work. The next target change arrived **after** that report. `before_change_ms` covers the time up to the first new target at the app. `after_change_ms` runs from there to the next reported image. A later packet can supersede an intermediate one.
+* `already_due` means a new target had arrived by the earlier report. `unchanged` means there was no new vertical target. `inconsistent_time` marks an event ordered at or beyond its own report. Treat it as a clock or trace issue.
+
+These are intervals between reported images. There is no fixed 120 Hz assumption. AppKit delivery can already include upstream delay or coalescing. An empty interval after rest is different from a missed submission while motion was pending. See [the recorded renderer example](../floor/REPORT.md#can-a-stop-look-uneven-with-no-missing-drawables).
+
 ### Read the two end-of-gesture files
 
 * `zero-contact.csv` follows the first precise, zero-displacement `MayBegin` or `Began` within 150 ms of vertical momentum. It retains contacts without a turn. It records whether a `Began` followed, and stops at a fresh displacement, incompatible event, 150 ms or run end. `MayBegin` alone cannot establish finger contact. `old_queued_px` measures forward motion in reports that sampled earlier packets. `continued_px` measures motion in the same direction from reports that already sampled a new packet. `opposite_px` keeps the other direction separate. Missing positive feedback and ambiguous joins get no credit.

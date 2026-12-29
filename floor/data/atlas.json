@@ -1,0 +1,35 @@
+{
+  "readback_revision": "9b3bc26a7cc31e1a549fce0821e12ec81080b23b",
+  "control_revision": "93a34ac5efd6f438a57ded42f58f5f0e47e13d44",
+  "shaders": "ddff6aed0e2887d35ccea6e0ecb4c78518142a915615c3dc9466c41319ae7ddd",
+  "library": "e96de5aba4f3a7af3ba07f7cf4ea096919ccc77573fe2189e45bfcdbfae6c4cc",
+  "control": {
+    "pixels.m": "e1a8b4efce41df55151a3d99ecfc937e9e58db5ea85475c42bb6678136def282",
+    "check.sh": "6a87cabdb8a939d19c83f6220178e3cdf9375df80c13b851e2d830572d196880",
+    "stop_pixels.h": "91c83210848d11d4030978479abc3a0aac6f528f4faff846dd43e2eb17bafd0e",
+    "atlas_control.h": "97c36f59fcf2338a6eed63bb6bde4e698b809bb3a355e0593b1d6ce7734f6e14",
+    "atlas.sh": "a5d006f24b149f1e0c72c298cdce34e6750f804b23e0b2e656d1f64f276702d2",
+    "stop-offsets.txt": "89e34e283fe852441aabc2b787702e8a8b3f9dc55003c573abc8de7d9ab49c2c"
+  },
+  "changed": 604,
+  "maximum_delta": 1,
+  "rows": 111,
+  "cells": 83,
+  "total_abs": 604,
+  "width": 256,
+  "height": 192,
+  "m5": {
+    "system": "25E246",
+    "mask": "7d65ef0b01f1bc5ef640e3db7a1f5480578df776423de461f9f93c0c00278dac",
+    "native": "02381152ad4c64f6815e489f5b7a74f99e52511f34f08abdac1ecb52f59112fa",
+    "capture": "02381152ad4c64f6815e489f5b7a74f99e52511f34f08abdac1ecb52f59112fa",
+    "exchange": "2006664a2592a31985397e5240cf090ebca83d54afdac84931d653f559154cdc"
+  },
+  "m4": {
+    "system": "26A434",
+    "mask": "20c470c6e83731c9e520a08524da419d56debb6427db1c271bbf9ee738712643",
+    "native": "2006664a2592a31985397e5240cf090ebca83d54afdac84931d653f559154cdc",
+    "capture": "2006664a2592a31985397e5240cf090ebca83d54afdac84931d653f559154cdc",
+    "exchange": "02381152ad4c64f6815e489f5b7a74f99e52511f34f08abdac1ecb52f59112fa"
+  }
+}
