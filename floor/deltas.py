@@ -82,6 +82,14 @@ def visible(trials, reference, candidate):
 def comparisons(suite, trials):
     if suite in ("api0", "api1"):
         pairs = [("linear4", "map4"), ("classic", "map4"), ("map4", "pinned")]
+    elif suite in ("sync0", "sync1"):
+        pairs = [
+            ("original", "map"),
+            ("map", "latency2"),
+            ("original2", "latency2"),
+            ("map", "classic"),
+            ("original", "original2"),
+        ]
     elif suite in ("rail0", "rail1"):
         pairs = [("original", "map")]
     else:

@@ -92,3 +92,63 @@ def totals(rows):
             {k: int(v) for k, v in r.items() if k not in ("label", "trial", "leg")}
         )
     return [dict(label=k, **v) for k, v in sorted(groups.items())]
+
+
+def link_changes(meta, trace, trial, speed):
+    """Where does a constant-velocity animation gain or lose one period of latency?"""
+    hz = meta["hz"]
+    pos = [
+        i
+        for i, t in enumerate(trace)
+        if t["measured"] and t["commit"] and t["shown"] and t["actual"] > 0
+    ]
+    row = dict(trial=meta["trial"], label=meta["label"], pairs=max(0, len(pos) - 1))
+    for field in (
+        "one_late two_plus_late off_phase long short even wrong_step even_wrong wrong_duration "
+        "stable lag_grows lag_shrinks upper_transition lower_transition upper_ready_before_previous "
+        "lower_one_zero lower_no_zero lower_many_zero lower_bad_step zero_between zero_edge"
+    ).split():
+        row[field] = 0
+
+    def ticks(dt):
+        raw = dt * hz
+        n = round(raw)
+        return n if abs(raw - n) <= 0.2 else None
+
+    phases = [ticks(trace[i]["actual"] - trace[i]["target"]) for i in pos]
+    row["one_late"] = phases.count(1)
+    row["two_plus_late"] = sum(p is not None and p >= 2 for p in phases)
+    for n, (i, j) in enumerate(zip(pos, pos[1:])):
+        a, b = trace[i], trace[j]
+        pa, pb = phases[n : n + 2]
+        elapsed = b["actual"] - a["actual"]
+        actual = ticks(elapsed)
+        target = ticks(b["target"] - a["target"])
+        dx = displacement(b["visual_offset"], a["visual_offset"])
+        wrong = abs(dx - speed / hz) > 1
+        row["wrong_step"] += int(wrong)
+        row["even_wrong"] += int(wrong and actual == 1)
+        row["wrong_duration"] += int(abs(dx - speed * elapsed) > 1)
+        row["even" if actual == 1 else "long" if hz * elapsed > 1.2 else "short"] += 1
+        zeros = sum(t["shown"] and not t["actual"] for t in trace[i + 1 : j] if t["commit"])
+        row["zero_between"] += zeros
+        if None in (pa, pb, actual, target):
+            row["off_phase"] += 1
+            continue
+        row["lag_grows" if pb > pa else "lag_shrinks" if pb < pa else "stable"] += 1
+        if (pa, pb, target, actual) == (0, 1, 1, 2):
+            row["upper_transition"] += 1
+            row["upper_ready_before_previous"] += int(
+                0 < b["gpu_end"] <= a["actual"] and 0 < b["present_end"] <= a["actual"]
+            )
+        if (pa, pb, target, actual) == (1, 0, 2, 1):
+            row["lower_transition"] += 1
+            row[
+                "lower_one_zero" if zeros == 1 else "lower_no_zero" if not zeros else "lower_many_zero"
+            ] += 1
+            row["lower_bad_step"] += int(wrong)
+    row["zero_edge"] = trial["zero"] - row["zero_between"]
+    assert row["zero_edge"] >= 0 and row["wrong_step"] == trial["step_errors"]
+    assert row["short"] + row["long"] + row["even"] == row["pairs"]
+    assert row["off_phase"] + row["lag_grows"] + row["lag_shrinks"] + row["stable"] == row["pairs"]
+    return row

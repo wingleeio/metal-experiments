@@ -44,6 +44,61 @@ def entry(i, time, source, visual, at, commit=1, flags=2):
 
 
 class FloorTests(unittest.TestCase):
+    def test_phase_loss_and_recovery_are_different(self):
+        meta = dict(hz=120, label="ref", trial="ref-01")
+        trace = [
+            dict(
+                measured=True,
+                commit=1,
+                shown=True,
+                actual=actual / 120,
+                target=t / 120,
+                visual_offset=t * 10,
+                gpu_end=(t - 2) / 120,
+                present_end=(t - 2) / 120,
+            )
+            for t, actual in [(11, 0), (12, 12), (13, 14), (14, 0), (15, 15), (16, 0)]
+        ]
+        r = intervals.link_changes(meta, trace, dict(zero=3, step_errors=1), 1200)
+        self.assertEqual((r["pairs"], r["even"], r["long"]), (2, 1, 1))
+        self.assertEqual((r["upper_transition"], r["upper_ready_before_previous"]), (1, 1))
+        self.assertEqual((r["lower_transition"], r["lower_one_zero"], r["lower_bad_step"]), (1, 1, 1))
+        self.assertEqual((r["even_wrong"], r["wrong_duration"], r["zero_edge"]), (1, 2, 2))
+        trace[2]["actual"] -= 0.4 / 120
+        r = intervals.link_changes(meta, trace, dict(zero=3, step_errors=1), 1200)
+        self.assertEqual(r["off_phase"], 2)
+
+    def test_link_boundary_phase_and_step_failures_are_distinct(self):
+        meta = dict(hz=120, start=0, end=0.05, label="ref", trial="ref-01")
+        frames = [
+            dict(
+                measured=1,
+                commit=1,
+                shown=1,
+                callback=(i + 0.25) / 120,
+                deadline=(i + 1) / 120,
+                target=(i + 3) / 120,
+                actual=(i + 3) / 120,
+            )
+            for i in range(6)
+        ]
+
+        def grade(skip=0, step=0):
+            return report.link_health(meta, frames[skip:], dict(positive=6 - skip, step_errors=step))
+
+        self.assertEqual(grade()["matched"], 1)
+        self.assertEqual(grade(1)["covered"], 0)
+        self.assertEqual(grade(1)["edge_warning"], 1)
+        self.assertEqual(grade(step=1)["covered"], 0)
+        for t in frames:
+            t["actual"] += 1 / 120
+        self.assertEqual(grade()["covered"], 1)
+        self.assertEqual(grade()["late"], 6)
+        self.assertEqual(grade()["matched"], 0)
+        frames[2]["actual"] = frames[1]["actual"]
+        self.assertEqual(grade()["irregular_intervals"], 2)
+        self.assertEqual(grade()["covered"], 0)
+
     def test_schedules_have_balanced_order_and_idle_brackets(self):
         for seq in (work.PAIRED, work.MATERIALS, work.LOOKUP, work.DIRECT):
             self.assertEqual(seq[::3], "I" * 13)

@@ -1,0 +1,3 @@
+label,pairs,one_late,two_plus_late,off_phase,long,short,even,wrong_step,even_wrong,wrong_duration,stable,lag_grows,lag_shrinks,upper_transition,lower_transition,upper_ready_before_previous,lower_one_zero,lower_no_zero,lower_many_zero,lower_bad_step,zero_between,zero_edge
+map,12753,5588,2,0,149,0,12604,147,111,233,12520,118,115,112,110,112,109,1,0,110,146,0
+original,12765,6303,1,0,154,0,12611,156,123,248,12517,124,124,121,122,121,122,0,0,122,156,0

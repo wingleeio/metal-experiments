@@ -33,6 +33,7 @@ SOURCES = {
     "c4b5d41": "list-lookup cards-lookup lookup contact",
     "9452737": "list-flat cards-flat index0 index1",
     "80ed969": "list-direct cards-direct cadence0 cadence1",
+    "ed2134d": "sync0 sync1",
     "6ddfc3b": "api0 rail0 api1 rail1",
 }
 PARTIAL = {"front-occluded": 5, "front-occluded-2": 8}
@@ -157,6 +158,10 @@ def display(folder, archive, stats):
         stats["direct mismatches"] += row.get("direct_changed", 0)
         stats["complete stop windows"] += row.get("stops", 0)
         stats["sustained windows"] += row.get("windows", 0)
+    for trial, link in zip(result["trials.csv"], result.get("link.csv", [])):
+        assert link["early"] + link["within"] + link["late"] == trial["positive"] == link["positive"]
+        assert link["matched"] <= link["covered"]
+        assert link["callbacks"] == trial["callbacks"]
     for row in result.get("motion.csv", []):
         assert row["error_q16"] <= 1
         stats["verified motion samples"] += row["checked"]

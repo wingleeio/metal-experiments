@@ -29,6 +29,58 @@ def rate(a, b):
     return a / b if b else None
 
 
+def link_health(meta, trace, trial):
+    """Score end effects and actual presentation without silently dropping callbacks."""
+    hz = meta["hz"]
+    period = 1 / hz
+    measured = [t for t in trace if t["measured"]]
+    shown = [t for t in measured if t["commit"] and t["shown"] and t["actual"] > 0]
+    assert len(shown) == trial["positive"]
+    assert measured and all(t["target"] > t["deadline"] > 0 for t in measured)
+    lead = 1000 * (measured[0]["callback"] - meta["start"])
+    end = 1000 * (meta["end"] - measured[-1]["callback"])
+    short = max(0, int((meta["end"] - meta["start"]) * hz) - len(measured))
+    edge = max(lead, end) > 1200 * period
+    predict = [1000 * (t["target"] - t["callback"]) for t in measured]
+    observed = [1000 * (t["actual"] - t["callback"]) for t in shown]
+    diff = [(t["actual"] - t["target"]) * hz for t in shown]
+    irregular = sum(abs((b["actual"] - a["actual"]) * hz - 1) > 0.2 for a, b in zip(shown, shown[1:]))
+    wrong_grid = sum(
+        abs((b["target"] - a["target"]) * hz - 1) > 0.2 for a, b in zip(measured, measured[1:])
+    )
+    # A one-period phase shift can still be regular. Report that separately.
+    ok = (
+        not edge
+        and not short
+        and len(measured) == len(shown)
+        and len(shown) > 1
+        and not wrong_grid
+        and not irregular
+        and not trial["step_errors"]
+    )
+    return dict(
+        trial=meta["trial"],
+        label=meta["label"],
+        covered=int(ok),
+        callbacks=len(measured),
+        positive=len(shown),
+        start_ms=lead,
+        end_ms=end,
+        edge_warning=int(edge),
+        short_count=short,
+        irregular_targets=wrong_grid,
+        irregular_intervals=irregular,
+        bad_steps=trial["step_errors"],
+        predicted_ms=median(predict),
+        actual_ms=median(observed) if observed else None,
+        actual_p95_ms=q(observed, 95) if observed else None,
+        early=sum(t < -0.2 for t in diff),
+        late=sum(t > 0.2 for t in diff),
+        within=sum(abs(t) <= 0.2 for t in diff),
+        matched=int(ok and all(abs(t) <= 0.2 for t in diff)),
+    )
+
+
 def grid_requests(meta, trace):
     # This is an audit of the chosen request. A requested time is not a
     # display target reported by a link. Verify it even for unseen frames.
@@ -343,7 +395,7 @@ def process(folder):
         # original order from the locked schedule in plan.json.
         names = list(json.loads((ROOT / "floor/plan.json").read_text())[env["suite"]]["cases"])
     assert set(names) == set(spec["cases"]) and len(env["schedule"]) == spec["rounds"]
-    timing, grids = [], []
+    timing, grids, links, phase = [], [], [], []
     readings = meter(folder)
     trials, starts, tails, strokes, motion = [], [], [], [], []
     rng = random.Random(spec["seed"])
@@ -379,6 +431,11 @@ def process(folder):
             if "--present" in args and args[args.index("--present") + 1] == "grid":
                 grids.append(grid_requests(m, trace))
             row, a, b, c = one(m, trace, readings)
+            if env["suite"] in ("rail0", "rail1", "sync0", "sync1"):
+                links.append(link_health(m, trace, row))
+                phase.append(
+                    intervals.link_changes(m, trace, row, float(analyze.arg(args, "--speed", 6000)))
+                )
             if "--replay-motion" in args:
                 motion.append(trajectory.classify(m, trace, row["driver"]))
             trials.append(row)
@@ -397,6 +454,9 @@ def process(folder):
             "contact.csv": strokes,
             "intervals.csv": timing,
             "requests.csv": grids,
+            "link.csv": links,
+            "phase.csv": phase,
+            "transitions.csv": intervals.totals(phase),
             "gaps.csv": intervals.totals(timing),
             "motion.csv": motion,
             "summary.csv": summary(trials, starts),

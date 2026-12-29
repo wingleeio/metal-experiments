@@ -1,0 +1,6 @@
+label,pairs,one_late,two_plus_late,off_phase,long,short,even,wrong_step,even_wrong,wrong_duration,stable,lag_grows,lag_shrinks,upper_transition,lower_transition,upper_ready_before_previous,lower_one_zero,lower_no_zero,lower_many_zero,lower_bad_step,zero_between,zero_edge
+classic,3663,931,1,0,474,0,3189,470,361,741,2922,371,370,365,360,365,348,12,0,360,443,0
+latency2,3753,1089,3,0,547,0,3206,547,421,845,2908,423,422,419,419,419,400,19,0,419,511,0
+map,3650,1291,1,0,651,0,2999,651,497,996,2654,497,499,496,496,496,458,38,0,496,591,1
+original,3788,1031,0,0,516,0,3272,514,403,810,2978,405,405,405,403,405,381,22,0,403,469,0
+original2,3721,1208,0,0,571,0,3150,570,432,868,2853,434,434,433,432,433,410,22,0,432,524,0
