@@ -1,0 +1,40 @@
+{
+  "begin": 12178.008376583,
+  "block": 8,
+  "code": "C",
+  "count": 1091,
+  "counters": 1,
+  "cpu_s": 0.164727,
+  "cycles": 675652919,
+  "drained": 12190.387895833,
+  "end": 12191.428865167,
+  "end0": [
+    34078720,
+    "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d"
+  ],
+  "end1": [
+    29360128,
+    "c87c9f9f9a7ee9070837fd587f424f42119e367c5572d66a48c721587d8f0846"
+  ],
+  "end_bytes": 157008448,
+  "energy_nj": 275355551,
+  "heap_hz": 24000000,
+  "height": 961,
+  "idle_wakes": 0,
+  "index": 60,
+  "instructions": 275892313,
+  "irq_wakes": 1172,
+  "method": "F",
+  "peak_bytes": 157024832,
+  "resource_bytes": 858880,
+  "scene": "cards",
+  "serial": 0,
+  "setup_cpu_s": 0.015397,
+  "sha256": "b2e18e826dab79fdd0c2e2b2226206229241e01a0dcc42a7b369fe9e14b3f614",
+  "start_bytes": 156746304,
+  "status": 0,
+  "target_bytes": 12713984,
+  "thermal": 0,
+  "trial": "cards-C-8",
+  "width": 1531
+}

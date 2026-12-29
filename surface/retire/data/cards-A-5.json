@@ -1,0 +1,40 @@
+{
+  "begin": 11873.3310705,
+  "block": 5,
+  "code": "A",
+  "count": 1091,
+  "counters": 0,
+  "cpu_s": 0.176311,
+  "cycles": 692080679,
+  "drained": 11885.710685917,
+  "end": 11886.751572583,
+  "end0": [
+    34078720,
+    "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d"
+  ],
+  "end1": [
+    110932786,
+    "a9b10e9ebb6521a84ffd41b36233d7432c1bb000fcf20df6f6a052b065fc0c2e"
+  ],
+  "end_bytes": 156664384,
+  "energy_nj": 170582207,
+  "heap_hz": 24000000,
+  "height": 961,
+  "idle_wakes": 0,
+  "index": 38,
+  "instructions": 167784981,
+  "irq_wakes": 1094,
+  "method": "F",
+  "peak_bytes": 156664384,
+  "resource_bytes": 858880,
+  "scene": "cards",
+  "serial": 0,
+  "setup_cpu_s": 0.016578,
+  "sha256": "fb609501991a07c8dec6e96da39a9f9571d3a2e46163f7d71a3add5038c73e08",
+  "start_bytes": 156582464,
+  "status": 0,
+  "target_bytes": 12713984,
+  "thermal": 0,
+  "trial": "cards-A-5",
+  "width": 1531
+}

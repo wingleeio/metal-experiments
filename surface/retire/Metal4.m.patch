@@ -1,0 +1,23 @@
+--- build/tile/Metal4.m
++++ build/retire/Metal4.m
+@@ -1,5 +1,7 @@
+ #import "Metal4.h"
+ #import "Shapes.h"
++extern id<MTL4CounterHeap> frameHeap;
++extern NSUInteger frameIndex;
+ 
+ static inline size_t address(id obj) {
+     return (size_t)(__bridge void *)obj;
+@@ -85,10 +87,12 @@
+         // The layer's residency set covers its drawables. Only mutate a
+         // table after exclusive acquisition of the corresponding slot.
+         [tables[i] setTexture:target.gpuResourceID atIndex:1];
++        if (frameHeap) [buffers[i] writeTimestampIntoHeap:frameHeap atIndex:2 * frameIndex];
+         id<MTL4ComputeCommandEncoder> compute = [buffers[i] computeCommandEncoder];
+         if (compute)
+             scroll_lookup4(address(compute), address(base->compute), address(tables[i]), v,
+                            base->mode == GlidePair ? 2 : 1, tile.x, tile.y);
++        if (frameHeap) [buffers[i] writeTimestampIntoHeap:frameHeap atIndex:2 * frameIndex + 1];
+         [buffers[i] endCommandBuffer];
+         return compute != nil;
+     }

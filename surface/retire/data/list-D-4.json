@@ -1,0 +1,40 @@
+{
+  "begin": 11748.74236425,
+  "block": 4,
+  "code": "D",
+  "count": 1081,
+  "counters": 1,
+  "cpu_s": 0.235837,
+  "cycles": 994298105,
+  "drained": 11761.084855583,
+  "end": 11762.117321417,
+  "end0": [
+    34078720,
+    "53f8319e6d3cf81b1e9e9fa689fac7c233382a4a4f484694d5db4a403c03b6de"
+  ],
+  "end1": [
+    30015488,
+    "755fd6b5dafc8f1f166613c09f9cb1d3692f3dd3df89d4f112058a0b2b9c9d8c"
+  ],
+  "end_bytes": 155943464,
+  "energy_nj": 270899673,
+  "heap_hz": 24000000,
+  "height": 900,
+  "idle_wakes": 0,
+  "index": 29,
+  "instructions": 287881073,
+  "irq_wakes": 1196,
+  "method": "E",
+  "peak_bytes": 155943464,
+  "resource_bytes": 976128,
+  "scene": "list",
+  "serial": 1097,
+  "setup_cpu_s": 0.018097,
+  "sha256": "0b0b37e2b3236a7899fb3c014e96c451582bc63dfa28ef77832a78235dc525eb",
+  "start_bytes": 155435536,
+  "status": 0,
+  "target_bytes": 11436032,
+  "thermal": 0,
+  "trial": "list-D-4",
+  "width": 1440
+}
