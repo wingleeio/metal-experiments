@@ -1,0 +1,256 @@
+{
+  "images": {
+    "B": {
+      "bytes": 18890752,
+      "cache_spread": 0.0,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0028333467650460964,
+      "peak_px": 0.002597377517560173,
+      "regions": 0,
+      "reverse": 0,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "spans": [],
+      "stuck": 0,
+      "vs_cache": 0,
+      "width": 1531
+    },
+    "H": {
+      "bytes": 18890752,
+      "cache_spread": 0.0,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0028333467650460964,
+      "peak_px": 0.002597377517560173,
+      "regions": 0,
+      "reverse": 0,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "spans": [],
+      "stuck": 0,
+      "vs_cache": 0,
+      "width": 1531
+    },
+    "J": {
+      "bytes": 18890752,
+      "cache_spread": 0.0,
+      "columns": 1531,
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 472,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0028333467650460964,
+      "peak_px": 0.002597377517560173,
+      "regions": 0,
+      "reverse": 0,
+      "sha256": "8d1bd1c2a3a39957a939904ac4b2a81717ea24b211eb3aef908a249535011afe",
+      "spans": [],
+      "stuck": 0,
+      "vs_cache": 0,
+      "width": 1531
+    },
+    "S": {
+      "count": 1215,
+      "extra": 0,
+      "hash_differences": 0,
+      "integer": 703,
+      "last": "8a4069d6df932c1c6779dfb5b7aa72178eff8e4c7652e3dac91e58f8abe3fc8d",
+      "max_error": 1,
+      "max_pair_px": 0.0,
+      "peak_px": 0.001911440416808085,
+      "reverse": 0,
+      "sha256": "7c560c9250cc61f592f991e9ba12c626205052eedf21aeee3989004d799952ca",
+      "stuck": 0
+    }
+  },
+  "machine": "Apple M5 Max",
+  "meter_sha256": "f9de4d7a7feba9b2e6a18104ee198f6b98df0e981ce8fce5a29a1548193cb487",
+  "meter_status": 0,
+  "order": [
+    [
+      1,
+      "S",
+      0
+    ],
+    [
+      1,
+      "B",
+      0
+    ],
+    [
+      1,
+      "J",
+      0
+    ],
+    [
+      1,
+      "H",
+      0
+    ],
+    [
+      2,
+      "B",
+      4
+    ],
+    [
+      2,
+      "H",
+      4
+    ],
+    [
+      2,
+      "S",
+      4
+    ],
+    [
+      2,
+      "J",
+      4
+    ],
+    [
+      3,
+      "H",
+      2
+    ],
+    [
+      3,
+      "J",
+      2
+    ],
+    [
+      3,
+      "B",
+      2
+    ],
+    [
+      3,
+      "S",
+      2
+    ],
+    [
+      4,
+      "J",
+      6
+    ],
+    [
+      4,
+      "S",
+      6
+    ],
+    [
+      4,
+      "H",
+      6
+    ],
+    [
+      4,
+      "B",
+      6
+    ],
+    [
+      5,
+      "J",
+      1
+    ],
+    [
+      5,
+      "S",
+      1
+    ],
+    [
+      5,
+      "H",
+      1
+    ],
+    [
+      5,
+      "B",
+      1
+    ],
+    [
+      6,
+      "H",
+      5
+    ],
+    [
+      6,
+      "J",
+      5
+    ],
+    [
+      6,
+      "B",
+      5
+    ],
+    [
+      6,
+      "S",
+      5
+    ],
+    [
+      7,
+      "B",
+      3
+    ],
+    [
+      7,
+      "H",
+      3
+    ],
+    [
+      7,
+      "S",
+      3
+    ],
+    [
+      7,
+      "J",
+      3
+    ],
+    [
+      8,
+      "S",
+      7
+    ],
+    [
+      8,
+      "B",
+      7
+    ],
+    [
+      8,
+      "J",
+      7
+    ],
+    [
+      8,
+      "H",
+      7
+    ]
+  ],
+  "os": "26.4",
+  "positions": {
+    "B": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d",
+    "H": "a6b823a52035a56d91f26cd4245b92d97912fd7e440f8aa0cdbb2fafb188a5f9",
+    "J": "51aa1d574935cc5128d8c439aa01d34b32f29850c1e85021936890552ec9ffc4",
+    "S": "120657387bd6f34b0f9dd624cd0a9262389c2df3aa6f7989d81a378d398f4b8d"
+  },
+  "source": {
+    "KIT.sha256": "ddc7241a0f6d127345720c44f9915839d710c8dbf14939c276c6e423eca82eb9",
+    "build/paired/bench.m": "52bdc6e300f6b3b714d415cc8a851d1addb7d03caf955f9ba644be2d8746dc39",
+    "build/paired/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "build/paired/scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467",
+    "build/paired/test": "c81a40fe890e6bae33820a8eafed615e9e33787ed77d2a06424fa570f8f9676e"
+  }
+}

@@ -10,6 +10,19 @@ In the [five-way 120 Hz card replay](surface/baseline/REPORT.md) on an M5 Max, S
 
 Run `./Review.command` for the saved results or `./Review.command --html Trace.html` for a local frame viewer. No build or access to a GPU is required. With Python 3.9+ and `patch`, run `python3 -B surface/verify.py` to reconstruct the new studies from 330 completed launches. The audit accounts separately for the interruption, the unmatched launch and the six launches left in that schedule.
 
+## Keep moving through a delayed app update
+
+[The revised handoff](surface/relay/README.md) lets Core Animation finish the movement the app has already received. It covered **361 of 361** moving steps in the intended direction through 5–50 ms app pauses when the latest input was already available. Of these, 342 matched the uninterrupted image byte for byte, including all 206 at 5–20 ms. It cannot see input still queued. Six of the 32 scored stops still ran late. These were scripted pauses and actual Metal image readbacks. A local compositor sampled the animation with no window.
+
+[The same 1,215 images on two Macs](surface/relay/paired/README.md) compare a full subpixel redraw with a cached page and that handoff. The app paints once and changes the layer 982 times, with 25 animations. These are median changes across eight matched blocks. All three of CPU time, GPU time and end footprint fell in every block on both Macs.
+
+| Cache and handoff vs redraw | CPU time | GPU time | End footprint | Process energy | Whole-GPU power | Local completions over 8.33 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| M4 Pro | −34.7% | −29.8% | −32.8% | −39.2% | −41.0% | 15 → 10 of 9,720 |
+| M5 Max | −35.3% | −32.7% | −34.6% | −36.3% | +3.5% | 47 → 65 of 9,720 |
+
+Most of the savings came from painting once. Against the same cache driven manually, the handoff cost 14.1% more CPU time on M4 Pro. On M5 Max the GPU power result was split four pairs each way. An overrun measures local work finishing late. Only the earlier window experiments have display feedback. [Run the no-window comparison](surface/relay/paired/README.md#portable-comparison)
+
 ## Can we keep the smaller steps and spend less?
 
 **Yes on the M4 Pro in these offscreen tests. On the M5 Max, device power remains unresolved.** Paint a static card group once with Metal and move the cached image. [Two Macs ran the same 1,091 subpixel updates](surface/replica/README.md) through a local compositor. The smaller cache collapses four constant regions and uses 10.89 MiB of page storage. Each number is the median of eight paired changes. The final column counts pairs in which all four costs fell together.
