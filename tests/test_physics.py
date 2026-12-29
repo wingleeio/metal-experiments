@@ -78,7 +78,7 @@ class CurveTests(unittest.TestCase):
 
     def test_actual_inspection_and_mutation(self):
         a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
-        self.assertEqual(evidence.verify(a, b, c), (55, 37, 11))
+        self.assertEqual(evidence.verify(a, b, c), (62, 43, 11))
         c["unique_results"][0]["setting_q16"] -= 1
         with self.assertRaisesRegex(ValueError, "midpoint"):
             evidence.verify(a, b, c)
@@ -90,9 +90,18 @@ class CurveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signatures"):
             evidence.verify(evidence.read("26.4.json"), b, c)
 
+    def test_merge_checks_must_cover_decision_and_output(self):
+        for key in ("chrome", "safari"):
+            a = evidence.read("26.4.json")
+            checks = a[key]["checks"]
+            del checks[next(k for k in checks if k.startswith("merge_"))]
+            checks["merge_unrelated"] = True
+            with self.assertRaisesRegex(ValueError, "queue merge"):
+                evidence.verify(a, evidence.read("testing-156.json"), evidence.read("curve.json"))
+
     def test_second_safari_requires_native_branch_and_edge_values(self):
         a, b, c = [evidence.read(file) for file in ("26.4.json", "27.0.1.json", "curve-27.json")]
-        self.assertEqual(evidence.verify_second(a, b, c), 63)
+        self.assertEqual(evidence.verify_second(a, b, c), 70)
         b["safari"]["checks"]["native_event_source_zero"] = False
         with self.assertRaisesRegex(ValueError, "signatures"):
             evidence.verify_second(a, b, c)
@@ -131,7 +140,7 @@ class CurveTests(unittest.TestCase):
 
     def test_manifest_is_limited_to_reviewed_release_roots(self):
         data = evidence.read("sources.json")
-        self.assertEqual(evidence.sources(data), 58)
+        self.assertEqual(evidence.sources(data), 60)
         for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
             with self.assertRaises(ValueError):
                 bad = dict(data)

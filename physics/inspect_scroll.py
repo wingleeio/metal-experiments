@@ -234,10 +234,12 @@ def chrome_paths(thin, handoff=False):
     if handoff:
         from handoff import handoff_checks, edge_checks
         from placement import placement_checks
+        from queueing import chrome_checks as merge_checks
 
         checks.update(handoff_checks(thin, read))
         checks.update(edge_checks(thin, read, names, literal_refs))
         checks.update(placement_checks(thin, read))
+        checks.update(merge_checks(thin, read))
     return dict(shared_helpers=len(shared), fields=dict(zip(named, got)), checks=checks)
 
 
@@ -837,6 +839,9 @@ def safari_checks(files, modern=False):
 
 
 def safari():
+    from queueing import WK_FILTER, webkit_checks
+
+    starts = {}
     exe, meta = metadata(SAFARI, "arm64e")
     modern = meta["build"] == "22625.1.29.11.28"
     files = [
@@ -855,7 +860,7 @@ def safari():
         ),
         (
             WK,
-            "WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|19didEndMomentumPhase|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent|ScrollingAccelerationCurve18accelerationFactor",
+            WK_FILTER + "|WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|19didEndMomentumPhase|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent|ScrollingAccelerationCurve18accelerationFactor",
         ),
         (
             WC,
@@ -870,12 +875,13 @@ def safari():
             uuid=uuid(binary, "arm64e"),
             build=info(binary.parent / "Resources/Info.plist")["CFBundleVersion"],
         )
-        code.append(apple_methods(binary, pattern))
+        code.append(apple_methods(binary, pattern, starts if binary == WK else None))
     if modern:
         from apple_stubs import resolve_scroll_stubs
 
         meta["edge_coefficients"] = resolve_scroll_stubs(code, run, AK, WC)
     checks = safari_checks(code, modern)
+    checks.update(webkit_checks(code[2],starts,modern))
     checks.update(gain_and_edges(*code[1:], meta.get("edge_coefficients")))
     meta["fallback_curve"] = fallback_curve(code[2])
     checks["fallback_curve_parameters"] = list(meta["fallback_curve"].values()) == [

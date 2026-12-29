@@ -114,9 +114,37 @@ def verify(signals, testing, comparison):
         and chrome["fields"]["PointDeltaAxis1"] == 96,
         "continuous CG fields",
     )
+    for image, expected in (
+        (
+            safari,
+            {
+                "native_and_completion_reach_queue",
+                "empty_inflight_bypasses_ten_event_threshold",
+                "local_global_modifiers_granularity",
+                "phase_momentum_precision_without_sign",
+                "vector_add_stored_in_dispatch_event",
+                "raw_requires_both_unaccelerated_add_unconditional",
+                "newer_event_and_hid_timestamps",
+            },
+        ),
+        (
+            chrome,
+            {
+                "requires_outstanding_and_nonempty_queue",
+                "type_modifiers_units_and_synthetic_flag",
+                "native_compares_both_phases_without_deltas",
+                "synthetic_begin_change_exception",
+                "adds_deltas_ticks_and_reports_totals",
+                "uses_latest_time_and_rechecks_action_after_sum",
+            },
+        ),
+    ):
+        require(
+            {k[6:] for k in image["checks"] if k.startswith("merge_")} == expected, "queue merge checks"
+        )
     counts = (
-        signatures(safari, "Safari", 55),
-        signatures(chrome, "Chrome", 37),
+        signatures(safari, "Safari", 62),
+        signatures(chrome, "Chrome", 43),
         signatures(other, "comparison", 11),
     )
     verify_curve(safari, comparison)
@@ -152,7 +180,7 @@ def verify_second(first, second, comparison):
     }
     require(apple["checks"].keys() == common | changes, "specific Safari 27 evidence")
     verify_curve(apple, comparison)
-    return signatures(apple, "Safari 27", 63)
+    return signatures(apple, "Safari 27", 70)
 
 
 def verify_curve(safari, comparison):
@@ -184,7 +212,7 @@ def verify_curve(safari, comparison):
 
 def sources(files, folder=None, online=False):
     require(
-        len(files) == 58 and sum(1 for url in files if url.startswith(BASES[2])) == 7,
+        len(files) == 60 and sum(1 for url in files if url.startswith(BASES[2])) == 8,
         "full source manifest",
     )
     for url, digest in files.items():
