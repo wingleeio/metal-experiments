@@ -147,14 +147,21 @@ The cause is unresolved. Avoid live tests on a work desktop.""".strip("\n")
     )
 
 
-def cache_pairs(folder):
+def cache_pairs(folder, handoff=False):
     """Summarize paired trial totals. The full audit also checks the raw command intervals."""
     env = json.loads((folder / "environment.json").read_text())
     trials = read_csv(folder / "trials.csv")
-    arms = "ASBF"
+    arms = "SBHJ" if handoff else "ASBF"
     assert len(trials) == 32 and not env["meter_status"]
-    assert env["positions"]["S"] == env["positions"]["B"] == env["positions"]["F"]
-    assert env["positions"]["A"] != env["positions"]["S"]
+    if handoff:
+        # Tapes also encode when to mutate layers. The cache outputs
+        # must agree even though the event and action tapes differ.
+        assert env["positions"]["S"] == env["positions"]["B"]
+        assert len({env["images"][k]["sha256"] for k in "BHJ"}) == 1
+        assert all(env["images"][k]["count"] == 1215 for k in arms)
+    else:
+        assert env["positions"]["S"] == env["positions"]["B"] == env["positions"]["F"]
+        assert env["positions"]["A"] != env["positions"]["S"]
     assert [[int(r["block"]), r["arm"], int(r["phase"])] for r in trials] == env["order"]
     fields = ("cpu_ms", "gpu_ms", "gpu_mw", "end_mib", "process_mj")
     groups = {k: [] for k in arms}
@@ -162,7 +169,10 @@ def cache_pairs(folder):
         k = r["arm"]
         assert int(r["index"]) == i and int(r["block"]) == (i - 1) // 4 + 1
         assert k in groups and len(groups[k]) == (i - 1) // 4
-        assert int(r["frames"]) == (830 if k == "A" else 1091)
+        assert int(r["frames"]) == (1215 if handoff else 830 if k == "A" else 1091)
+        if handoff:
+            assert 0 <= int(r["past_period"]) <= 1215
+            assert int(r["updates"]) == dict(S=1215, B=1215, H=995, J=982)[k]
         assert int(r["thermal"]) < 2 and 0.8 <= float(r["energy_coverage"]) <= 1.000001
         row = [float(r[key]) for key in fields]
         assert all(math.isfinite(x) and x > 0 for x in row)
@@ -170,7 +180,7 @@ def cache_pairs(folder):
     assert all(len(group) == 8 for group in groups.values())
     summaries = []
     for k, group in groups.items():
-        if k not in "BF":
+        if k not in ("BJ" if handoff else "BF"):
             continue
         deltas = [[100.0 * (y - x) / x for x, y in zip(a, b)] for a, b in zip(groups["S"], group)]
         joint = sum(all(x < 0 for x in row[:4]) for row in deltas)
@@ -204,6 +214,49 @@ Device        Page       CPU     GPU    Power   Memory   Energy   All four""".st
     print("These trials measure costs on the recorded devices. They have no display feedback.")
 
 
+def describe_handoff(root):
+    print()
+    print("Offscreen Metal replay    1,215 samples on a local 120 Hz clock")
+    print("Manual and handoff vs redrawing every sample. Both move the same cached page.")
+    print("The handoff installs 25 animations. It saves 233 manual updates.")
+    print(
+        "Device        Mode          CPU     GPU    Power   Memory   Energy   All four   Over 8.33 ms"
+    )
+    machines = []
+    for folder in ("m5", "m4"):
+        device, kit, _, pairs = cache_pairs(root / folder, True)
+        machines.append(kit)
+        data = read_csv(root / folder / "trials.csv")
+
+        def late(arm):
+            return sum(int(r["past_period"]) for r in data if r["arm"] == arm)
+
+        for k, changes, joint, _ in pairs:
+            label = "Manual" if k == "B" else "Handoff"
+            delta = " ".join(f"{n:+6.1f}%" for n in changes)
+            print(f"{device:13} {label:9} {delta}     {joint}/8        {late('S')} -> {late(k)}")
+    assert len(set(machines)) == 1
+    print("Late totals count local completions out of 9,720. GPU power includes other clients.")
+    blocked = read_csv(root / "stalls/blocked.csv")
+    print("Owner paused after input, on the M5 Max. Only steps with the latest packet in hand.")
+    for k, label in (("B", "Manual"), ("J", "Handoff")):
+        part = [
+            r
+            for r in blocked
+            if r["arm"] == k
+            and not r["label"].endswith("-overlap")
+            and int(r["received"])
+            and int(r["wanted"])
+        ]
+        assert len(part) == 361
+        moving = sum(int(r["motion"]) for r in part)
+        match = sum(int(r["same_image"]) for r in part)
+        print(
+            f"{label:9} {moving:3}/{len(part)} moving in the requested direction, {match:3} exact images."
+        )
+    print("These images have no screen feedback. Input still in the queue can delay the stop.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="Write a local frame viewer to a new file.")
@@ -211,6 +264,7 @@ if __name__ == "__main__":
     results = reconstruct()
     describe(results["results.csv"])
     describe_cache(ROOT / "surface/replica")
+    describe_handoff(ROOT / "surface/relay/paired")
     if args.html:
         if args.html.exists():
             parser.error("Choose a new filename for the viewer.")
