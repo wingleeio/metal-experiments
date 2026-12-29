@@ -1,0 +1,47 @@
+{
+  "generated": {
+    "Adapter.h": "a503b94d4d3f2b98d80b9a369e02d31de866f829505be6c91229188039169a09",
+    "DMRing.h": "308ed2c4d9be6391943855d621831cfd78104e7c38ae0cd8f4294fde8f4262f6",
+    "DMRingPage.h": "900c06d486cad29fe6db50447611f5acc8fd408fc279d2cf6b37577602719560",
+    "DMRingPage.m": "98b3149f5eadb3b129854534c20fea5bf89e57fe99ddeb609b1b081c5e64c1e5",
+    "DMRows.h": "df6335e35728840fd45ccbcc3e52becb63ac9eb4c3ef056279f53639eb1ce708",
+    "UsageTrace.h": "ee1088cbf52541bbf3c7d4cb51a105ebe813944c1ed5b9dec92f8a242742e077",
+    "Viewport.h": "2066409329877e0c9173808f9b4cbab05a6c750e1cb27c57136a2a41e1e8fedb",
+    "Worker.m": "ee9318bb765965c0b6670552994cf55ac523cb29a3ad7fc2925b7afdf0048e9a",
+    "client.m": "237292ab37d1daaed747b2d462a89956fce0b3c7ab3c8054d8a337044b9d1e67",
+    "direct.metallib": "ac6592685c652d388856973dfc2cb7d905069646086cb0bc2f3d419aa2c13fb8",
+    "run": "26671c512f52c7dc910191720d7cc19b9d1bcfdd176253b9fcb9285d02c4759d",
+    "scroll.metallib": "b7884d9a157f541d6c9c2bbee10d756d3c5fb272ae6307be4a7e63aaa16ea467"
+  },
+  "images": {
+    "D": "b3ef88c9de3441518405812165ecd526ab6039c06526e4ec719426fddd72d35a",
+    "L": "b3ef88c9de3441518405812165ecd526ab6039c06526e4ec719426fddd72d35a",
+    "S": "b3ef88c9de3441518405812165ecd526ab6039c06526e4ec719426fddd72d35a",
+    "T": "b3ef88c9de3441518405812165ecd526ab6039c06526e4ec719426fddd72d35a"
+  },
+  "inputs": {
+    "KIT.sha256": "f889c1cd80d281f5ca0767c365a7b3d7893bb858b34076e2a994137b337b2b5a",
+    "RING.sha256": "79b629133c8d4d384f69317b664934f41f93762acfffd40d03fc83ba97b9c181",
+    "ring/normal.tape": "eda4c68ae62a7e41e4f20b779d30753f13c7d2a03e077515252ad9a3f8aa1148"
+  },
+  "machine": "Apple M5 Max",
+  "origins": {
+    "D": 3072,
+    "L": 3072,
+    "S": 3072,
+    "T": 3072
+  },
+  "os": "26.4",
+  "raw": "ea82811d7772dd2aaf99a95a229d66fcaae0dd83735f50e05fa6175abbad8fb2",
+  "sources": {
+    "../peak/DMOnePaint.h": "8a80586f446328b8f20756d6fb51ece31bab5436d440e7158276910ce53637a5",
+    "../peak/UsageTrace.h": "b529d4fc312fdb4920facb610c2503fc5063049dc7f808de3b589c9271ddfd54",
+    "../peak/prepare.py": "ee53d10212f804fa14e0bbf8de407aaaec3c90aed99609e8d1fdd42839d36399",
+    "DMDictionary.h": "4a7d084d9ec572ce75e48b2904a41d76e208e5fdf2f10ff36d22b7185619c47d",
+    "PLAN.md": "42e2b7949c55a71fdcc82b4ce5be6678aeb4a974c34a161cc83a3127beb1c46a",
+    "Worker.h": "313d9ee163628a96562b8b12e8992ecc846648ce55d287cf6a9edae8b26e974b",
+    "build.sh": "74d53978ed0d238fc43c67f795c547442ad81ae683f3e36bf73869d3aac18d24",
+    "prepare.py": "d3acc5c043afa573f6546f69304967e25775f6c12d814599ec15985adcbabfc2",
+    "report.py": "9c7a4966cb70e88314daecb0c86eb59678f79569adfc384715b9b49a1621bbcd"
+  }
+}

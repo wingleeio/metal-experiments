@@ -1,0 +1,9 @@
+# Can the layer app prepare its actual page without starting the GPU?
+
+[Worker measurements](../shared/README.md) showed a large memory spike with the first GPU command, even for a blit. A scroll host using a retained layer needs the immutable IOSurface and the layer tree. Test an alternative producer that paints directly into that surface. Keep the same Dream geometry, Core Text masks, half-precision material, band selection, guard rows, color space and movement. The new page must match the GPU paint byte for byte. Reject unsupported layouts and compare both the cards and the list.
+
+Balance GPU and CPU preparation at full width and with four compact bands across eight blocks of fresh processes. Use physical footprint, lifetime peak, process CPU, instructions, wall time and process energy through preparation of the surface. Do not charge one arm for a later GPU read or withhold a launch from the table. Record process costs before the validation readback. These are startup costs, not animation power.
+
+Exercise the proposed page in the existing [cadence](../entry/README.md) host. Check its configuration without a window. Use local Core Animation on a real offscreen Metal target at both scales and compare the full-width output with the existing recorded images. Include the original scrolling fixtures, interrupted contact and delayed callbacks. Check the optional compact layout independently against its GPU-prepared counterpart. Disallow integer differences, over one channel level of fractional error, reversed or lost motion, or projected error of 0.004 px or more. Do not assume exact fractional hashes between two different layer trees.
+
+This experiment cannot capture costs outside the app process when a system compositor displays the page. It cannot certify screen timing. Keep the new application build explicit and isolated from the default offline commands.

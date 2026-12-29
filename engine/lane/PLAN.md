@@ -1,0 +1,16 @@
+# Can the input path finish the real GPU write ahead of a stalled callback?
+
+A serialized [direct handler](../contact/PLAN.md) can produce an image for the first blocked callback. The same callback holds up all later inputs delivered to its thread. Separate a delayed observer from the renderer and measure the cost with the [private Metal draw](../consume/Destination.h). Include the final GPU read and write every time. Keep all 1,129 source packets, the 556 direct requests, the 659 momentum requests and the original movement. Use all 22 [delays](../contact/stalls.py) without fitting a timing rule to individual packets. Run the ordinary input trace as well.
+
+| Method | When to submit while in contact |
+|---|---|
+| A | The original callback and the input handler share a thread. Submit at the callback, including the injected delay. |
+| B | Use an independent clock for the producer. Submit at the original date. |
+| E | Submit on each accepted direct packet, including any superseded packets. |
+| W | Use the latest packet at a single cutoff 1 ms before the next nominal date. Submit immediately if inside that window. |
+
+Use one clock for the simulation. Deliver each packet at or after its scheduled arrival. Only an arriving packet can arm the W cutoff or trigger E. Input candidates use the known display period and current timestamp. No read of a future event, scheduled position, or injected delay to select a pose. Preserve the ordinary sampled momentum on every path. For B, E and W, the callback runs on a separate observer thread that cannot block the producer. It records actual entry without touching GPU resources. Charge both threads to the process. The renderer cannot recover a physical refresh on behalf of a stalled display observer.
+
+Use three destination textures. Write only to an unleased destination. Hold each eligible image until at least the next date after the target and until GPU completion. If a later packet for that same date has submitted before the target, discard its superseded predecessor after GPU completion. The observer has no lease on an unpublished position. This matters for consecutive pairs of packets. Four retained writes could otherwise fill three destinations. Limit outstanding command buffers to two. No waiting for the GPU in a timed handler, no allocation of new storage for overload and no unbounded input queue. Stale requests stay missed. Warm up, validate every position with Metal independently and record all attempts, including superseded writes. An earlier packet never counts for a later one. Count a request as ready only when the exact packet and position are available through their required date. Use the same due plus one refresh deadline, and separately count exact readiness at the start of that interval. Record callback lateness even when a usable texture was produced. Compare actual GPU time, CPU time, process energy, footprint and whole-GPU energy.
+
+Use eight ordinary and four interrupted blocks, balanced for order. Preserve every launch. The two lanes are a causal test of head-of-line blocking in the replay. Applications need an independent input source for the same benefit. A stalled main thread that has yet to receive the input is outside this experiment. No window, screen wake or proof of presentation.
