@@ -54,17 +54,22 @@ def reconstruct(folder):
     length, tapes, ref = read_inputs(folder, meta)
     rounds = 1 if meta["probe"] else run.ROUNDS
     assert meta["order"] == run.order()[: rounds * run.PIECES]
+    replays = [[] for _ in range(run.PIECES)]
+    for i, (t, _, _, _) in enumerate(tapes["S"]):
+        j = next(j for j in range(run.PIECES) if length * j <= t < length * (j + 1))
+        replays[j].append(i)
+    yield from read_windows(folder, meta, length, tapes, ref, replays)
+
+
+def read_windows(folder, meta, length, tapes, ref, replays, *, delivery=None, offset=0.0):
+    rounds = 1 if meta["probe"] else run.ROUNDS
     with (folder / "energy.csv").open() as f:
         data = list(csv.DictReader(f))
     with gzip.open(folder / "slices.json.gz", "rt") as f:
         windows = json.load(f)
     assert len(data) == 2 * len(windows) == rounds * run.PIECES * 8
     last = 0.0
-    seen = dict.fromkeys(run.CLIENTS, 0)
-    replays = [[] for _ in range(run.PIECES)]
-    for i, (t, _, _, _) in enumerate(tapes["S"]):
-        j = next(j for j in range(run.PIECES) if length * j <= t < length * (j + 1))
-        replays[j].append(i)
+    seen = dict.fromkeys(meta["clients"], 0)
     with gzip.open(folder / "frames.csv.gz", "rt") as f:
         frames = csv.DictReader(f)
         for idx, item in enumerate(windows):
@@ -100,6 +105,7 @@ def reconstruct(folder):
             prev = item["begin"]
             intervals = []
             slots = []
+            calls = []
             late = []
             waits = actions = curves = arrivals = 0
             for i in points:
@@ -125,12 +131,17 @@ def reconstruct(folder):
                 else:
                     assert slots[-2] <= c["begin"]
                 slots.append(max(c["app_end"], c["ca_end"]))
-                due = origin + c["due"] - length * piece
+                if delivery is not None:
+                    calls.append(c)
+                due = origin + c["due"] - length * piece + offset
                 late.append(c["ca_end"] - due)
                 arrivals += c["arrive"] - due > 1.0 / 120
                 waits += bool(c["waited"])
                 actions += bool(c["action"])
                 curves += c["action"] == 2
+            extra = {}
+            if delivery is not None:
+                actions, curves, extra = delivery(item, calls, origin)
             yield dict(
                 round=seq // run.PIECES + 1,
                 piece=piece,
@@ -154,24 +165,25 @@ def reconstruct(folder):
                 late=sum(t > 1.0 / 120 for t in late),
                 late_arrival=arrivals,
                 longest_ms=1e3 * max(late, default=0.0),
+                **extra,
             )
         assert next(frames, None) is None and not any(seen.values())
 
 
-def group(rows):
+def group(rows, other="J"):
     for start in range(0, len(rows), 4):
         q = rows[start : start + 4]
         assert len(set(r["seq"] for r in q)) == 1
         assert len(set(r["frames"] for r in q)) == 1
         arms = "".join(r["arm"] for r in q)
-        assert arms in ("SJJS", "JSSJ")
+        assert arms in ("S" + other * 2 + "S", other + "SS" + other)
 
         def vals(key):
             return {r["client"]: r[key] for r in q}
 
         def difference(key):
             x = vals(key)
-            return ((x["J"] + x["j"]) - (x["S"] + x["s"])) * 0.5
+            return ((x[other] + x[other.lower()]) - (x["S"] + x["s"])) * 0.5
 
         watts = vals("gpu_mw")
         seconds = vals("seconds")
@@ -183,14 +195,14 @@ def group(rows):
             delta_mw=difference("gpu_mw"),
             delta_mj=difference("gpu_mj"),
             redraw_control_mw=watts["s"] - watts["S"],
-            cache_control_mw=watts["j"] - watts["J"],
+            cache_control_mw=watts[other.lower()] - watts[other],
             span_ms=1000 * (max(seconds.values()) - min(seconds.values())),
             delta_cpu_ms=difference("cpu_ms"),
             delta_gpu_ms=difference("gpu_ms"),
         )
 
 
-def aggregate(data):
+def aggregate(data, other="J", cached_changes=982, additional=()):
     sums = (
         "frames",
         "actions",
@@ -207,13 +219,13 @@ def aggregate(data):
         "instructions",
     )
     for i in sorted({x["round"] for x in data}):
-        for arm in "SJ":
+        for arm in ("S", other):
             rows = [v for v in data if v["arm"] == arm and v["round"] == i]
             assert len(rows) == 2 * run.PIECES
-            total = {key: sum(x[key] for x in rows) for key in sums}
+            total = {key: sum(x[key] for x in rows) for key in (*sums, *additional)}
             assert (total["frames"], total["actions"], total["animations"]) == (
                 2430,
-                2430 if arm == "S" else 1964,
+                2430 if arm == "S" else 2 * cached_changes,
                 0 if arm == "S" else 50,
             )
             assert total["commands"] == total["frames"] * (2 if arm == "S" else 1)
@@ -248,7 +260,7 @@ def permutation(active):
     return (1 + more) / 20000.0
 
 
-def results(quartets, totals):
+def results(quartets, totals, other="J"):
     active = [q for q in quartets if q["frames"]]
 
     def diff(data, key="delta_mw"):
@@ -258,7 +270,7 @@ def results(quartets, totals):
     idle = diff([r for r in quartets if not r["frames"]])
     s = diff(active, "redraw_control_mw")
     j = diff(active, "cache_control_mw")
-    sf, jf = (diff([q for q in active if q["first"] == k]) for k in "SJ")
+    sf, jf = (diff([q for q in active if q["first"] == k]) for k in ("S", other))
     prob = permutation(active)
 
     def pool(k):
@@ -266,7 +278,7 @@ def results(quartets, totals):
         return sum(r["gpu_mj"] for r in group) / sum(r["seconds"] for r in group)
 
     saw = sum(t["gpu_mj"] < r["gpu_mj"] for r, t in zip(totals[::2], totals[1::2]))
-    d = pool("J") - pool("S")
+    d = pool(other) - pool("S")
     local = a < 0 and max(sf, jf) < 0 and prob < 0.01 and max(abs(v) for v in (s, j, idle)) < abs(a) / 2
     return dict(
         active=len(active),
@@ -287,9 +299,9 @@ def results(quartets, totals):
     )
 
 
-def split(data):
+def split(data, other="J"):
     """Descriptive follow-up to the registered tests. Keep all intervals."""
-    for arm in "SJ":
+    for arm in ("S", other):
         rows = [r for r in data if r["arm"] == arm]
         total = 0.0
         for active in (True, False):

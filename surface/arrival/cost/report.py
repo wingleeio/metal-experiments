@@ -79,6 +79,41 @@ def installs(folder, block, k, tape):
         )
 
 
+def overruns(folder, tape, trial):
+    """Identify which part of each actual local request consumed the period."""
+    arm, b = trial["arm"], trial["block"]
+    key = f"{arm}-{b}"
+    meta = json.loads((folder / (key + ".json")).read_text())
+    anchor = meta["ticks"] / meta["rate"]
+    prev = 0.0
+    counts = 0
+    with gzip.open(folder / (key + ".csv.gz"), "rt") as f:
+        for rec, (tick, _, pkt, expected) in zip(csv.DictReader(f), tape[1]):
+            v = {k: float(t) for k, t in rec.items()}
+            date = anchor + v["due"]
+            where = diagnose.crossing(v, prev, date + 1 / 120)
+            prev = v["returned"]
+            if where is None:
+                continue
+            counts += 1
+            kind = "contact" if not pkt[3] & 1 else {0: "animation", 1: "coast", 2: "install"}[expected]
+            yield dict(
+                arm=arm,
+                block=b,
+                tick=tick,
+                packet=pkt[0],
+                movement=kind,
+                stage=where,
+                arrival_ms=(v["arrive"] - date) * 1000,
+                host_end_ms=(v["composition"] - date) * 1000,
+                first_start_ms=((v["app_start"] or v["ca_start"]) - date) * 1000,
+                after_host_ms=max(0.0, v["ca_start"] - v["composition"]) * 1000,
+                compositor_ms=(v["ca_end"] - v["ca_start"]) * 1000,
+                end_ms=(v["ca_end"] - date) * 1000,
+            )
+    assert counts == trial["past_period"]
+
+
 def verify(folder, write=False):
     if not __debug__:
         raise RuntimeError("Enable assertions.")
@@ -117,6 +152,7 @@ def verify(folder, write=False):
         "joint.csv": joint,
         "install.csv": log,
         "late.csv": [diagnose.count(folder, r) for r in rows],
+        "overruns.csv": [v for t in rows for v in overruns(folder, tapes[t["arm"]], t)],
     }
     with TemporaryDirectory() as d:
         for k, values in {**tables, **additions}.items():

@@ -1,0 +1,115 @@
+--- build/paired/base-client.m
++++ build/paired/client.m
+@@ -4,14 +4,14 @@
+ #import "bench.m"
+ #undef main
+ 
+-enum { Pieces = 64 };
++enum { Pieces = 64, StepCount = 27, StartTick = 9 };
+ static uint64_t ticksPerSecond;
+ static int timerFD;
+ static double localBase;
+ static unsigned sequence;
+ static struct {
+     uint64_t origin;
+-    unsigned lo, hi;
++    unsigned lo, hi, firstEvent;
+     double before, drained, end, used;
+     uint64_t instructions, energy;
+ } sample;
+@@ -35,10 +35,26 @@
+ // Delays and slot drains are measured. A slice boundary never causes the
+ // next client to start while the preceding one has commands in flight.
+ static void issue(unsigned i, unsigned round, bool audit) {
++    if (!i) {
++        delivered = 0;
++        eventInit(&handler, cached);
++        handler.manual = !cached;
++        epoch = localBase + duration * round;
++    }
+     Input *u = &updates[i];
+     u->keys = u->accepted = 0;
+-    submitFrame(&rows[i], i % N, localBase + duration * round + u->tick / 120., u);
+-    assert(!u->blocked && u->keys == u->expected && u->ident == u->accepted);
++    const unsigned start = StartTick + StepCount * (sequence % Pieces);
++    uint64_t zero = audit ? 0 : sample.origin - (uint64_t)llround(start * (ticksPerSecond / 120.));
++    deliverThrough(u->tick, timerFD, zero, ticksPerSecond);
++    if (!audit) recordedTime(timerFD, zero + (uint64_t)llround(u->tick * (ticksPerSecond / 120.)));
++    submitFrame(&rows[i], i % N, epoch + u->tick / 120., u);
++    assert(!u->blocked && u->ident == u->accepted);
++    if (i + 1 == count) {
++        assert(delivered == ContactCount && handler.accepted == ContactCount);
++        assert(handler.callbacks == (cached ? 401 : 659));
++        assert(handler.mutations == (cached ? 1222 : 1455));
++        assert(handler.installs == (cached ? 25 : 0) && handler.early == handler.installs);
++    }
+     if (audit) {
+         finishSlot(i % N, NULL);
+         char hex[65];
+@@ -49,12 +65,14 @@
+ 
+ static void runSlice(void) {
+     const unsigned j = sequence % Pieces, round = sequence / Pieces;
+-    const double length = duration / Pieces, base = length * j;
++    const double length = StepCount / 120.;
++    const unsigned base = StartTick + StepCount * j;
++    sample.firstEvent = j ? delivered : 0;
+     unsigned lo = 0;
+-    while (lo < count && rows[lo].due < base)
++    while (lo < count && updates[lo].tick <= base)
+         ++lo;
+     unsigned hi = lo;
+-    while (hi < count && rows[hi].due < length * (j + 1))
++    while (hi < count && updates[hi].tick <= base + StepCount)
+         ++hi;
+     sample.lo = lo;
+     sample.hi = hi;
+@@ -66,7 +84,6 @@
+         @autoreleasepool {
+             Tick *row = &rows[i];
+             *row = (Tick){.q = row->q, .due = row->due};
+-            recordedTime(timerFD, sample.origin + (uint64_t)llround((row->due - base) * ticksPerSecond));
+             issue(i, round, false);
+         }
+     for (unsigned i = 0; i < N; i++)
+@@ -85,9 +102,14 @@
+     long thermal = NSProcessInfo.processInfo.thermalState;
+     assert(thermal >= 0 && thermal < NSProcessInfoThermalStateSerious);
+     printf("{\"seq\":%u,\"lo\":%u,\"hi\":%u,\"begin\":%.9f,\"origin\":%llu,\"drained\":%.9f,"
+-           "\"end\":%.9f,\"cpu\":%.9f,\"instructions\":%llu,\"energy\":%llu,\"thermal\":%ld}\n",
++           "\"end\":%.9f,\"cpu\":%.9f,\"instructions\":%llu,\"energy\":%llu,\"thermal\":%ld,\"from\":%u,"
++           "\"through\":%u}\n",
+            sequence, sample.lo, sample.hi, sample.before, sample.origin, sample.drained, sample.end,
+-           sample.used, sample.instructions, sample.energy, thermal);
++           sample.used, sample.instructions, sample.energy, thermal, sample.firstEvent, delivered);
++    for (unsigned i = sample.firstEvent; i < delivered; i++) {
++        const Receipt *v = logbook + i;
++        printf("%u,%u,%.9f,%.9f,%u,%u\n", i + 1, script[i].due, v->arrive, v->returned, v->action, v->tick);
++    }
+     for (unsigned i = sample.lo; i < sample.hi; i++) {
+         Tick *t = rows + i;
+         printf("%u,%u,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u,%u,%u\n", i, t->q, t->due,
+@@ -105,13 +127,13 @@
+ int main(int argc, const char **argv) {
+     @autoreleasepool {
+         bool audit = argc == 4 && !strcmp(argv[3], "audit");
+-        if ((!audit && argc != 3) || strlen(argv[1]) != 1 || !strchr("SJ", argv[1][0]) || !chooseShape("6"))
++        if ((!audit && argc != 3) || strlen(argv[1]) != 1 || !strchr("SR", argv[1][0]) || !chooseShape("6"))
+             return 2;
+         if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) ||
+             qos_class_self() != QOS_CLASS_USER_INTERACTIVE)
+             return 3;
+         char arm = argv[1][0];
+-        cached = handoff = receiver.acceptOverlap = arm == 'J';
++        cached = arm == 'R';
+         // The original tape reader expects EOF. Reserve the input pipe
+         // separately, before replacing stdin with the immutable tape.
+         int input = dup(STDIN_FILENO);
+@@ -125,6 +147,7 @@
+         assert(timerFD >= 0);
+         warm();
+         if (audit) {
++            validation = YES;
+             // Check every image at both ends of the proposed test, including a restart.
+             for (unsigned round = 0; round <= 15; round += 15)
+                 for (unsigned i = 0; i < count; i++)
