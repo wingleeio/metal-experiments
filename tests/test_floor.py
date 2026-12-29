@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "floor"))
 import deltas
 import intervals
+import episodes
 import report
 import trajectory
 import work
@@ -67,6 +68,51 @@ class FloorTests(unittest.TestCase):
         trace[2]["actual"] -= 0.4 / 120
         r = intervals.link_changes(meta, trace, dict(zero=3, step_errors=1), 1200)
         self.assertEqual(r["off_phase"], 2)
+
+    def test_lag_episode_pairs_and_delayed_feedback(self):
+        meta = dict(hz=120, label="map", trial="map-01")
+
+        def draw(t, shown, feedback):
+            return dict(
+                i=t,
+                measured=1,
+                commit=1,
+                shown=1,
+                target=t / 120,
+                actual=shown / 120,
+                feedback=feedback / 120,
+                sampled=(t - 3) / 120,
+                returned=(t - 2.9) / 120,
+                present_end=(t - 2.8) / 120,
+            )
+
+        trace = [
+            draw(10, 10, 10.1),
+            draw(11, 12, 12.1),
+            draw(12, 13, 13.1),
+            draw(13, 0, 14.2),
+            draw(14, 14, 14.1),
+        ]
+        phase = dict(one_late=2, upper_transition=1, lower_transition=1)
+        spans, example = episodes.counts(meta, trace, phase)
+        self.assertEqual(len(spans), 1)
+        self.assertEqual(example, [])
+        self.assertAlmostEqual(spans[0]["ms_to_return"], 1000 / 60)
+        result = episodes.summary(spans)[-1]
+        self.assertEqual(
+            (result["paired"], result["zero_exits"], result["zero_after_return"]), (1, 1, 1)
+        )
+        self.assertEqual((result["preceding_known"], result["preceding_after_return"]), (0, 1))
+        # Truncating the start changes eligibility. Out-of-order feedback must not leak into the past.
+        truncated, _ = episodes.counts(meta, trace[1:], dict(phase, upper_transition=0))
+        partial = episodes.summary(truncated)[-1]
+        self.assertEqual((partial["edges"], partial["paired"], partial["exits"]), (1, 0, 1))
+        self.assertIsNone(partial["median_ms"])
+        partial, _ = episodes.counts(meta, trace[:-1], dict(phase, lower_transition=0))
+        self.assertIsNone(partial[0]["first_zero_feedback_ms"])
+        with self.assertRaises(AssertionError):
+            episodes.counts(meta, trace[:3], phase)
+        self.assertEqual(episodes.summary([]), [])
 
     def test_link_boundary_phase_and_step_failures_are_distinct(self):
         meta = dict(hz=120, start=0, end=0.05, label="ref", trial="ref-01")

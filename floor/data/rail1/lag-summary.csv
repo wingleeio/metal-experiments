@@ -1,0 +1,4 @@
+label,runs,late_reports,entries,exits,edges,paired,regular_inside,one_zero_at_exit,single,median_late,p90_late,longest_late,median_ms,p90_ms,longest_ms,any_lag_known,preceding_known,preceding_after_return,zero_exits,zero_known,zero_after_return,zero_ms_min,zero_ms_median,zero_ms_max
+map,51,1919,45,50,3,45,40,44,9,6,60,556,49.999583,499.9955,4633.295917,41,0,50,49,0,49,17.294625,17.375708,25.765625
+original,44,1275,40,42,2,39,38,39,7,12,82,154,99.999084,683.327292,1283.320791,35,0,42,41,0,41,17.30175,17.378584,25.714542
+pooled,95,3194,85,92,5,84,78,83,16,7.0,60,556,58.332792,499.9955,4633.295917,76,0,92,90,0,90,17.294625,17.37725,25.765625
