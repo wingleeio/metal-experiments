@@ -1,0 +1,74 @@
+--- surface/coast/bench.m
++++ initial/pre.m
+@@ -137,41 +137,6 @@
+     CC_SHA256(bytes, (CC_LONG)(w * h * 4), digest);
+     for (unsigned i = 0; i < sizeof digest; i++)
+         sprintf(hex + 2 * i, "%02x", digest[i]);
+-}
+-
+-// In the image gate only, project each readback on an independent
+-// retained integer raster. No readback or reference queue in a timed run.
+-static CFDataRef raw;
+-static size_t stride;
+-static void referenceDocument(void) {
+-    @autoreleasepool {
+-        Renderer *r = [[Renderer alloc] initWithWidth:w height:h mode:Retained scenes:1 verify:NO cards:cards];
+-        CGImageRef picture = [r copyRows];
+-        raw = CGDataProviderCopyData(CGImageGetDataProvider(picture));
+-        stride = CGImageGetBytesPerRow(picture);
+-        CGImageRelease(picture);
+-        assert(stride >= 4 * w && (size_t)CFDataGetLength(raw) >= stride * PERIOD);
+-    }
+-}
+-static void project(double y) {
+-    uint32_t q = (uint32_t)llround(65536. * glideWrap(y, PERIOD)) % (PERIOD << 16);
+-    unsigned f = q & 65535u, first = q >> 16;
+-    int peak = 0;
+-    int64_t num = 0, den = 0;
+-    const uint8_t *rows = CFDataGetBytePtr(raw);
+-    for (unsigned j = 0; j < h; ++j) {
+-        const uint8_t *a = rows + ((first + j) % PERIOD) * stride;
+-        const uint8_t *b = rows + ((first + j + 1) % PERIOD) * stride;
+-        const uint8_t *observed = bytes + (size_t)(h - 1 - j) * w * 4;
+-        for (unsigned x = 0; x < 4 * w; x++) {
+-            int v = (a[x] * (65536 - f) + b[x] * f + 32768) >> 16;
+-            int delta = (int)b[x] - a[x];
+-            num += ((int)observed[x] - a[x]) * delta;
+-            den += delta * delta;
+-            peak = MAX(peak, abs(v - observed[x]));
+-        }
+-    }
+-    printf(",%u,%d,%lld,%lld\n", q, peak, num, den);
+ }
+ 
+ static void render(FrameTime *t, double when) {
+@@ -218,10 +183,7 @@
+     double initialCPU = cpu();
+     uint64_t origin = mach_absolute_time();
+     double begin = CACurrentMediaTime();
+-    if (validating) {
+-        referenceDocument();
+-        puts("i,episode,case,knot,sha256,q16,max_error,numerator,denominator");
+-    }
++    if (validating) puts("i,episode,case,knot,sha256");
+     for (unsigned i = 0; i < frames; i++)
+         @autoreleasepool {
+             FrameTime *t = timeline + i;
+@@ -231,15 +193,11 @@
+                 drain();
+                 char hex[65];
+                 hashFrame(hex);
+-                printf("%u,%u,%u,%u,%s", i, t->episode, plans[t->episode].key, t->index, hex);
+-                project(plans[t->episode].motion.y[t->index]);
++                printf("%u,%u,%u,%u,%s\n", i, t->episode, plans[t->episode].key, t->index, hex);
+             }
+         }
+     drain();
+-    if (validating) {
+-        CFRelease(raw);
+-        return 0;
+-    }
++    if (validating) return 0;
+     double drained = CACurrentMediaTime();
+     recordedTime(timer, origin + (uint64_t)(scale * frames / 120.));
+     double end = CACurrentMediaTime();
