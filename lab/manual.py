@@ -309,7 +309,7 @@ def main():
     )
     opts = p.parse_args()
     opts.smooth |= opts.surface
-    opts.filter = opts.filter or ("settle" if opts.smooth else "paced")
+    opts.filter = opts.filter or ("extend" if opts.smooth else "paced")
     if opts.smooth:
         if (
             opts.floor
@@ -391,11 +391,13 @@ def execute(p, opts, personal, seconds, exe, display, out):
     source = "local" if personal else "flick" if opts.compare else "coast" if opts.scripted else "wheel"
     labels = ["raw", "glide"] if opts.compare or personal else ["raw" if opts.raw else "glide"]
     if opts.smooth:
-        labels = (
-            ["raw", "glide", "map", "surface"]
-            if opts.compare or personal
-            else ["surface" if opts.surface else "map"]
-        )
+        primary = "extended" if opts.filter == "extend" else "map"
+        labels = ["surface" if opts.surface else primary]
+        if opts.compare or personal:
+            labels = ["raw", "glide", "map"]
+            if opts.filter == "extend":
+                labels.append("extended")
+            labels.append("surface")
     if opts.floor:
         labels = ["glide", "floor"] if opts.compare or personal else ["floor"]
     if opts.on_demand:
@@ -477,16 +479,18 @@ def execute(p, opts, personal, seconds, exe, display, out):
         replay = personal and label != "capture"
         input_type = "replay" if replay else "wheel" if label == "capture" else source
         selected = (
-            ("worker" if opts.on_demand else "surface" if opts.surface else "map")
+            ("worker" if opts.on_demand else "surface" if opts.surface else primary)
             if opts.smooth and label == "capture"
             else label
         )
         edge = selected == "surface"
-        optimized = selected in ("map", "surface") or (opts.smooth and selected == "worker")
+        optimized = selected in ("map", "extended", "surface") or (opts.smooth and selected == "worker")
         if optimized:
             mode = "glide-map"
         use_four = metal4 and not edge and not (opts.smooth and selected == "raw")
         active_filter = "paced" if opts.smooth and selected == "glide" else opts.filter
+        if selected == "map" and opts.filter == "extend":
+            active_filter = "settle"
         flags = [
             "--driver",
             "surface" if edge else "demand" if selected == "worker" else "split",
@@ -520,7 +524,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
         if candidate:
             if opts.floor:
                 flags.append("--confirm-first")
-            if opts.retire_ms and (not opts.smooth or selected == "map"):
+            if opts.retire_ms and (not opts.smooth or selected in ("map", "extended")):
                 flags += ["--retire-ms", str(opts.retire_ms)]
             if opts.reuse_first:
                 flags.append("--reuse-first")
@@ -548,7 +552,10 @@ def execute(p, opts, personal, seconds, exe, display, out):
     lines = []
     trials = []
     for meta, zipped in records:
-        lines.append(meta["label"].upper())
+        tag = meta["label"].upper()
+        if "--filter" in meta["args"]:
+            tag += "    Momentum filter " + analyze.arg(meta["args"], "--filter", "")
+        lines.append(tag)
         lines.append(report(summaries[meta["label"]], meta, zipped))
         if opts.inspect_input:
             import wheel_fields

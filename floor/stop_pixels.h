@@ -2,17 +2,17 @@
 #import <CommonCrypto/CommonDigest.h>
 #include <limits.h>
 
-static Renderer *cardsForStops(unsigned w, unsigned h, DrawMode mode) {
-    return [[Renderer alloc] initWithWidth:w height:h mode:mode scenes:1 verify:NO cards:YES];
+static Renderer *rendererForStops(unsigned w, unsigned h, BOOL cards, DrawMode mode) {
+    return [[Renderer alloc] initWithWidth:w height:h mode:mode scenes:1 verify:NO cards:cards];
 }
 
-static void checkStops(void) {
+static void checkStops(BOOL cards) {
     if (@available(macOS 26.0, *)) {
-        const unsigned w = 1531, h = 961;
+        const unsigned w = cards ? 1531 : 1440, h = cards ? 961 : 900;
         const size_t n = (size_t)w * h * 4;
-        Renderer *integer = cardsForStops(w, h, Retained);
-        Renderer *linear = cardsForStops(w, h, GlideLinear);
-        Renderer *map = cardsForStops(w, h, GlideMap);
+        Renderer *integer = rendererForStops(w, h, cards, Retained);
+        Renderer *linear = rendererForStops(w, h, cards, GlideLinear);
+        Renderer *map = rendererForStops(w, h, cards, GlideMap);
         assert(integer && linear && map);
         MetalFour *linear4 = [[MetalFour alloc] initWithRenderer:linear layer:nil];
         MetalFour *map4 = [[MetalFour alloc] initWithRenderer:map layer:nil];
@@ -60,6 +60,7 @@ static void checkStops(void) {
                 int64_t num = 0, den = 0;
                 unsigned changed = 0;
                 int maximum = 0;
+                unsigned outliers = 0;
                 for (size_t j = 0; j < n; j++) {
                     const int slope = (int)b[j] - a[j];
                     const int delta = (int)out[j] - a[j];
@@ -69,8 +70,12 @@ static void checkStops(void) {
                     const int expected = (a[j] * (65536 - phase) + b[j] * phase + 32768) >> 16;
                     const int error = abs(expected - (int)out[j]);
                     if (error > maximum) maximum = error;
+                    if (error > 1) outliers++;
                 }
                 assert(den > 0);
+                if (outliers)
+                    fprintf(stderr, "Q16 %u has %u channels beyond one code value out of %zu (max %d)\n",
+                            position, outliers, n, maximum);
                 unsigned char digest[CC_SHA256_DIGEST_LENGTH];
                 assert(CC_SHA256(out, (CC_LONG)n, digest));
                 printf("%u,%zu,3,%lld,%lld,%d,%u,", position, n, (long long)num, (long long)den, maximum,

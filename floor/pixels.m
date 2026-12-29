@@ -120,9 +120,9 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
 #include "stop_pixels.h"
 
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "--stops")) {
+    if (argc == 2 && (!strcmp(argv[1], "--stops") || !strcmp(argv[1], "--stops-list"))) {
         @autoreleasepool {
-            checkStops();
+            checkStops(!strcmp(argv[1], "--stops"));
         }
         return 0;
     }

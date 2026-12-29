@@ -1,8 +1,25 @@
 # Dream Metal scroll lab for macOS
 
-Use the folder that contains this file. Glide, WheelProbe and Floor save their local results in `results/`. The linked kit is ready when `build/scroll` and `build/display` exist. To link a new copy on an Apple silicon Mac with the macOS 26 or later SDK and Python 3.9+, run `./link.sh`. Verify the transfer with `shasum -a 256 -c --quiet KIT.sha256`.
+Use the folder that contains this file. Smooth, Glide, WheelProbe and Floor save their local results in `results/`. The linked kit is ready when `build/scroll` and `build/display` exist. To link a new copy on an Apple silicon Mac with the macOS 26 or later SDK and Python 3.9+, run `./link.sh`. Verify the transfer with `shasum -a 256 -c --quiet KIT.sha256`.
 
-### Start with your fingers
+### Try the new renderer
+
+Open **Smooth.command**. Hold the pointer over the lower-right window, wait two seconds, then flick and let it stop. Test a reversal and catch a moving coast. This uses the indexed full-window Metal renderer with fractional motion on slow momentum. The visible page is a small, repeating test scene.
+
+For an equal-input comparison, use Terminal in this folder. Run the first command and scroll inside the window after warmup. Leave your fingers off the trackpad during the five automatic replays. The second command supplies a fixed 120 Hz card workload. The last two try a shorter coast and a lower-memory alternative interactively.
+
+```sh
+./Smooth.command --record-compare --power --seconds 12
+./Smooth.command --bench --power --cards
+./Smooth.command --filter settle --power
+./Smooth.command --surface --power
+```
+
+Each local report includes CPU time, peak and final footprint, app GPU durations where available, the process energy estimate, and whole-GPU readings when supported. The surface path reuses a Metal image across two Core Animation layers. Only its synchronized left edge has drawable timestamps. Keep it separate from the four full-window timings. Use the same desktop and no screen recording. The power estimate includes other apps.
+
+Open `Report.txt` or `Trace.html` in the newest results folder. The local `motion.csv` stores relative vertical offsets, phases and timestamps. Keep it private. Reuse it with `./Smooth.command --replay path/to/motion.csv --power`. No upload is needed. Fixed-window scores apply only to the built-in 120 Hz benchmark. A variable refresh laptop may use a different cadence. The optional `--on-demand 2` tries a lower-latency worker at a requested 120 Hz. The list missed more contact positions with that worker on one test display.
+
+### Inspect native input
 
 1. Open **Glide.command**. Keep the pointer over the lower-right list. Wait two seconds and flick. Try a slow turn, a medium turn, catching a coast and letting one end naturally. **Scroll.command** keeps the earlier integer scroll for comparison.
 2. Open **WheelProbe.command** and repeat the gestures. Leave the view unobscured. The probe captures relative input fields inside this view. It takes no screen recording. Open `Report.txt` in the printed folder. Inspect `Trace.html` for the frame sequence.

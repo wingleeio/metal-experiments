@@ -202,20 +202,31 @@ class LauncherTests(unittest.TestCase):
                 if driver == "surface":
                     self.assertEqual(mode, "glide-map")
                     case = "surface"
+                elif case == "map" and "extend" in args:
+                    case = "extended"
                 cases.append(case)
-                self.assertEqual("--metal4" in args, case in ("glide", "map"))
-                self.assertEqual("--confirm-first" in args, case in ("surface", "map"))
-                self.assertEqual("--cadence" in args, case == "map")
-                self.assertEqual("--reuse-first" in args, case == "map")
+                self.assertEqual("--metal4" in args, case in ("glide", "map", "extended"))
+                self.assertEqual("--confirm-first" in args, case in ("surface", "map", "extended"))
+                self.assertEqual("--cadence" in args, case in ("map", "extended"))
+                self.assertEqual("--reuse-first" in args, case in ("map", "extended"))
                 self.assertEqual("--filter" in args, case != "original")
                 if case != "original":
                     self.assertEqual(
-                        args[args.index("--filter") + 1], "paced" if case == "glide" else "settle"
+                        args[args.index("--filter") + 1],
+                        "paced" if case == "glide" else "settle" if case == "map" else "extend",
                     )
                 self.assertEqual(args[args.index("--width") + 1], "1531")
                 self.assertEqual(args[args.index("--height") + 1], "961")
                 self.assertEqual(args[args.index("--seconds") + 1], "13.0")
-                source = ROOT / "surface/data/contact1" / (case + "-01")
+                source = (
+                    ROOT
+                    / (
+                        "surface/stop/data/contact1"
+                        if case in ("extended", "surface")
+                        else "surface/data/contact1"
+                    )
+                    / (case + "-01")
+                )
                 Path(args[2]).write_bytes(gzip.decompress(source.with_suffix(".csv.gz").read_bytes()))
                 return subprocess.CompletedProcess(
                     args, 0, stdout=source.with_suffix(".json").read_text(), stderr=""
@@ -229,15 +240,15 @@ class LauncherTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 manual.main()
-            self.assertEqual(cases, ["original", "glide", "map", "surface"])
+            self.assertEqual(cases, ["original", "glide", "map", "extended", "surface"])
             (folder,) = [d for d in (root / "results").iterdir() if d.is_dir()]
-            for name, n in [("starts", 20), ("contact", 16), ("turns", 4)]:
+            for name, n in [("starts", 25), ("contact", 20), ("turns", 5)]:
                 with (folder / (name + ".csv")).open() as stream:
                     self.assertEqual(len(list(csv.DictReader(stream))), n)
             report = (folder / "Report.txt").read_text()
-            self.assertEqual(report.count("Exact stops 4/4"), 4)
+            self.assertEqual(report.count("Exact stops 4/4"), 5)
             self.assertEqual(report.count("Compositor GPU time unmeasured"), 1)
-            self.assertEqual(report.count("GPU work P99"), 3)
+            self.assertEqual(report.count("GPU work P99"), 4)
             self.assertTrue((folder / "Trace.html").is_file())
             edge = view.read_trial(folder / "surface-01.json")
             self.assertTrue(all(r.get("gpu") is None for r in edge["frames"]))

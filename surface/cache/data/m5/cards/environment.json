@@ -1,0 +1,23 @@
+{
+  "machine": "Apple M5 Max",
+  "os": "26.4",
+  "scene": "cards",
+  "motion": "fractional",
+  "sequence": "ILMWTSPIPSTWMLITMLPSWIWSPLMTI",
+  "sha256": {
+    "surface/cache/main.m": "73bd4a7b94520961f2b9c13e1ab45ebf73cad0510cf9eb7e8bee725fff4fa960",
+    "surface/cache/Bake.h": "cc791169f4041c9f2a761b1470e3a8863b453550b163db1f40dfd2883aa292b4",
+    "surface/cache/kernels.metal": "d8793cdad0a7c5436e29a58f40c30a49dada0f89f733dc3db876cacff264f250",
+    "surface/cache/build.sh": "ac46ce5d79ad48d18bcb11a59e4a2ace67437f0b7ebf1135c99be12bf2fbe140",
+    "surface/cache/run.py": "b260c1a0735af1b302af8df54b632ea77898232e50a04fd08e998934c22a8490",
+    "src/Renderer.m": "85828bbe27e2d90891670cc8b6d63f5b7392cdecb01b584152698211445f2e1b",
+    "src/Pack.c": "dc598bb9ee701acbecb6c12d6b365f07aafb18e7fdbb8e1f387ea1801c79497b",
+    "src/Metal4.m": "46fb4d4c795ed56056399af044bac2676c2c8225ad271f50e2d3440448505001",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "build/scroll.metallib": "ddff6aed0e2887d35ccea6e0ecb4c78518142a915615c3dc9466c41319ae7ddd",
+    "build/cache.metallib": "f08a8dc855ae9331dd98d03b7b8a49fd870cb468f5cf81d6211ba0048b459106",
+    "build/libscroll.a": "e96de5aba4f3a7af3ba07f7cf4ea096919ccc77573fe2189e45bfcdbfae6c4cc",
+    "build/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "build/cache": "a7d296d21814fbd54720a1291ec2dfbda0dc34cd0f3a58b991377c6b13573a61"
+  }
+}
