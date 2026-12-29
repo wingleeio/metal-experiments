@@ -92,3 +92,17 @@ typedef struct {
 enum { PaletteCount = PackRows + 1 };
 bool captureMap(ColorMap *map, const ScrollQuad *input, const uint32_t *palette, unsigned colors);
 bool recolor(const ColorMap *map, const ScrollQuad *input, uint32_t *palette);
+
+// A compute-only static group. Adjacent lines can share a run table.
+// A cell contains a palette index, a span index biased by 64, or a high
+// bit plus a line-relative offset to at most 32 individual owners.
+enum { GroupX = 32, LookupIndirect = 32768, LookupWidth = 8192, LookupLimit = 2 * 1024 * 1024 };
+typedef struct {
+    SpanScene source;
+    uint32_t lines[PackRows * PackHeight];
+    uint16_t owners[];
+} LookupScene;
+
+// Count first with a NULL destination. Return zero on an unsupported shape.
+// Capacity and the returned count are both in 16-bit words after the header.
+size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, uint32_t width);

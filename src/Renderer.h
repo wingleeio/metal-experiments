@@ -21,18 +21,19 @@ typedef enum {
     GlideEmpty,
     GlideCache,
     GlideCompute,
-    GlideBatches
+    GlideBatches,
+    GlideLookup
 } DrawMode;
 static inline bool colorCache(DrawMode m) {
     return m == GlideCache || m == GlideCompute;
 }
 static inline bool fractional(DrawMode m) {
     return m == Glide || m == GlideTrim || m == GlideLinear || m == GlideCompact || m == GlideSpans ||
-           m == GlideBatches || m == GlideEmpty || colorCache(m);
+           m == GlideBatches || m == GlideLookup || m == GlideEmpty || colorCache(m);
 }
 static inline bool foldBackground(DrawMode m) {
     return m == Packed || m == Trimmed || m == GlideTrim || m == GlideLinear || m == GlideCompact ||
-           m == GlideSpans || m == GlideBatches || m == GlideEmpty;
+           m == GlideSpans || m == GlideBatches || m == GlideLookup || m == GlideEmpty;
 }
 
 @interface Renderer : NSObject {

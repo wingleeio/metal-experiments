@@ -318,3 +318,42 @@ fragment half4 textFragment(TextVaryings in [[stage_in]], texture2d<half> atlas 
     half coverage = atlas.sample(s, floor(in.uv) + float2(0.5f, 0.5f + float(in.fraction))).r;
     return half4(fma(in.back, 1.0h - coverage, in.front * coverage), 1.0h);
 }
+
+// A compute-only alternative for a static group. No rendered backing strip.
+// All data after the fixed header is a tightly sized array of 16-bit owners.
+struct LookupScene {
+    SpanScene source;
+    uint lines[3072];
+};
+static_assert(sizeof(LookupScene) == 44616, "compute table ABI");
+
+kernel void lookupCompute(constant Viewport &v [[buffer(0)]],
+                          device const ushort *data [[buffer(1)]],
+                          texture2d<half> atlas [[texture(0)]],
+                          texture2d<half, access::write> output [[texture(1)]],
+                          uint2 p [[thread_position_in_grid]]) {
+    uint y = p.y + (v.offset & 65535u);
+    if (y >= 3072u) y -= 3072u;
+    device const LookupScene &scene = *reinterpret_cast<device const LookupScene *>(data);
+    device const ushort *line = data + sizeof(LookupScene) / sizeof(ushort) + scene.lines[y];
+    uint id = line[p.x / 32u];
+    if (id & 32768u) id = line[(id - 32768u) + (p.x & 31u)];
+    half3 rgb;
+    if (id < 64u) {
+        rgb = half3(as_type<uchar4>(scene.source.colors[id]).zyx) / 255.0h;
+    } else {
+        uint2 q = scene.source.quads[id - 64u];
+        half3 front = half3(as_type<uchar4>(scene.source.colors[q.x >> 26]).zyx) / 255.0h;
+        half3 back = half3(float3(as_type<uchar4>(scene.source.colors[(q.y >> 24) & 63]).zyx) / 255.0f);
+        half fraction = half(float(v.offset >> 16) / 65536.0f);
+        half coverage = q.y & (1u << 30) ? 1.0h - fraction : fraction;
+        if (q.y & (1u << 31)) {
+            int2 local = int2(p.x, y) - int2(q.x & 16383u, (q.x >> 14) & 4095u);
+            float2 uv = float2(local) + float2(q.y & 127u, (q.y >> 7) & 255u);
+            constexpr sampler s(coord::pixel, filter::linear, address::clamp_to_zero);
+            coverage = atlas.sample(s, uv + float2(0.5f, 0.5f + float(fraction)), level(0)).r;
+        }
+        rgb = fma(back, 1.0h - coverage, front * coverage);
+    }
+    output.write(half4(rgb, 1.0h), p);
+}

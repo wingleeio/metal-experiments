@@ -225,5 +225,31 @@
       "original": "--mode glide-linear --metal4",
       "opaque": "--mode glide-spans --metal4 --confirm-first"
     }
+  },
+  "lookup": {
+    "rounds": 4,
+    "warmup": 1.7,
+    "seconds": 8.5,
+    "seed": 419200,
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --confirm-first --screen 1",
+    "cases": {
+      "opaque": "--mode glide-spans",
+      "lookup": "--mode glide-lookup",
+      "linear": "--mode glide-linear",
+      "opaque4": "--mode glide-spans --metal4"
+    }
+  },
+  "contact": {
+    "rounds": 4,
+    "warmup": 2,
+    "seconds": 13,
+    "seed": 419421,
+    "base": "--input replay --replay-motion lab/fixtures/continuous.csv --filter paced --confirm-first --screen 1 --cards --width 1531 --height 961",
+    "cases": {
+      "opaque": "--mode glide-spans",
+      "lookup": "--mode glide-lookup",
+      "linear": "--mode glide-linear",
+      "opaque4": "--mode glide-spans --metal4"
+    }
   }
 }

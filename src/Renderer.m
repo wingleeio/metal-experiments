@@ -181,10 +181,16 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
                          : m == GlideLinear  ? @"linear"
                          : fractional(m)     ? @"glide"
                                              : @"glyph";
-        glyphs = makePipeline(device, lib, name, m != GlideSpans && m != GlideBatches);
+        if (m == GlideLookup) {
+            check(!verify && n == 1 && w <= LookupWidth, @"static lookup layout", nil);
+            compute = [device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"lookupCompute"]
+                                                            error:&err];
+            check(compute && compute.maxTotalThreadsPerThreadgroup >= 128, @"lookup compute pipeline", err);
+        } else
+            glyphs = makePipeline(device, lib, name, m != GlideSpans && m != GlideBatches);
         if (m == GlideBatches) fills = makePipeline(device, lib, @"fill", NO);
         bool used[PackCells] = {false};
-        bool tight = n == 1 && (m == GlideCompact || m == GlideSpans || m == GlideBatches);
+        bool tight = n == 1 && (m == GlideLookup || m == GlideCompact || m == GlideSpans || m == GlideBatches);
         if (tight) {
             ScrollQuad initial[COUNT * QUADS];
             check((cards ? scroll_glide_cards : scroll_rows)(initial, COUNT * QUADS, width, 0, 0),
@@ -199,13 +205,26 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
         }
         atlas = coverage(device, foldBackground(m) ? boxes : NULL,
                          m == GlideLinear || m == GlideSpans || m == GlideBatches || m == GlideCompact ||
-                             m == GlideEmpty,
+                             m == GlideLookup || m == GlideEmpty,
                          tight ? used : NULL);
         if (n > 1 && (m == GlideSpans || m == GlideBatches)) {
             paintStorage = [NSMutableData dataWithLength:sizeof(ColorMap)];
             paintMap = paintStorage.mutableBytes;
         }
-        if (m != Rebuild || verify) {
+        if (m == GlideLookup) {
+            ScrollQuad initial[COUNT * QUADS];
+            SpanScene compiled = {0};
+            uint8_t scratch[SpanScratch];
+            check((cards ? scroll_glide_cards : scroll_rows)(initial, COUNT * QUADS, width, 0, 0) &&
+                      spanScene(&compiled, initial, boxes, width, scratch, sizeof(scratch)),
+                  @"lookup spans", nil);
+            size_t words = lookupScene(NULL, 0, &compiled, width);
+            check(words > 0, @"lookup bounds", nil);
+            scenes[0] = [device newBufferWithLength:sizeof(LookupScene) + words * sizeof(uint16_t)
+                                            options:MTLResourceStorageModeShared];
+            check(scenes[0] && lookupScene(scenes[0].contents, words, &compiled, width) == words,
+                  @"lookup index", nil);
+        } else if (m != Rebuild || verify) {
             for (unsigned i = 0; i < n; ++i) {
                 NSUInteger length = (m == Packed || m == GlideCompact) ? sizeof(PackedScene)
                                     : m == GlideBatches                ? sizeof(BatchScene)
@@ -263,7 +282,7 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
     return self;
 }
 - (BOOL)prepareScene:(unsigned)i generation:(uint32_t)generation {
-    if (i >= sceneCount || !scenes[i]) return NO;
+    if (mode == GlideLookup || i >= sceneCount || !scenes[i]) return NO;
     ScrollQuad temp[COUNT * QUADS];
     ScrollQuad *dst = (packed[i] || spans[i] || batches[i]) ? temp : scenes[i].contents;
     bool (*prepare)(ScrollQuad *, size_t, uint32_t, uint32_t, uint32_t) =
@@ -318,6 +337,14 @@ static void checkRows(const unsigned char *data, unsigned width, unsigned height
           slot:(unsigned)slot
           mode:(DrawMode)kind {
     ScrollView v = {width, (uint32_t)target.height, fractional(kind) ? offset : offset % PERIOD, COUNT};
+    if (kind == GlideLookup) {
+        if (scene || !compute || !atlas || !scenes[0] || !target) return NO;
+        id<MTLComputeCommandEncoder> encoder = [cmd computeCommandEncoder];
+        if (!encoder) return NO;
+        scroll_lookup(address(encoder), address(compute), address(scenes[0]), address(atlas), address(target),
+                      v);
+        return YES;
+    }
     if (kind == GlideCompute) {
         id<MTLComputeCommandEncoder> encoder = [cmd computeCommandEncoder];
         if (!encoder || !compute || !strip || !target) return NO;

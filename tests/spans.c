@@ -1,6 +1,7 @@
 #include "Pack.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum { W = 1440, N = PackRows * PackPerRow };
@@ -36,6 +37,37 @@ static void checkCounts(const uint16_t *prefix) {
         assert((fractionalCount(prefix, p | 0xffff0000u, 3072) & ~PackedFlag) ==
                (unsigned)(prefix[32] + prefix[k + 1] - prefix[k]));
     }
+}
+
+// Decode all lines, including the last partial cell. No owner lookup may
+// point outside the allocated table, palette or reconstructed geometry.
+static void checkLookup(const SpanScene *s) {
+    size_t n = lookupScene(NULL, 0, s, W);
+    assert(n && n < LookupLimit);
+    LookupScene *a = malloc(sizeof(*a) + n * sizeof(uint16_t));
+    assert(a && !lookupScene(a, n - 1, s, W));
+    assert(n == lookupScene(a, n, s, W));
+    assert(!lookupScene(NULL, 0, s, LookupWidth + 1));
+    for (unsigned y = 0; y < PackRows * PackHeight; y++) {
+        size_t line = a->lines[y];
+        for (unsigned x = 0; x < W; x++) {
+            assert(line + x / GroupX < n);
+            unsigned id = a->owners[line + x / GroupX];
+            if (id >= LookupIndirect) {
+                size_t pos = line + id - LookupIndirect + x % GroupX;
+                assert(pos < n);
+                id = a->owners[pos];
+            }
+            if (id < 64)
+                assert(id < s->prefix[PaletteCount]);
+            else {
+                unsigned row = y / PackHeight;
+                assert(id - 64 >= s->prefix[row] && id - 64 < s->prefix[row + 1]);
+                assert(s->quads[id - 64].extent & (PackedFlag | (1u << 23)));
+            }
+        }
+    }
+    free(a);
 }
 
 int main(void) {
@@ -93,6 +125,7 @@ int main(void) {
                 assert(!memcmp(&batches.quads[index], &spans.quads[n], sizeof(PackedQuad)));
             }
             if (!gen) {
+                checkLookup(&spans);
                 checkCounts(batches.fill);
                 checkCounts(batches.mask);
                 for (unsigned y = 0; y < 3072; y++) {

@@ -21,6 +21,8 @@ NAMES = dict(zip(KEYS + "I", ["linear", "compact", "opaque", "cached", "compute"
 PAIRED = "I" + "LSISLI" * 6
 MATERIALS = "I" + "SBIBSI" * 6
 NAMES["B"] = "batches"
+LOOKUP = "I" + "STITSI" * 6
+NAMES["T"] = "lookup"
 ORDER = [0, 1, 5, 2, 4, 3]
 SCHEDULE = "I" + "".join(
     "".join(KEYS[(k + i) % len(KEYS)] for k in ORDER) + "I" for i in range(len(KEYS))
@@ -87,7 +89,7 @@ def summarize(folder):
     meta = json.loads((folder / "manifest.json").read_text())
     schedule = meta["schedule"]
     assert (
-        schedule in (SCHEDULE, PAIRED, MATERIALS)
+        schedule in (SCHEDULE, PAIRED, MATERIALS, LOOKUP)
         and not meta["exit_status"]
         and not meta["meter_status"]
     )
@@ -174,12 +176,18 @@ if __name__ == "__main__":
     kind.add_argument(
         "--materials", action="store_true", help="12 adjacent pairs of one versus two draw calls"
     )
+    kind.add_argument(
+        "--lookup", action="store_true", help="12 adjacent pairs of opaque render and compute"
+    )
     kind.add_argument("--paired", action="store_true", help="12 adjacent linear and opaque pairs")
     p.add_argument("--scene", choices=("list", "cards"), default="list")
     a = p.parse_args()
     if a.measure:
         run(
-            a.folder, a.scene, a.measure, MATERIALS if a.materials else PAIRED if a.paired else SCHEDULE
+            a.folder,
+            a.scene,
+            a.measure,
+            LOOKUP if a.lookup else MATERIALS if a.materials else PAIRED if a.paired else SCHEDULE,
         )
     tables = summarize(a.folder)
     for key, rows in tables.items():

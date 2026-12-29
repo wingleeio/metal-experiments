@@ -351,3 +351,70 @@ bool recolor(const ColorMap *map, const ScrollQuad *input, uint32_t *colors) {
     memcpy(colors, proposed, map->count * sizeof(*colors));
     return true;
 }
+
+_Static_assert(offsetof(LookupScene, owners) == 44616, "compute table ABI");
+typedef struct {
+    uint16_t x, y, w, h, value;
+} Range;
+
+static Range rangeOf(const PackedQuad q, unsigned id) {
+    bool mask = (q.extent & PackedFlag) != 0;
+    unsigned y = (q.position >> 14) & 4095;
+    unsigned width = mask ? ((q.extent >> 15) & 15) + 1 : q.extent & 65535;
+    unsigned height = mask ? ((q.extent >> 19) & 31) + 2 : (q.extent >> 16) & 127;
+    unsigned value = mask || (q.extent & (1u << 23)) ? 64 + id : q.position >> 26;
+    return (Range){q.position & 16383, y - (unsigned)mask, width, height, value};
+}
+
+size_t lookupScene(LookupScene *dest, size_t capacity, const SpanScene *source, uint32_t width) {
+    if (!width || width > LookupWidth || !source || source->prefix[0] || source->prefix[PackRows] > SpanLimit)
+        return 0;
+    if (!dest) capacity = LookupLimit;
+    if (capacity > LookupLimit) capacity = LookupLimit;
+    if (dest) memcpy(&dest->source, source, sizeof(*source));
+    uint16_t owner[LookupWidth];
+    const size_t groups = (width + GroupX - 1) / GroupX;
+    size_t used = 0;
+    for (unsigned row = 0; row < PackRows; ++row) {
+        const unsigned first = source->prefix[row], last = source->prefix[row + 1];
+        if (last < first || last > SpanLimit) return 0;
+        const unsigned base = row * PackHeight;
+        bool boundary[PackHeight + 1] = {true};
+        for (unsigned i = first; i < last; ++i) {
+            Range r = rangeOf(source->quads[i], i);
+            if (!r.w || !r.h || r.x + r.w > width || r.y < base || r.y + r.h > base + PackHeight) return 0;
+            boundary[r.y - base] = boundary[r.y + r.h - base] = true;
+        }
+        size_t start = 0;
+        for (unsigned j = 0; j < PackHeight; ++j) {
+            unsigned y = base + j;
+            if (boundary[j]) {
+                start = used;
+                if (groups > capacity - used) return 0;
+                used += groups;
+                memset(owner, 0, width * sizeof(*owner));
+                // Respect source paint order, including edge corrections over
+                // solid interiors. The final compute kernel writes each pixel once.
+                for (unsigned i = first; i < last; ++i) {
+                    Range r = rangeOf(source->quads[i], i);
+                    if (y < r.y || y >= r.y + r.h) continue;
+                    for (unsigned x = r.x; x < r.x + r.w; ++x)
+                        owner[x] = r.value;
+                }
+                for (unsigned x = 0; x < width; x += GroupX) {
+                    unsigned count = width - x < GroupX ? width - x : GroupX;
+                    uint16_t value = owner[x];
+                    if (memcmp(owner + x, owner + x + 1, (count - 1) * sizeof(*owner))) {
+                        if (used - start >= LookupIndirect || count > capacity - used) return 0;
+                        value = (uint16_t)(LookupIndirect + (used - start));
+                        if (dest) memcpy(dest->owners + used, owner + x, count * sizeof(*owner));
+                        used += count;
+                    }
+                    if (dest) dest->owners[start + x / GroupX] = value;
+                }
+            }
+            if (dest) dest->lines[y] = (uint32_t)start;
+        }
+    }
+    return used;
+}

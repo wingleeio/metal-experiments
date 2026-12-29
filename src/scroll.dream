@@ -332,6 +332,7 @@ objc! {
         fn setComputePipelineState(self, state: view MTLComputePipelineState)
         fn setBytes(self, bytes: ptr<u8>, length: usize, atIndex: usize)
         fn setTexture(self, texture: view MTLTexture, atIndex: usize)
+        fn setBuffer(self, buffer: view MTLBuffer, offset: usize, atIndex: usize)
         fn dispatchThreads(self, threads: Grid, threadsPerThreadgroup: Grid)
         fn endEncoding(self)
     }
@@ -349,6 +350,28 @@ pub foreign fn scroll_compute(
     let e = int_to_ptr<MTLComputeCommandEncoder>(encoder).peek()
     e.setComputePipelineState(int_to_ptr<MTLComputePipelineState>(pipeline).peek())
     e.setBytes(addr_of(params).cast<u8>(), size_of<ScrollView>(), 0)
+    e.setTexture(int_to_ptr<MTLTexture>(source).peek(), 0)
+    e.setTexture(int_to_ptr<MTLTexture>(target).peek(), 1)
+    let grid = Grid { width: params.width as usize, height: params.height as usize, depth: 1 }
+    e.dispatchThreads(grid, Grid { width: 32, height: 4, depth: 1 })
+    e.endEncoding()
+}
+
+// One native-size dispatch directly from the static line index and glyph atlas.
+pub foreign fn scroll_lookup(
+    encoder: usize,
+    pipeline: usize,
+    table: usize,
+    source: usize,
+    target: usize,
+    params: ScrollView
+)
+    needs Foreign
+{
+    let e = int_to_ptr<MTLComputeCommandEncoder>(encoder).peek()
+    e.setComputePipelineState(int_to_ptr<MTLComputePipelineState>(pipeline).peek())
+    e.setBytes(addr_of(params).cast<u8>(), size_of<ScrollView>(), 0)
+    e.setBuffer(int_to_ptr<MTLBuffer>(table).peek(), 0, 1)
     e.setTexture(int_to_ptr<MTLTexture>(source).peek(), 0)
     e.setTexture(int_to_ptr<MTLTexture>(target).peek(), 1)
     let grid = Grid { width: params.width as usize, height: params.height as usize, depth: 1 }

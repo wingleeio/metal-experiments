@@ -28,10 +28,15 @@ static void measure(int trial, const char *path) {
     BOOL modern = strchr(path, '4') != NULL;
     BOOL noop = !strcmp(path, "noop"), transfer = !strcmp(path, "transfer");
     BOOL clear = !strncmp(path, "clear", 5), compute = !strcmp(path, "compute");
+    BOOL lookup = !strcmp(path, "lookup");
     BOOL cache = !strcmp(path, "cached");
     BOOL single = !strcmp(path, "clear1");
-    assert(noop || transfer || clear || compute || cache || !strncmp(path, "opaque", 6));
-    DrawMode mode = clear ? GlideEmpty : compute ? GlideCompute : cache ? GlideCache : GlideSpans;
+    assert(lookup || noop || transfer || clear || compute || cache || !strncmp(path, "opaque", 6));
+    DrawMode mode = lookup    ? GlideLookup
+                    : clear   ? GlideEmpty
+                    : compute ? GlideCompute
+                    : cache   ? GlideCache
+                              : GlideSpans;
     const unsigned w = 1440, h = 900;
     id<MTLDevice> gpu = MTLCreateSystemDefaultDevice();
     assert(gpu);
@@ -50,7 +55,7 @@ static void measure(int trial, const char *path) {
                                                                   height:h
                                                                mipmapped:NO];
             d.storageMode = MTLStorageModePrivate;
-            d.usage = compute ? MTLTextureUsageShaderWrite : MTLTextureUsageRenderTarget;
+            d.usage = (compute || lookup) ? MTLTextureUsageShaderWrite : MTLTextureUsageRenderTarget;
             target = [gpu newTextureWithDescriptor:d];
             assert(target);
         }

@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+
+static BOOL lookup;
 
 static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_t *bytes, unsigned slot) {
     @autoreleasepool {
@@ -28,8 +31,9 @@ static void readImage(Renderer *r, id four, id<MTLTexture> t, unsigned y, uint8_
 }
 
 static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
-    const DrawMode modes[] = {GlideCompact, GlideSpans, GlideBatches};
-    const char *names[] = {"compact", "opaque", "batches"};
+    if (lookup) changing = NO;
+    const DrawMode modes[] = {GlideCompact, GlideSpans, GlideBatches, GlideLookup};
+    const char *names[] = {"compact", "opaque", "batches", "lookup"};
     Renderer *ref = [[Renderer alloc] initWithWidth:width
                                              height:height
                                                mode:GlideLinear
@@ -41,7 +45,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                                                                                 height:height
                                                                              mipmapped:NO];
     d.storageMode = MTLStorageModeShared;
-    d.usage = MTLTextureUsageRenderTarget;
+    d.usage = MTLTextureUsageRenderTarget | (lookup ? MTLTextureUsageShaderWrite : 0);
     id<MTLTexture> t = [ref->device newTextureWithDescriptor:d];
     size_t bytes = (size_t)width * height * 4;
     uint8_t *a = malloc(bytes), *b = malloc(bytes);
@@ -54,6 +58,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     static_assert(sizeof(offsets) == sizeof(phases), "paired offsets");
     for (unsigned k = 0; k < sizeof(modes) / sizeof(*modes); k++)
         @autoreleasepool {
+            if ((modes[k] == GlideLookup) != lookup) continue;
             Renderer *candidate = [[Renderer alloc] initWithWidth:width
                                                            height:height
                                                              mode:modes[k]
@@ -62,7 +67,7 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
                                                             cards:cards];
             id modern = nil;
             if (@available(macOS 26.0, *)) {
-                if ([ref->device supportsFamily:MTLGPUFamilyMetal4]) {
+                if (!lookup && [ref->device supportsFamily:MTLGPUFamilyMetal4]) {
                     modern = [[MetalFour alloc] initWithRenderer:candidate layer:nil];
                     assert(modern);
                     if (!changing) [(MetalFour *)modern pinScene];
@@ -107,7 +112,9 @@ static void exact(unsigned width, unsigned height, BOOL cards, BOOL changing) {
     free(b);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--lookup"))) return 2;
+    lookup = argc == 2;
     puts("width,height,cards,changing,path,metal4,content_bytes,bytes_compared,mismatches");
     @autoreleasepool {
         exact(800, 3072, NO, NO);
