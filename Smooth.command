@@ -10,13 +10,13 @@ case "${1-}" in
         if [ "${1-}" = "--relay" ]; then
             shift
             variant=demo
-            if [ "${1-}" = "--guarded" ] || [ "${1-}" = "--bounded" ]; then
+            if [ "${1-}" = "--guarded" ] || [ "${1-}" = "--bounded" ] || [ "${1-}" = "--cadence" ] || [ "${1-}" = "--page" ]; then
                 variant="${1#--}"
                 shift
                 set -- --on-input "$@"
             fi
             if [ ! -x "build/relay/$variant" ] || [ ! -f build/relay/scroll.metallib ]; then
-                echo "The handoff comparison needs a source checkout. Build with ./surface/tile/build.sh and ./surface/relay/application.sh." >&2
+                echo "The handoff comparison needs a source checkout. Build with ./surface/tile/build.sh then ./surface/relay/application.sh for the original comparison. Use ./engine/entry/application.sh for --cadence or ./engine/page/build.sh for --page." >&2
                 exit 2
             fi
             exec "build/relay/$variant" --live "$@"
@@ -29,6 +29,8 @@ case "${1-}" in
         echo "The source checkout adds --live --relay [--on-input] [--compact-page] [--manual] [--screen N] [--list] for 120 Hz."
         echo "Put --guarded immediately after --relay for the revised on-input timing on full-width cards."
         echo "Use --bounded in that position for the shorter 120 Hz ending with the same guarded input."
+        echo "Use --cadence there for the tested dense-momentum rule and bounded ending."
+        echo "Use --page there for the same cadence rule with direct immutable surface preparation."
         echo "The --on-input option can install known movement before the next callback."
         echo "The --compact-page option uses the 10.89 MiB cache on the tested cards. Other layouts use the full page."
         echo "Space switches manual and automatic movement. Esc closes the relay window."
