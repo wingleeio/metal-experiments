@@ -1,0 +1,4 @@
+mode,cases,images,integer,bad_integer,over_one,over_004,reversals,repeats,same_as_manual,max_byte,worst_px,max_end_px,median_mutation_us
+M,81,949,261,0,0,0,0,0,,1,0.002567,0.0,97.791666
+K,81,949,261,0,0,0,0,0,949,1,0.002567,0.0,42.250002
+I,81,243,168,0,0,0,,,,1,0.002327,0.0,

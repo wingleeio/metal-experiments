@@ -20,6 +20,8 @@ xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/long.c -o "$OUT/lon
 "$OUT/long"
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/finish.c -o "$OUT/finish-tests"
 "$OUT/finish-tests"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/coast tests/coast_plan.c -o "$OUT/coast-plan-tests"
+"$OUT/coast-plan-tests"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561

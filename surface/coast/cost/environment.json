@@ -1,0 +1,353 @@
+{
+  "images": {
+    "cards-K.images.csv": "2102d7314da16319d8b5baf893f17c383fbd019d8af7f19773781a82b04441fe",
+    "cards-M.images.csv": "2102d7314da16319d8b5baf893f17c383fbd019d8af7f19773781a82b04441fe",
+    "list-K.images.csv": "a5345b98d9320186a3457f7aeee05ff710fa1a4f08996cc23043959883aef82b",
+    "list-M.images.csv": "a5345b98d9320186a3457f7aeee05ff710fa1a4f08996cc23043959883aef82b",
+    "wide-K.images.csv": "6528e0259bf09fcc3b82f079026662c1f11de547605fe837a21b53a1feeb5ee8",
+    "wide-M.images.csv": "6528e0259bf09fcc3b82f079026662c1f11de547605fe837a21b53a1feeb5ee8"
+  },
+  "inputs": {
+    "cards": "9bb36c8916506be8e6c96a29fc41af6313fc02f88b964829ae123b0449dbeca0",
+    "list": "6d0f69171c08c76a33874682bd6205364dbf4439cb059bb5df9ecf809fa196a2",
+    "wide": "bff13edec09e3313e08fe0b4e7a15fc85a95102e8335f2770a5ec02f10dedfcc"
+  },
+  "machine": "Apple M5 Max",
+  "meter_sha256": "f26cf35980d9bad1ea9e30c500a06946076ced93977613f71da62c35123923fb",
+  "meter_status": 0,
+  "order": [
+    [
+      1,
+      "cards",
+      "M"
+    ],
+    [
+      1,
+      "cards",
+      "K"
+    ],
+    [
+      1,
+      "list",
+      "K"
+    ],
+    [
+      1,
+      "list",
+      "M"
+    ],
+    [
+      1,
+      "wide",
+      "M"
+    ],
+    [
+      1,
+      "wide",
+      "K"
+    ],
+    [
+      2,
+      "list",
+      "M"
+    ],
+    [
+      2,
+      "list",
+      "K"
+    ],
+    [
+      2,
+      "wide",
+      "K"
+    ],
+    [
+      2,
+      "wide",
+      "M"
+    ],
+    [
+      2,
+      "cards",
+      "K"
+    ],
+    [
+      2,
+      "cards",
+      "M"
+    ],
+    [
+      3,
+      "wide",
+      "M"
+    ],
+    [
+      3,
+      "wide",
+      "K"
+    ],
+    [
+      3,
+      "cards",
+      "M"
+    ],
+    [
+      3,
+      "cards",
+      "K"
+    ],
+    [
+      3,
+      "list",
+      "K"
+    ],
+    [
+      3,
+      "list",
+      "M"
+    ],
+    [
+      4,
+      "cards",
+      "K"
+    ],
+    [
+      4,
+      "cards",
+      "M"
+    ],
+    [
+      4,
+      "list",
+      "M"
+    ],
+    [
+      4,
+      "list",
+      "K"
+    ],
+    [
+      4,
+      "wide",
+      "K"
+    ],
+    [
+      4,
+      "wide",
+      "M"
+    ],
+    [
+      5,
+      "list",
+      "K"
+    ],
+    [
+      5,
+      "list",
+      "M"
+    ],
+    [
+      5,
+      "wide",
+      "M"
+    ],
+    [
+      5,
+      "wide",
+      "K"
+    ],
+    [
+      5,
+      "cards",
+      "M"
+    ],
+    [
+      5,
+      "cards",
+      "K"
+    ],
+    [
+      6,
+      "wide",
+      "K"
+    ],
+    [
+      6,
+      "wide",
+      "M"
+    ],
+    [
+      6,
+      "cards",
+      "K"
+    ],
+    [
+      6,
+      "cards",
+      "M"
+    ],
+    [
+      6,
+      "list",
+      "M"
+    ],
+    [
+      6,
+      "list",
+      "K"
+    ],
+    [
+      7,
+      "cards",
+      "M"
+    ],
+    [
+      7,
+      "cards",
+      "K"
+    ],
+    [
+      7,
+      "list",
+      "K"
+    ],
+    [
+      7,
+      "list",
+      "M"
+    ],
+    [
+      7,
+      "wide",
+      "M"
+    ],
+    [
+      7,
+      "wide",
+      "K"
+    ],
+    [
+      8,
+      "list",
+      "M"
+    ],
+    [
+      8,
+      "list",
+      "K"
+    ],
+    [
+      8,
+      "wide",
+      "K"
+    ],
+    [
+      8,
+      "wide",
+      "M"
+    ],
+    [
+      8,
+      "cards",
+      "K"
+    ],
+    [
+      8,
+      "cards",
+      "M"
+    ]
+  ],
+  "os": "26.4",
+  "samples": {
+    "cards": "0a271513eedfccf1885b7899b8dee61066217d5f7a3c7fca90b3c9f038f77921",
+    "edge": "0b6fd03c6194341b01c5e17b93520b02fbef333ea799ed5b061004de191716c5",
+    "list": "2ea1702fef9d3f20e02665cef6a1c519df5b7313a755768db9e17a49e5f3c551"
+  },
+  "shapes": [
+    [
+      32,
+      4
+    ],
+    [
+      8,
+      16
+    ],
+    [
+      16,
+      8
+    ],
+    [
+      64,
+      2
+    ],
+    [
+      8,
+      32
+    ],
+    [
+      16,
+      16
+    ],
+    [
+      32,
+      8
+    ],
+    [
+      64,
+      4
+    ],
+    [
+      16,
+      4
+    ],
+    [
+      32,
+      2
+    ]
+  ],
+  "source": {
+    "build/coast-bench": "f1efed77baab620df60a8f7d325c8feb4fc1b123fd3abdbbff989aeaef59701a",
+    "build/libscroll.a": "e96de5aba4f3a7af3ba07f7cf4ea096919ccc77573fe2189e45bfcdbfae6c4cc",
+    "build/scroll.h": "62aaec35206e75ef279bc07a70e07c445398182412be3d139e63aef80243fed6",
+    "build/scroll.metallib": "82cea63e8f5b93f759fdf44feb88ae98d42c1cf13598ae90fe1f44749bb0e803",
+    "build/tile/energy": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+    "lab/energy.m": "caeac9ad2b0ed9e6b1f70cdd6616331b8c6f4d675a9a5762da8698f36dc212ff",
+    "src/Glide.h": "69f5b29f8e3999a2180cab5ca390ae71365f2157661114df3e4054b7e00c2766",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Metal4.m": "f95c25f18bb16ea19d4913ce663ce41689f06f5b0913df40686ff9d9595373eb",
+    "src/Pack.c": "577ba3511193e4637011b69bff7f55836016849895fa20c278b442380d883db4",
+    "src/Pack.h": "758af0464d699228830b7d946d3afd3feda758ab38e63fcf474c594333a40bd8",
+    "src/Renderer.h": "8c8d7bf3dd77e80cc04597c921d4b653314a5c8e127965be395c59cb6df625e7",
+    "src/Renderer.m": "9bf3c194d491a052371533ccc429d3316ff94f95c379ebe8af88e982457d85a9",
+    "src/Surface.h": "eef0a325aa49f69e13a3817b0c3cc4c9fd1dd525eef78fe42ec5d98332d40840",
+    "src/Trace.h": "c8e48ae2df3edbae05c465bf2eb894081a841a5f1627da681ca0cde15f029434",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/scroll.dream": "d6d61e1f57de288511fac48253adac49a32b18a8be2257edd4c5529e95863647",
+    "src/scroll.metal": "389cc987f225c5ea444bd1c97bf2f64227eab4a164e4049e1f2de9107ed08c1a",
+    "surface/coast/COST.md": "5401751415420671cab9c56bfb987196cf502d8b0f4634c5623679e417404851",
+    "surface/coast/Coast.h": "eed1c7bfa5486366fc1f5fa89dfdc5a2de7872c4ffbd0153d69d7bb9fe0ebfe4",
+    "surface/coast/Layer.h": "4ea5d1f71e53e65dfe2eefc41da4b27baeb6593789234442ee7d997905f132c1",
+    "surface/coast/NOMINAL.md": "e764e0a1f2dbb97237d07d002c640eaa4b1a68dfd9539be46c7db8ce0de56716",
+    "surface/coast/PLAN.md": "a2bf234107e44c133c23a16fa19bad8926ab3a2df68e647cfd63b230ffc89d04",
+    "surface/coast/audit.py": "d621c1d16250372633f2f855561cee5d19c07bd76bd15845fcb7224ca9370878",
+    "surface/coast/bench.m": "039b23c3644b2bb553d6a9885f6e6d887ab93373a61f95e21b62d471b5697b76",
+    "surface/coast/bench.sh": "9168ea1434d99653c6cdc1add0cd627bfa78d06322e23b75216c70be4270c0bf",
+    "surface/coast/build.sh": "1153ab62db7d6557ea3bc90d7aae02bb89c8691d8ded2ae3ed589b8652ddb606",
+    "surface/coast/capture.py": "1f88a4a8ade9a708184060b27a0de25108fc6a8c232f837513ff51fe6885461b",
+    "surface/coast/check.py": "f7d413a01c76f0b4311822300d8c3594970d906b6649990c3f32785422be9ec9",
+    "surface/coast/cost.py": "d55432b742438302ea6f30d60ddc5eef81051b24b28cb941330258491e331ce0",
+    "surface/coast/data/cards.csv": "b82201cc18879e14c4afaf1464ddd5efc53e796bd0406620c94b11999f9d13b0",
+    "surface/coast/data/cards.txt": "884f7a8f8873bb7d687dfa493b08abe80bfed0157f906133bdb7ee40b229c348",
+    "surface/coast/data/list.csv": "9c47f9848e89993597776875718e8a1e5f953ab5f4ce4b8611d9b1390fb90824",
+    "surface/coast/data/list.txt": "8d2592e85cf46879ac3a2c75665f88ab6587971bcc42a99f0d3e69ae74d4dedc",
+    "surface/coast/data/plans.csv": "0da9de6b8eea4b1e6944bcbb604960b663670c03223b594ff080882faa3e5781",
+    "surface/coast/data/wide.csv": "b9e9f1ee5df0df2b590c05498e0d4b7afc69352d190c7f6ebfb01638f22f84c3",
+    "surface/coast/data/wide.txt": "925bf177c5b4262ae4df3f05babc2e29072ee5792866c4be281b962165d5c828",
+    "surface/coast/pixels.m": "294de8f041c769768e705736b01705348bfe5ff15a9d6110d291f83a0f7e115b",
+    "surface/coast/plan.c": "3a3065f28ae36bc3416813521c0cd1cab62bb6074126ecdb2959842d93a0c678",
+    "surface/finish/experimental.h": "276d1034c81b2ef13c91f6cc2b9cb5593954d26580fa756eec8a5803ec42fe79",
+    "surface/finish/replay.c": "22368d47bfecadb29f74c384865eaea035b235f1f8c10d010a4fa6248e9538ac",
+    "surface/finish/replay.py": "424dcd436d6c0d2b6085990ecfcd23e88ad2b1e40cb4170ab2d498ebfbad13f8",
+    "surface/tile/search.py": "4f0118824df96164becd58257d9dc34b0b10cf12ed0038bc683ae44c38091212"
+  }
+}

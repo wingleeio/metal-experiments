@@ -4,6 +4,12 @@
 
 The [taper](../../src/Glide.h) keeps the first and last increments at 10% of a small remaining distance, then redistributes the middle 80% across three periods. This brings the 80.9 ms stop to **72.5 ms on its recorded schedule**. A different stop now determines the maximum of 76.8 ms. Resolving the remaining gap to the integer renderer requires earlier first presentation as well as changes to the final movement.
 
+## Which part is still reducible?
+
+For the first card stop, the final event adds 2.0 physical pixels. Without predicting that input, capping each nominal step at 0.4 px requires at least five changed images. The first positive opportunity is at 35.14 ms. Four more 120 Hz intervals give a lower bound of 68.48 ms. Requiring a last increment no larger than 0.2 px as well gives a minimum of six images, because four increments of 0.4 plus 0.2 can spend only 1.8 px. The actual six-step response already reaches this 76.81 ms bound on that schedule. The limits here are design choices in continuous geometry. The measured byte projections vary slightly after rounding.
+
+Even allowing an immediate jump, the fourth end cannot finish before its first positive opportunity at 39.22 ms. The old 32.2 ms figure is the slowest of **another renderer's** four actual stops, with a different presentation schedule. It is wrong to add a faster submission time measured in a private texture to the old display times and report that as a new stop. The [retained ending](../coast/README.md) tests how to remove repeated application work after the first sample while keeping the same geometry.
+
 ## Matched visual results
 
 Every row below uses the same archived input and timing opportunities. Only the first row has actual presentation feedback for these images. The point of the comparison is to identify changes attributable to the code. It does not establish how a new window session will present. The [four direct stops](data/stops.csv) are development examples. The other 308 include sparse, irregular and delayed document input.
