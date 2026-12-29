@@ -1,0 +1,91 @@
+{
+  "build": "25E246",
+  "chip": "Apple M5 Max",
+  "cpus": "18",
+  "display": [
+    "Studio Display XDR (1) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Studio Display XDR (2) scale 2.0 maxHz 120 minInterval 0.0083 maxInterval 0.0083 modeHz 120 asleep 0 size pts 3200 x 1800",
+    "Metal Apple M5 Max",
+    "Renderer Metal4 1"
+  ],
+  "energy_sha256": "f00a175a3032ddf8b4390293d2154e9e75e956e9fe906c1be0f5f1dee6e761fe",
+  "executable": "0106a5281a63775cf009e0d1b16c11fa826adb5efdc218d3742269b35fa8cc2d",
+  "macos": "26.4",
+  "meter_sha256": "8b60164ba7e5c7384aff1678e98748403ff2b6c55672faa86c984552b5200f47",
+  "meter_status": 0,
+  "plan": {
+    "base": "--input replay --replay-motion lab/fixtures/mixed.csv --filter paced --cards --width 1531 --height 961 --screen 1 --confirm-first",
+    "cases": {
+      "batches": "--mode glide-batches --metal4",
+      "classic": "--mode glide-batches",
+      "opaque": "--mode glide-spans --metal4",
+      "original": "--mode glide-linear --metal4",
+      "worker": "--mode glide-batches --metal4 --driver demand --drawables 2 --submit-on-worker --retry-final"
+    },
+    "order": [
+      "original",
+      "opaque",
+      "batches",
+      "classic",
+      "worker"
+    ],
+    "rounds": 4,
+    "seconds": 8.5,
+    "seed": 381572,
+    "warmup": 1.7
+  },
+  "schedule": [
+    [
+      "worker",
+      "classic",
+      "batches",
+      "opaque",
+      "original"
+    ],
+    [
+      "original",
+      "opaque",
+      "batches",
+      "classic",
+      "worker"
+    ],
+    [
+      "batches",
+      "opaque",
+      "worker",
+      "classic",
+      "original"
+    ],
+    [
+      "original",
+      "classic",
+      "worker",
+      "opaque",
+      "batches"
+    ]
+  ],
+  "sdk": "26.5",
+  "seed": 381572,
+  "shaders": "a6183995e835eb758e1adfbb9f85cc970d7be658a6d8884aad1aca08b76090c1",
+  "source_sha256": {
+    "src/Counters.h": "2e02cc2081db91defc6ca5d12f2641be711b2896d9a8da137cedf0bdd76f688b",
+    "src/Counters.m": "978ba38f968563c947dd32b7fe69ee2ee255f5788d768d06b63da35db8693475",
+    "src/Flick.h": "0871b6641132c98c8b19083289e9a5d94354b79303eaaebfb05a569d80f9e8a1",
+    "src/Gesture.h": "331fddd668ef933adb3214a34f8f5b8cd904875ca4041a894329ec58b8d89902",
+    "src/Glide.h": "32cf8bebb34be32a1ba966a3f109027399d590e1a91f528cda93eed7b67cf468",
+    "src/Metal4.h": "69898c098a4278246f1803de596b51dfae7b388c765eccf650b2221d0756c651",
+    "src/Metal4.m": "df7ab3ff6fe66418894a2014f25a6d171821e401fa93b6295eafb4146adf66ae",
+    "src/Pack.c": "6f330f457540c2c285df70915beef35435d7d651f720a9f434777e95a0597b97",
+    "src/Pack.h": "fd5dccc91318005c5b1b41fcfccb6051bcda8c4034066459655a105b51577f61",
+    "src/Renderer.h": "dc2483eeb823e36275351dae344082db80906b965b98c790714be9aa5820fd9a",
+    "src/Renderer.m": "34d07406d647e0c93775e66ecf19340ab530d2418bb132c4a87040ca13e5f25e",
+    "src/Trace.h": "0ca9c6d201e5f4f892ee384ad844f07277d3460834facaef9423ceb036cb1d2a",
+    "src/Usage.h": "c7af4a0beda3611d8db69fff3b26baad1a56a9d6122d5eec578311af19aa6862",
+    "src/dream.assume": "a34bdcdf60c5bde1eb10a3a09de7e3c62f3f765495bf415447d3072a62c711ae",
+    "src/main.m": "e2d5fc829da1ec0b099dd38a0c516017f73aba9c9d50778422e752c1c2f75c23",
+    "src/motion.dream": "dd5548682b07bc6d447e155befb5898314991ea039985743edd7a3e2a96c4457",
+    "src/scroll.dream": "4083c8f04c668086ed92de394140ca4800a98a3e9963acb7da1bfe13800cd511",
+    "src/scroll.metal": "4fab79344821f86c6d6c44ca46a5b5896fef219fdbacfbbd11e92e5925b7a667"
+  },
+  "suite": "material"
+}

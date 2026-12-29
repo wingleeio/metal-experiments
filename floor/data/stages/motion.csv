@@ -1,0 +1,9 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+empty-01,empty,480,0.011234,7,25,0,6,8,18,0
+opaque-01,opaque,480,0.015812,10,28,0,9,3,26,0
+linear-01,linear,478,0.016468,7,29,0,7,5,24,0
+compact-01,compact,478,0.015812,7,23,0,7,5,18,0
+compact-02,compact,484,0.015812,9,3,0,9,3,0,0
+linear-02,linear,479,0.015824,7,37,0,7,6,31,0
+opaque-02,opaque,476,0.015793,6,37,0,6,7,30,0
+empty-02,empty,477,0.016467,10,37,0,7,5,35,0
