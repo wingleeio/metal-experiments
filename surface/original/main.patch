@@ -1,0 +1,87 @@
+--- build/tile/main.m
++++ build/original/main.m
+@@ -49,6 +49,7 @@
+     MetalFour *four = [[MetalFour alloc] initWithRenderer:r layer:nil];
+     assert(four && !four->surfaces && !r->sharedMap && r->sceneCount == 1);
+     [four pinScene];
++    r->queue = nil;
+     return four;
+ }
+ static id<MTLTexture> texture(MetalFour *four, BOOL readback) {
+@@ -64,6 +65,7 @@
+     [four->resources commit];
+     return dest;
+ }
++#include "Classic.h"
+ static int verify(void) {
+     _Static_assert(Inflight <= SLOTS, "slots");
+     MetalFour *paths[4];
+@@ -129,6 +131,14 @@
+ static void submit(MetalFour *b, id<MTLTexture> tex, Sample *t) {
+     unsigned k = t->slot;
+     t->begin = CACurrentMediaTime();
++    if (!b) {
++        id<MTLCommandBuffer> raw = encodeOriginal(tex, t->q16, k);
++        [raw addCompletedHandler:finished[k]];
++        t->encoded = CACurrentMediaTime();
++        [raw commit];
++        t->returned = CACurrentMediaTime();
++        return;
++    }
+     assert([b encode:tex offset:offset(t->q16) scene:0 slot:k]);
+     id<MTL4CommandBuffer> cmd[] = {b->buffers[k]};
+     [b->options[k] addFeedbackHandler:b->feedback[k]];
+@@ -143,16 +153,29 @@
+ 
+ static int measure(char code) {
+     double initial = cpu();
+-    MetalFour *b = make(code);
++    if (code == 'O') makeOriginal();
++    MetalFour *b = original ? nil : make(code);
++    Renderer *active = original ? original : b->base;
+     id<MTLTexture> dest[Inflight];
+     dispatch_semaphore_t freeSlot[Inflight];
+     Sample *pending[Inflight] = {0};
+     uint64_t targetBytes = 0;
+     for (unsigned k = 0; k < Inflight; k++) {
+-        dest[k] = texture(b, NO);
++        dest[k] = b ? texture(b, NO) : renderTarget(NO);
+         targetBytes += dest[k].allocatedSize;
+         dispatch_semaphore_t available = freeSlot[k] = dispatch_semaphore_create(1);
+         Sample **ptr = pending + k;
++        if (original) {
++            finished[k] = ^(id<MTLCommandBuffer> result) {
++                assert(result.status == MTLCommandBufferStatusCompleted);
++                Sample *t = *ptr;
++                t->start = result.GPUStartTime;
++                t->end = result.GPUEndTime;
++                t->feedback = CACurrentMediaTime();
++                dispatch_semaphore_signal(available);
++            };
++            continue;
++        }
+         b->feedback[k] = ^(id<MTL4CommitFeedback> result) {
+             assert(!result.error);
+             Sample *t = *ptr;
+@@ -221,7 +244,7 @@
+         "\"setup_cpu_s\":%.9f,\"cpu_s\":%.9f,\"energy_nj\":%llu,\"resource_bytes\":%zu,\"table_bytes\":%zu,"
+         "\"target_bytes\":%llu,\"start_bytes\":%llu,\"end_bytes\":%llu,\"peak_bytes\":%llu,\"thermal\":%ld}\n",
+         code, width, height, count, begin, end, drained, prepared - initial, used,
+-        ru1.ri_energy_nj - ru0.ri_energy_nj, (size_t)b->base->resourceBytes, (size_t)b->base->scenes[0].length,
++        ru1.ri_energy_nj - ru0.ri_energy_nj, (size_t)active->resourceBytes, (size_t)active->scenes[0].length,
+         targetBytes, pre.footprint, post.footprint, ru1.ri_lifetime_max_phys_footprint, thermal);
+     puts("i,q16,due,begin,encoded,returned,gpu_start,gpu_end,feedback,slot,waited");
+     for (unsigned i = 0; i < count; i++) {
+@@ -249,7 +272,12 @@
+         } else
+             return 2;
+         readInput();
++        if (!strcmp(argv[1], "--integer")) return integerComparison();
+         if (!strcmp(argv[1], "--verify")) return verify();
++        if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) != 0 ||
++            qos_class_self() != QOS_CLASS_USER_INTERACTIVE)
++            return 4;
++        if (!strcmp(argv[1], "O")) return measure('O');
+         if (strlen(argv[1]) != 1 || !strchr(codes, argv[1][0]) || width == 801) return 2;
+         return measure(argv[1][0]);
+     }
