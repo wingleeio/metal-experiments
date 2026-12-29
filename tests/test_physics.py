@@ -1,16 +1,70 @@
 """Contract checks for the observers. None of these inputs count as measurements."""
 
+import importlib.util
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "lab"), str(ROOT / "physics")]
 import inspect_scroll as inspector
+import device_curves as curves
 import wheel_fields as wheel
+
+
+spec = importlib.util.spec_from_file_location("physics_audit", ROOT / "physics/audit.py")
+evidence = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(evidence)
+
+
+class CurveTests(unittest.TestCase):
+    def test_bracketing_and_endpoints(self):
+        lo, mid, hi = (dict(HIDAccelIndex=i) for i in [0, 8192, 32768])
+        for index, result in [
+            (-4, (lo, lo, 0.0)),
+            (0, (lo, lo, 0.0)),
+            (8192, (lo, mid, 1.0)),
+            (20480, (mid, hi, 0.5)),
+            (32768, (mid, hi, 1.0)),
+            (65536, (hi, hi, 0.0)),
+        ]:
+            self.assertEqual(curves.pair([lo, mid, hi], index), result)
+        for records in ([], [hi, lo], [mid, mid]):
+            with self.assertRaises(ValueError):
+                curves.pair(records, 0)
+
+    def test_no_comparison_when_registry_values_are_ambiguous_or_absent(self):
+        point = lambda k: {"HIDParameters": {"HIDScrollAcceleration": k}}
+        for choices in ([], [point(1), point(2)]):
+            with patch.object(curves, "registry", side_effect=[choices, []]):
+                result = curves.compare([])
+                self.assertFalse(result["comparison_available"])
+                self.assertEqual(result["unique_results"], [])
+
+    def test_actual_inspection_and_mutation(self):
+        a, b, c = (evidence.read(file) for file in ("26.4.json", "testing-156.json", "curve.json"))
+        self.assertEqual(evidence.verify(a, b, c), (43, 25, 11))
+        c["unique_results"][0]["setting_q16"] -= 1
+        with self.assertRaisesRegex(ValueError, "midpoint"):
+            evidence.verify(a, b, c)
+        c = evidence.read("curve.json")
+        a["safari"]["fallback_curve"]["GainLinear"] += 1 / 65536
+        with self.assertRaisesRegex(ValueError, "coefficients"):
+            evidence.verify(a, b, c)
+        b["chrome"]["checks"].popitem()
+        with self.assertRaisesRegex(ValueError, "signatures"):
+            evidence.verify(evidence.read("26.4.json"), b, c)
+
+    def test_manifest_is_limited_to_reviewed_release_roots(self):
+        data = evidence.read("sources.json")
+        self.assertEqual(evidence.sources(data), 31)
+        for key in ["file:///untrusted", evidence.BASES[1] + "../other", evidence.BASES[0] + "/tmp"]:
+            with self.assertRaises(ValueError):
+                evidence.sources({**data, key: "1" * 64}, folder=None)
 
 
 def packet(us, delta, offset, phase=4, momentum=0, sequence=1, integer=None):

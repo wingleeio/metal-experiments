@@ -13,6 +13,8 @@ import subprocess as sp
 import sys
 import tempfile
 
+from device_curves import NAMES
+
 SYSTEM = Path("/System/Library")
 SAFARI = Path("/Applications/Safari.app")
 SF = SYSTEM / "PrivateFrameworks/Safari.framework/Versions/A/Safari"
@@ -57,13 +59,13 @@ def metadata(app, arch):
     )
 
 
-def literal_refs(instructions):
+def literal_refs(instructions, kinds="sd"):
     """Find scalar page-relative reads immediately after the page load."""
     # dyld_info annotates a relative page number. llvm-objdump prints the address directly.
     refs = []
     for a, b in zip(instructions, instructions[1:]):
         page = re.fullmatch(r"adrp (x\d+), (?:-?\d+ ; )?(0x[0-9a-fA-F]+)", a)
-        load = re.match(r"ldr ([sd])\d+, \[(x\d+)(?:, #(0x[0-9a-f]+))?\]", b)
+        load = re.match(r"ldr ([" + kinds + "])\d+, \[(x\d+)(?:, #(0x[0-9a-f]+))?\]", b)
         if page and load and page[1] == load[2]:
             refs.append((int(page[2], 16) + int(load[3] or "0", 16), load[1]))
     return refs
@@ -71,7 +73,18 @@ def literal_refs(instructions):
 
 def literals(binary, section, instructions):
     refs = literal_refs(instructions)
-    wanted = {a + i for a, kind in refs for i in range(4 if kind == "s" else 8)}
+    data = literal_bytes(
+        binary, section, {a + i for a, kind in refs for i in range(4 if kind == "s" else 8)}
+    )
+    values = []
+    for addr, kind in refs:
+        keys = range(addr, addr + (4 if kind == "s" else 8))
+        if all(i in data for i in keys):
+            values.append(struct.unpack("<f" if kind == "s" else "<d", bytes(data[i] for i in keys))[0])
+    return values
+
+
+def literal_bytes(binary, section, wanted):
     data = {}
     if wanted:
         out = run("dyld_info", "-section_bytes", "__TEXT", section, binary)
@@ -81,17 +94,34 @@ def literals(binary, section, instructions):
                 continue
             addr, digits = row.split(":", 1)
             base = int(addr, 16)
-            if not any(base <= a < base + 16 or a < base <= a + 7 for a, _ in refs):
+            if not any(a in wanted for a in range(base, base + 16)):
                 continue
             for i, byte in enumerate(bytes.fromhex(digits)):
                 if base + i in wanted:
                     data[base + i] = byte
-    values = []
-    for addr, kind in refs:
-        keys = range(addr, addr + (4 if kind == "s" else 8))
-        if all(i in data for i in keys):
-            values.append(struct.unpack("<f" if kind == "s" else "<d", bytes(data[i] for i in keys))[0])
-    return values
+    return data
+
+
+def fallback_curve(methods):
+    # Require the failed-optional branch, two consecutive vector loads and a
+    # store to the same result slot as the successful native curve path.
+    code = select(methods, "WebPageProxy41cacheWheelEventScrollingAccelerationCurve")
+    (start,) = (
+        i for i, op in enumerate(code) if "ScrollingAccelerationCurve20fromNativeWheelEvent" in op
+    )
+    block = code[start : start + 16]
+    if (
+        not contains(block, "ldrb ", "cmp w8, #0x1", "b.ne ", "ldp q0, q1, [sp]")
+        or block.count("stp q0, q1, [sp, #0x40]") != 2
+    ):
+        raise ValueError("Review native versus fallback curve selection")
+    first, second = literal_refs(block, "q")
+    address = first[0]
+    if second[0] != address + 16:
+        raise ValueError("Expected eight contiguous curve parameters")
+    keys = range(address, address + 32)
+    raw = literal_bytes(WK, "__const", set(keys))
+    return dict(zip(NAMES, struct.unpack("<8f", bytes(raw[k] for k in keys))))
 
 
 def close(values, expected):
@@ -202,9 +232,10 @@ def chrome_paths(thin, handoff=False):
         and contains(rail, "fadd s3, s3, s3", "fcmp s3, s2", "b.gt "),
     }
     if handoff:
-        from handoff import handoff_checks
+        from handoff import handoff_checks, edge_checks
 
         checks.update(handoff_checks(thin, read))
+        checks.update(edge_checks(thin, read, names, literal_refs))
     return dict(shared_helpers=len(shared), fields=dict(zip(named, got)), checks=checks)
 
 
@@ -268,6 +299,75 @@ def parse_methods(text):
 
 def select(methods, fragment):
     return [op for name, code in methods.items() if fragment in name for op in code]
+
+
+def gain_and_edges(app, w, c):
+    """Check WebKit gain and trace both edge directions into AppKit, separately from inertia."""
+    gain = select(w, "ScrollingAccelerationCurve18accelerationFactor")
+    effect = select(c, "ScrollingEffectsController16handleWheelEvent")
+    rubber = select(c, "ScrollAnimationRubberBand16serviceAnimation")
+    forward = app.get("__NSElasticDeltaForReboundDelta", [])
+    inverse = app.get("__NSReboundDeltaForElasticDelta", [])
+    timed = app.get("__NSElasticDeltaForTimeDelta", [])
+    decay = app.get("__NSElasticDeltaForTimeDelta2", [])
+    stiffness = app.get("_NSScrollViewRubberbandStiffness", [])
+    maximum = app.get("_NSScrollViewScrollVelocityMax", [])
+    return {
+        "gain_normalization_67_and_96_over_67": contains(
+            gain, "computeIntermediateValuesIfNeeded", "#0x42860000", "fmul s0, s0, s1"
+        )
+        and count(gain, "^fdiv s") == 2
+        and close(literals(WK, "__const", gain), 96 / 67),
+        "gain_quartic_tangent_and_root": count(gain, "^bl _pow$") == 2
+        and contains(gain, "#4.00000000", "#3.00000000", "fsqrt s0, s0")
+        and count(gain, "^fcmp s") == 3
+        and count(gain, "^fmadd s") == 2,
+        "edge_appkit_calls_for_both_axes": count(effect, "^bl __NSElasticDeltaForReboundDelta$") == 2
+        and count(effect, "^bl __NSReboundDeltaForElasticDelta$") == 2
+        and count(rubber, "^bl __NSElasticDeltaForTimeDelta$") == 2
+        and count(rubber, "^fneg s1, s1$") == 2,
+        "edge_stiffness_default_20_and_inverse": contains(
+            stiffness, "#20.00000000", "__NSGetCGFloatAppConfig"
+        )
+        and contains(
+            forward,
+            "_NSScrollViewRubberbandStiffness",
+            "#1.00000000",
+            "fcsel d0, d1, d0, mi",
+            "fdiv d0, d8, d0",
+        )
+        and contains(inverse, "_NSScrollViewRubberbandStiffness", "fmul d0, d8, d0"),
+        "edge_default_amplitude_period_and_damping": contains(
+            timed, "_NSScrollViewRubberbandStiffness", "b __NSElasticDeltaForTimeDelta2"
+        )
+        and literals(AK, "__const", decay) == [0.31, 1.6]
+        and count(decay, "^bl __NSGetCGFloatAppConfig$") == 2
+        and contains(
+            decay,
+            "fnmul d1, d8, d11",
+            "fdiv d0, d1, d0",
+            "bl _exp",
+            "fmadd d0, d0, d12, d9",
+            "fmul d0, d11, d0",
+        ),
+        "edge_velocity_limit_default_20000": literals(AK, "__const", maximum) == [20000.0]
+        and contains(maximum, "__NSGetCGFloatAppConfig")
+        and count(decay, "^bl _NSScrollViewScrollVelocityMax$") == 2
+        and count(decay, "^fcsel d") == 2,
+        "edge_quantization_eighth_and_half_ties": contains(
+            rubber,
+            "frinta.2s",
+            "fabd.2s",
+            "#0x3e, lsl #24",
+            "#0xbf, lsl #24",
+            "#0x3f, lsl #24",
+            "frintp.2s",
+            "frintm.2s",
+        ),
+        "edge_zero_both_and_after_24ms": count(rubber, "^fcmp s0, #0.0$") >= 2
+        and contains(rubber, "fcmp d8, d0", "cset w20, gt")
+        and close(literals(WC, "__const", rubber), 0.024),
+    }
 
 
 def safari_checks(files):
@@ -408,13 +508,18 @@ def safari():
         (
             AK,
             APPKIT_FILTER
-            + " (init|filterInputDelta:timestamp:outputDelta:velocity:)|NSEvent scrollingDelta[XY]",
+            + " (init|filterInputDelta:timestamp:outputDelta:velocity:)|NSEvent scrollingDelta[XY]"
+            + "|NSElasticDeltaFor(ReboundDelta|TimeDelta)|NSReboundDeltaForElasticDelta"
+            + "|NSScrollView(RubberbandStiffness|ScrollVelocityMax)",
         ),
         (
             WK,
-            "WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent",
+            "WebEventFactory19createWebWheelEvent|MomentumEventDispatcher(16handleWheelEvent|17displayDidRefresh|26consumeDeltaForCurrentTime|33didReceiveScrollEventWithInterval)|WebPageProxy41cacheWheelEventScrollingAccelerationCurve|RemoteLayerTreeEventDispatcher(16handleWheelEvent|24internalHandleWheelEvent)|15EventDispatcher10wheelEvent|ScrollingAccelerationCurve18accelerationFactor",
         ),
-        (WC, "getWheelEventDeltas|WheelEventDeltaFilterMac15updateFromEvent"),
+        (
+            WC,
+            "getWheelEventDeltas|WheelEventDeltaFilterMac15updateFromEvent|ScrollAnimationRubberBand16serviceAnimation|ScrollingEffectsController16handleWheelEvent",
+        ),
     ]
     meta["frameworks"] = {}
     code = []
@@ -426,6 +531,18 @@ def safari():
         )
         code.append(apple_methods(binary, pattern))
     checks = safari_checks(code)
+    checks.update(gain_and_edges(*code[1:]))
+    meta["fallback_curve"] = fallback_curve(code[2])
+    checks["fallback_curve_parameters"] = list(meta["fallback_curve"].values()) == [
+        0.9249954223632812,
+        0.75,
+        0,
+        0,
+        6.299995422363281,
+        12,
+        400,
+        60,
+    ]
     for caller, callee in ((exe, SF), (SF, WK), (SF, AK), (WK, WC)):
         libs = run("dyld_info", "-arch", "arm64e", "-linked_dylibs", caller)
         key = ("launcher" if caller == exe else caller.name) + "_links_" + callee.name

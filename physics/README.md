@@ -7,11 +7,11 @@ This is a static inspection of shipping arm64 code with release-source cross-che
 ## Evidence and limits
 
 * Safari 26.4, build 21624.1.16.11.4 on macOS 26.4 (25E246). Followed the signed arm64e launcher into Safari.framework, the shared WebKit and WebCore images with the same build, and AppKit 2685.50.120. The Safari view checks momentum and delegates scrolling. The engine behavior below is in the linked system frameworks. The launcher alone cannot answer this question.
-* Chrome Stable 159.0.8154.113 for arm64, signed by Google LLC (EQHXZ8M8AV). Read the framework of the expanded, notarized [Google package](https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg) without installing or executing it. The rolling URL can change. The package inspected had SHA-256 `6884f1f65cb8d4514f8855bd97d2e4ba1b2745f294e2cbb4c6323f1a94ff55d5`. Both application signatures passed `codesign --verify --strict --all-architectures`. [All image UUIDs and 55 checks](data/26.4.json) identify the actual targets.
+* Chrome Stable 159.0.8154.113 for arm64, signed by Google LLC (EQHXZ8M8AV). Read the framework of the expanded, notarized [Google package](https://dl.google.com/chrome/mac/universal/stable/gcem/GoogleChrome.pkg) without installing or executing it. The rolling URL can change. The package inspected had SHA-256 `6884f1f65cb8d4514f8855bd97d2e4ba1b2745f294e2cbb4c6323f1a94ff55d5`. Both application signatures passed `codesign --verify --strict --all-architectures`. [All image UUIDs and 68 checks](data/26.4.json) identify the actual targets.
 * An independent [Chrome for Testing 156.0.8078.4](data/testing-156.json) also matched the 11 native event and rail checks. It has no signing team in its metadata. The retail build is the primary observation.
 * The probe follows named Objective-C methods and a bounded set of their direct calls on Chrome. Both wheel entry points call the same two helpers in order. Imported selectors, Core Graphics field numbers from the installed SDK, conversion instructions, the loaded coefficient and the comparisons distinguish event construction from axis selection. The names of stripped helpers are inferred from their behavior and the release source.
 * For the Apple frameworks, the probe streams selected functions from `dyld_info`, checks call sites, immediate constants and referenced scalar data in the shared cache. Only constants actually loaded in the selected functions count. The checks are fingerprints for manual review. They cannot prove every branch is taken, prove the current preference value or measure a trajectory. Compiler or architecture changes can invalidate a fingerprint even when behavior is unchanged.
-* [Source hashes](data/sources.json) pin 27 public files used for interpretation. The WebKit release tag shares the installed version suffix. Safari can contain additional patches. The primary evidence is the local machine code. No browser executable, proprietary disassembly, profile, browsing history, customer recording or private framework is redistributed.
+* [Source hashes](data/sources.json) pin 31 public files used for interpretation. The WebKit release tag shares the installed version suffix. Safari can contain additional patches. The primary evidence is the local machine code. No browser executable, proprietary disassembly, profile, browsing history, customer recording or private framework is redistributed.
 
 ## Contact and direction
 
@@ -46,6 +46,40 @@ The signed WebKit binary contains a momentum animator with calls from both dispa
 6. **Prevent a late burst.** The builder orders the initial nonzero run by magnitude, can insert zero steps so successive gaps on each axis do not shrink, and trims trailing silence. The display callback consumes **one tail entry per matching refresh**. A delayed refresh in the tail need not repay several tiny steps in one jump. The table is precomputed, so this is different from extrapolating unknown future user input.
 
 See the [dispatcher and handoff][dispatcher], [history size][history], [tail construction][tail], [decay and gain][decay], [refresh handling][refresh] and [WebProcess route][process]. The source describes scheduling intent. Actual frames still depend on the compositor, display and device. There is no evidence here of a particular browser’s frame-loss rate.
+
+## Does the fallback match a real trackpad curve?
+
+Yes on this desktop, with a qualification about selection. The installed WebKit code checks whether the native curve returned a value. On the empty branch the page proxy loads **two contiguous four-float vectors** and stores them in the same parameter slot. The inspector reads only those referenced data. The eight values also match the [published fallback and field order](https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.h#L76-L122).
+
+We compared those bytes with a [numeric IORegistry sample](data/curve.json). The available trackpad table had ten entries. The system-level scroll comparison point (20,480 in Q16, or 0.3125) lay halfway between indices 0.125 and 0.5. Following the tagged [neighbor selection][device] and [interpolation](https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebKit/Shared/ScrollingAccelerationCurve.cpp#L35-L51) yielded an exact match at float32 precision.
+
+| Parameter | Lower Q16 | Upper Q16 | Midpoint and loaded value |
+|---|---:|---:|---:|
+| Linear gain | 62,259 | 58,982 | 0.9249954223632812 |
+| Parabolic gain | 39,322 | 58,982 | 0.75 |
+| Cubic and quartic gains | 0 | 0 | 0 each |
+| Linear transition | 406,323 | 419,430 | 6.299995422363281 |
+| Square-root transition | 786,432 | 786,432 | 12 |
+
+Resolution was 400 after fixed-point conversion. The service dispatch rate was absent in this sample, so the [source default][device] supplies 60. Those two values complete the set. Missing higher-order terms contribute zero. No event sender was observed. A live sender-specific property can differ from the global comparison point, and WebKit may select another path. This comparison uses no generated gesture.
+
+**Why speed changes the feel.** The [coasting input to the curve][decay] depends on both the average absolute raw component and the average interval. With interval `t` in milliseconds and mean magnitude `d`, its scalar argument is `max(1, (2t² − 955t + 98369) d) / 65536`. The [gain function][curve] divides that argument by `resolution / 67`. For the fallback, the low branch at normalized value `x` is `0.92499542236 x + (0.75 x)²`. The next part follows the tangent at the first transition. The last part follows a square root. The result is scaled by `96 / 67` and divided by the original scalar argument before multiplying the current signed component. The number 67 is a normalization constant. It is independent of the reference table frequency, the lookup rate and the actual display cadence.
+
+For a local check, run `python3 physics/device_curves.py build/safari.json` after inspecting Safari. It reads numeric IORegistry properties and never opens an event monitor. Empty results mean unavailable. It prints no serial number, sender identity or raw registry dump. A different result on another machine is valid.
+
+## What happens at a page edge
+
+The macOS retail Chrome binary and the AppKit code WebCore calls have remarkably similar edge mechanics. The inspector associates the two loaded Chrome constants with the time conversion, the exponential import and the neighboring forward and inverse conversions. WebCore calls the AppKit time response twice, once per axis, with negated initial velocity. AppKit reads its own defaults through configuration checks. These defaults could be overridden.
+
+| Operation | Chrome 159 on Mac | Safari 26.4 via WebCore and AppKit |
+|---|---|---|
+| Convert accumulated excess to stretch, and back | Factors 0.05 and 20, with rounding | Divide by at least one unit of stiffness, multiply back by stiffness. The loaded stiffness default is 20. |
+| Rebound | Velocity coefficient 0.31 and exponential time divisor 1.6, originally single precision | Same nominal constants read as doubles. The time function limits the incoming velocity to ±20,000 by default. |
+| Quantize | Rounds the stretch vector | Uses an eighth-unit snap band and nearest rounding with half ties toward zero. Completion requires both rounded axes at zero after more than 24 ms. |
+
+In a consistent sign convention the shared shape before rounding is `(initial stretch + 0.31 × outward velocity × t) × exp(−20 × t / 1.6)` for elapsed seconds `t`. In WebCore the velocity sign is converted before the call and the AppKit helper negates its clamped argument inside the equation. This describes a particular edge branch, including its defaults. It cannot explain a change of direction in the middle of a page. The one-dimensional strip in the Metal test wraps around and has no edges.
+
+See Chromium's [exponential path](https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/renderer/platform/widget/input/elastic_overscroll_controller_exponential.cc#L11-L69), [controller](https://github.com/chromium/chromium/blob/159.0.8154.113/third_party/blink/renderer/platform/widget/input/elastic_overscroll_controller.cc), WebCore's [edge animation](https://github.com/WebKit/WebKit/blob/WebKit-7624.1.16.11.4/Source/WebCore/platform/mac/ScrollAnimationRubberBand.mm#L36-L95) and [scrolling effects][effects]. The Apple configuration defaults are from the local binary. The release source shows the calls out to AppKit.
 
 ## Implications for this renderer
 
@@ -82,9 +116,11 @@ codesign --verify --strict --all-architectures "$app"
 python3 physics/inspect_scroll.py --chrome "$app" --safari --out "$dir/inspection.json"
 ```
 
-With the inspected retail version, add `--handoff` to the final command to include all 21 Chrome checks. The extra ten use the branch layout of that specific release. Keep them off for other builds. The program requires a new output path for each run.
+With the inspected retail version, add `--handoff` to the final command to include all 25 Chrome checks. The extra fourteen use the branch layout of that specific release. Keep them off for other builds. The program requires a new output path for each run.
 
 A missing fingerprint exits nonzero. Review the affected function and release source before making a claim about another OS or browser version. The probe never attaches a debugger, hooks input, reads a profile, calls private browser APIs or changes system protections.
+
+Run `python3 physics/audit.py` to check the stored reports and independently recompute the eight coefficients offline. Use `--online` to retrieve and verify the tagged source files against their recorded hashes. This does not rerun binary inspection.
 
 ## Get real motion evidence
 

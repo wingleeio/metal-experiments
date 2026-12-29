@@ -215,3 +215,69 @@ def handoff_checks(path, read):
         ),
     }
     return checks
+
+
+def double_loads(data, text, address):
+    """Find page-relative scalar loads of one double in the thin image."""
+    opcode = 0xFD400000 | (((address & 4095) // 8) << 10)
+    suffix = struct.pack("<I", opcode)[2:]
+    cursor = text[0] + 6
+    while True:
+        index = data.find(suffix, cursor, text[1])
+        if index < 0:
+            break
+        cursor = index + 1
+        pos = index - 2
+        if pos % 4 or data[index - 1] >> 2 != (opcode >> 10) & 63:
+            continue
+        adrp, load = struct.unpack_from("<II", data, pos - 4)
+        if adrp & 0x9F000000 != 0x90000000 or adrp & 31 != (load >> 5) & 31:
+            continue
+        pages = ((adrp >> 5) & 0x7FFFF) << 2 | ((adrp >> 29) & 3)
+        if pages & (1 << 20):
+            pages -= 1 << 21
+        if ((pos - 4) >> 12) + pages == address >> 12:
+            yield pos
+
+
+def edge_checks(path, read, stubs, literal_refs):
+    """Identify the specific elastic response and neighboring displacement conversions."""
+    with segments(path) as (data, text, _):
+        # Source float constants widened to double. Require a function using
+        # both, a time conversion and the expf import, plus the inverse pair.
+        parameters = struct.unpack("<ff", struct.pack("<ff", 1.6, 0.31))
+        pair = data.find(struct.pack("<dd", *parameters), text[1])
+        if pair == -1 or pair & 7:
+            raise ValueError("Review the stretch parameter table.")
+        period = set(double_loads(data, text, pair))
+        gain = set(double_loads(data, text, pair + 8))
+        (entry,) = (p for p in period if p + 20 in gain)
+        core = read(entry - 0x1C, 0x80)
+        refs = literal_refs(core)
+        if len(refs) != 3 or any(kind != "d" or addr + 8 > len(data) for addr, kind in refs):
+            raise ValueError("Unexpected stretch constant layout")
+        values = [struct.unpack_from("<d", data, addr)[0] for addr, _ in refs]
+        (call,) = (op for op in core if op.startswith("bl 0x"))
+        stub = read(int(call.split()[1], 16), 12)
+        destination = int(stub[0].split()[-1], 16) + int(stub[1].split("#")[-1], 16)
+        convert = read(entry + 0xB8, 0xD8)
+    return {
+        "edge_time_us_and_damping_constants": values == [1e6, *parameters]
+        and "fmov d0, #-20.00000000" in core
+        and sum(op.startswith("fdiv d") for op in core) == 2,
+        "edge_decay_target_expf": stub[0].startswith("adrp x16, ")
+        and stub[1].startswith("add x16, x16, #")
+        and stub[2] == "br x16"
+        and stubs.get(destination) == "_expf",
+        "edge_initial_position_plus_velocity_then_decay": (
+            core.index("fmul.2s v1, v2, v1[0]")
+            < core.index("fadd.2s v1, v1, v2")
+            < core.index("fmul.2s v0, v1, v0[0]")
+            < core.index("frintm.2s v0, v0")
+        ),
+        "edge_forward_inverse_stretch_rounding": "mov w8, #0xcccd" in convert
+        and "movk w8, #0x3d4c, lsl #16" in convert
+        and "fmov.2s v1, #20.00000000" in convert
+        and convert.count("frintm.2s v0, v0") == 2
+        and sum(op.startswith("fmul.2s") for op in convert) == 2,
+    }
