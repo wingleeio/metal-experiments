@@ -23,7 +23,7 @@ def schedule():
         return [v.replace("J", "R").replace("j", "r") for v in stats.run.order()]
 
 
-def read(folder):
+def read(folder, reference=None):
     meta = json.loads((folder / "environment.json").read_text())
     manifest = folder / "KIT.sha256"
     inputs = package.files(False)
@@ -34,12 +34,22 @@ def read(folder):
         len(bytes.fromhex(v)) == 32 for v in source.values()
     )
     assert sha(manifest) == source["KIT.sha256"]
-    refpath = next(
-        f
-        for f in (package.cost.HERE / "m4", package.cost.HERE / "m5")
-        if (f / "environment.json").exists()
-        and json.loads((f / "environment.json").read_text())["machine"] == meta["machine"]
-    )
+    refs = [reference] if reference else [package.cost.HERE / "m4", package.cost.HERE / "m5"]
+    refpath = None
+    for candidate in refs:
+        path = candidate / "environment.json"
+        if not path.is_file():
+            continue
+        prior = json.loads(path.read_text())
+        if prior["machine"] == meta["machine"] and prior["os"] == meta["os"]:
+            refpath = candidate
+            break
+    if refpath is None:
+        raise ValueError("Supply --reference with verified event-cost results for this chip and OS.")
+    if reference:
+        from surface.arrival.cost import report as controls
+
+        controls.verify(reference)
     old = paired.manifest(refpath / "KIT.sha256")
     ref = json.loads((refpath / "environment.json").read_text())
     assert ref["os"] == meta["os"]
@@ -102,8 +112,8 @@ def read(folder):
     return meta, tapes, ref, parts, targets
 
 
-def windows(folder):
-    meta, tapes, ref, parts, targets = read(folder)
+def windows(folder, reference=None):
+    meta, tapes, ref, parts, targets = read(folder, reference)
     inputs = script("continuous")
     endpoints = [sum(t * 120 <= (9 + 27 * i) * 1000000 for t, *_ in inputs) for i in range(65)]
     assert (endpoints[0], endpoints[-1]) == (0, 1129)
@@ -166,10 +176,10 @@ def windows(folder):
     return meta, rows
 
 
-def verify(folder, write=False):
+def verify(folder, write=False, reference=None):
     if not __debug__:
         raise RuntimeError("Use assertions")
-    meta, rows = windows(folder)
+    meta, rows = windows(folder, reference)
     grouped = list(stats.group(rows, "R"))
     totals = list(stats.aggregate(rows, "R", 1222, ADDITIONAL))
     for r in totals:
@@ -215,6 +225,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folders", nargs="*", type=Path)
     p.add_argument("--write", action="store_true")
+    p.add_argument(
+        "--reference", type=Path, help="Audited, uninterrupted event study on the same chip and OS"
+    )
     args = p.parse_args()
-    ids = [verify(f.resolve(), args.write) for f in args.folders or [HERE / "m4", HERE / "m5"]]
+    ids = [
+        verify(f.resolve(), args.write, args.reference)
+        for f in args.folders or [HERE / "m4", HERE / "m5"]
+    ]
     assert len(set(ids)) == 1
