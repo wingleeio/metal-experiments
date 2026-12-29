@@ -13,10 +13,17 @@
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/EventDispatcher.cpp": "c259389db3a48d9af33b9a02953a44e2417e7182d5d654b62dac58162200e53f",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.cpp": "c3ce9f5617247f3610934b39fd1dc99d789956e5863441ef6ecaea32815a11ee",
   "https://raw.githubusercontent.com/WebKit/WebKit/WebKit-7624.1.16.11.4/Source/WebKit/WebProcess/WebPage/MomentumEventDispatcher.h": "4e7bb8b15aade55238b79add6dfaff2f63e7f718c09deef171ed30785fe46c27",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/cc/base/features.cc": "ca89e4236d8f170bbe55f956c5b58c03f7fc18fd00fcf9c3b437b0b6d54cf007",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/cc/input/input_handler.cc": "9ddca51377a420fe625d375bed8ecc13c469c96f895513f7f7718021cb193830",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/components/input/mouse_wheel_event_queue.cc": "94c84358f1a197aa62df6b6406a56cab2162fb741db6c2cb1c2bddc0865357e5",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/components/input/web_input_event_builders_mac.mm": "5fe442d3ba40038903829f5443e06d18f28dbc1e9c95487d4c267302ae10e38b",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm": "11bda3f1383ebb6e0355b271f75a52dc445a921a835a0dfcc5540dd36aa1923e",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/browser/renderer_host/input/mouse_wheel_phase_handler.cc": "d24975e7857889479a67f37281b05f3be15f6cd393d0f0b2cbd3afa861f170bc",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/browser/renderer_host/input/mouse_wheel_phase_handler.h": "2699f56844e7a4b2c82a6984cf77388fa24f8c1fa127678dd53e669a824c0f65",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/browser/renderer_host/input/mouse_wheel_rails_filter_mac.cc": "94bcea8d9f51a1fdb7c541883c598ceb78644e653b70fc3a53de0c04dc75c0a3",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/content/browser/renderer_host/render_widget_host_view_mac.mm": "388c805e0087413547570d1327fe9dcd82938ac4919d2cc79b0952aa493e9813",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/common/input/web_mouse_wheel_event.cc": "c00b3bf7ce4a1c98fe8831a65ab0575404b9ecd597199a5613b94cb2e19a70ad",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/public/common/input/web_mouse_wheel_event.h": "81d50f16302d92b1ed65508fc3c272a2bf53744223c9ce7f21e5f8676d38f1f4",
+  "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/renderer/platform/widget/input/input_handler_proxy.cc": "6388c6fb0d8913d826d18325992236a96f464ed36ad969843bcadf3f1598217f",
   "https://raw.githubusercontent.com/chromium/chromium/159.0.8154.113/third_party/blink/renderer/platform/widget/input/scroll_predictor.cc": "8a86a2256ddacafda1b41bf36a2a1eef91395f1fc8b39d9db7955d7fed04b4b1"
 }

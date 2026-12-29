@@ -119,7 +119,7 @@ def cg_fields():
     }
 
 
-def chrome_paths(thin):
+def chrome_paths(thin, handoff=False):
     # Anchor at two Objective-C methods. Only consider their shared direct calls up to the first return.
     objc = run("dyld_info", "-objc", thin)
     stubs = run(
@@ -201,10 +201,14 @@ def chrome_paths(thin):
         "rail_min_doubled_strictly_greater": count(rail, r"^fcsel s") == 2
         and contains(rail, "fadd s3, s3, s3", "fcmp s3, s2", "b.gt "),
     }
+    if handoff:
+        from handoff import handoff_checks
+
+        checks.update(handoff_checks(thin, read))
     return dict(shared_helpers=len(shared), fields=dict(zip(named, got)), checks=checks)
 
 
-def chrome(app):
+def chrome(app, handoff=False):
     exe, meta = metadata(app, "arm64")
     name = exe.name
     if name not in ("Google Chrome", "Google Chrome for Testing"):
@@ -217,13 +221,20 @@ def chrome(app):
         / (name + " Framework")
     )
     meta["framework_uuid"] = uuid(framework, "arm64")
+    if handoff and (meta["version"], meta["framework_uuid"]) != (
+        "159.0.8154.113",
+        "4C4C4448-5555-3144-A16B-7544B60BF9D8",
+    ):
+        raise ValueError(
+            "The deeper wheel queue check is pinned to the Chrome 159.0.8154.113 arm64 framework."
+        )
     with tempfile.TemporaryDirectory(prefix="wheel-path-") as folder:
         if len(run("lipo", "-archs", framework).split()) > 1:
             thin = Path(folder) / "ChromeFramework"
             sp.run(["lipo", framework, "-thin", "arm64", "-output", thin], check=True)
         else:
             thin = framework
-        return {**meta, **chrome_paths(thin)}
+        return {**meta, **chrome_paths(thin, handoff)}
 
 
 def apple_methods(binary, pattern):
@@ -430,8 +441,15 @@ def main():
     p.add_argument(
         "--chrome", type=Path, nargs="?", const=CHROME, help="Read Chrome.app or supply its path"
     )
+    p.add_argument(
+        "--handoff",
+        action="store_true",
+        help="Follow phase and wheel queue branches in Chrome Stable 159.0.8154.113",
+    )
     p.add_argument("--out", type=Path, help="New JSON file for metadata and checks")
     opts = p.parse_args()
+    if opts.handoff and not opts.chrome:
+        p.error("--handoff requires --chrome")
     if not opts.safari and not opts.chrome:
         p.error("Choose --safari and/or --chrome [app path]")
     if opts.out and opts.out.exists():
@@ -442,7 +460,7 @@ def main():
         build=run("sw_vers", "-buildVersion").strip(),
     )
     if opts.chrome:
-        data["chrome"] = chrome(opts.chrome.resolve())
+        data["chrome"] = chrome(opts.chrome.resolve(), opts.handoff)
     if opts.safari:
         data["safari"] = safari()
     text = json.dumps(data, indent=2, sort_keys=True) + "\n"

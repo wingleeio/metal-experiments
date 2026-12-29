@@ -5,17 +5,27 @@
     "build": "8154.113",
     "bundle": "com.google.Chrome",
     "checks": {
+      "blocked_end_uses_immediate_empty_end": true,
       "continuous_xy_then_discrete_yx": true,
+      "direct_begin_dispatches_pending_end": true,
       "discrete_delta_times_40": true,
+      "ended_schedules_with_100_ms_field": true,
       "integer_to_float": true,
       "local_monitor_and_phase": true,
+      "momentum_begin_ignores_pending_end": true,
       "monitor_removal": true,
+      "phase_handler_began_ended_then_momentum_began": true,
+      "phase_timeouts_500_and_100_ms_in_one_initializer": true,
       "rail_accumulate_absolute": true,
       "rail_min_doubled_strictly_greater": true,
       "rail_phase_gate_and_begin_reset": true,
       "rail_two_component_multiply_0.8": true,
       "tick_divisor_40": true,
-      "timestamp_cg_phase_momentum": true
+      "timer_direction_test_uses_signed_products_and_ack": true,
+      "timestamp_cg_phase_momentum": true,
+      "wheel_ack_ends_or_cancels_either_phase": true,
+      "wheel_ack_preserves_both_axes_before_rail": true,
+      "wheel_ack_separates_momentum_and_contact": true
     },
     "fields": {
       "DeltaAxis1": 11,
