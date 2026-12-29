@@ -1,0 +1,117 @@
+--- build/paired/before.m
++++ build/paired/bench.m
+@@ -47,9 +47,7 @@
+     RelayPacket packet;
+ } Input;
+ static Input updates[Capacity];
+-static RelayState receiver;
+-static bool handoff;
+-static unsigned accepted;
++#import "Delivery.h"
+ 
+ static void readInput(void) {
+     assert(scanf("%u%lf", &count, &duration) == 2 && count && count <= Capacity && duration > 0. &&
+@@ -212,21 +210,9 @@
+     finishSlot(k, r);
+     r->begin = CACurrentMediaTime();
+     r->encoded = r->producer = r->begin;
++    if (input) sampleInput(input, r->q);
+     if (!cached) {
+         unsigned position = r->q;
+-        if (input) {
+-            assert(!input->blocked);
+-            if (input->ident != accepted || relayNeedsTick(&receiver)) {
+-                RelayCurve step;
+-                assert(relaySample(&receiver, &step, input->packet, input->tick, PERIOD, false));
+-                input->keys = 1;
+-                accepted = input->ident;
+-            }
+-            input->accepted = accepted;
+-            unsigned packed = glideUniform(receiver.tail.y, PERIOD);
+-            position = (packed << 16) | (packed >> 16);
+-            assert(position == r->q);
+-        }
+         id<MTLCommandBuffer> cmd = [caQueue commandBuffer];
+         assert(cmd && [source encode:cmd
+                                 into:frame[k]
+@@ -248,14 +234,6 @@
+     } else if (!input) {
+         relayPlace(moving, 0, scale, false);
+         [CATransaction flush];
+-    } else {
+-        if (!input->blocked && (input->ident != accepted || relayNeedsTick(&receiver))) {
+-            assert(relayPresent(&receiver, moving, H, scale, input->packet, input->tick, local, handoff));
+-            [CATransaction flush];
+-            accepted = input->ident;
+-            input->keys = receiver.autonomous ? 2 : 1;
+-        }
+-        input->accepted = accepted;
+     }
+     r->layer = CACurrentMediaTime();
+     [ca beginFrameAtTime:local timeStamp:NULL];
+@@ -379,7 +357,7 @@
+     @autoreleasepool {
+         prepareCompositor();
+     }
+-    double local = CACurrentMediaTime() + 60.;
++    double local = epoch = CACurrentMediaTime() + 60.;
+     for (unsigned i = 0; i < 16; ++i)
+         @autoreleasepool {
+             Tick t = {.q = rows[i % count].q};
+@@ -394,23 +372,31 @@
+     // The same fractional phase in the 120 Hz absolute clock for each
+     // process in one block. No claim about the physical display phase.
+     double period = rate / 120.;
+-    uint64_t origin = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 8.) * period);
++    assert(updates[0].tick == 10 && script[0].due == 76799);
++    uint64_t zero = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 8.) * period);
++    uint64_t origin = zero + (uint64_t)llround(updates[0].tick * period);
+     MemoryUsage pre = memoryUsage();
+-    recordedTime(timer, origin);
++    // Begin the energy and process interval at the first contact. The
++    // frame deadline and phase are relative to the first sample.
++    recordedTime(timer, zero + (uint64_t)llround(rate * script[0].due / 1000000.));
+     struct rusage_info_v6 before = account();
+     double first = cpu(), begin = CACurrentMediaTime();
+     for (unsigned i = 0; i < count; i++)
+         @autoreleasepool {
++            deliverThrough(updates[i].tick, timer, zero, rate);
+             if (!validation) recordedTime(timer, origin + (uint64_t)(rows[i].due * rate));
+             // The submitted schedule is rounded for logging. Layer time
+             // stays on the integer compositor grid.
+             submitFrame(rows + i, i % N, local + updates[i].tick / 120., updates + i);
+-            assert(updates[i].keys == updates[i].expected);
+             if (validation) {
+                 finishSlot(i % N, NULL);
+                 checkFrame(i, i % N);
+             }
+         }
++    assert(delivered == ContactCount && handler.accepted == ContactCount);
++    assert(handler.callbacks == (handler.manual ? 659 : handler.allow ? 401 : 426));
++    assert(handler.installs == (handler.manual ? 0 : 25) && handler.early == (handler.allow ? 25 : 0));
++    assert(handler.mutations == (handler.manual ? 1455 : 1222));
+     if (validation) {
+         if (sweep) {
+             assert(count == PERIOD);
+@@ -447,17 +433,18 @@
+                t->arrive, t->begin, t->encoded, t->producer, t->layer, t->composition, t->returned, t->start,
+                t->end, t->caStart, t->caEnd, t->waited, updates[i].keys, updates[i].accepted);
+     }
++    printReceipts();
+     return thermal >= NSProcessInfoThermalStateSerious ? 3 : 0;
+ }
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+         if ((argc != 3 && argc != 5) || !chooseShape("6") || strlen(argv[1]) != 1 ||
+-            !strchr("SBHJ", argv[1][0]))
++            !strchr("SBJR", argv[1][0]))
+             return 2;
+         char arm = argv[1][0];
+         cached = arm != 'S';
+-        handoff = arm == 'H' || arm == 'J';
+-        receiver.acceptOverlap = arm == 'J';
++        eventInit(&handler, arm == 'R');
++        handler.manual = arm == 'S' || arm == 'B';
+         validation = !strcmp(argv[2], "audit");
+         if (argc == 5) {
+             if (!validation) return 2;
