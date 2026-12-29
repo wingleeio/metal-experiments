@@ -37,6 +37,73 @@ class LauncherTests(unittest.TestCase):
             sum(r["presented_ms"] is not None for r in sample["frames"]), sample["positive"]
         )
 
+    def test_portable_floor_bench_scores_named_copy(self):
+        # The saved trial uses motion.csv on every machine. The file name
+        # cannot tell the four- and five-start fixtures apart.
+        import csv
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "build").mkdir()
+            (root / "REVISION").write_text("kit\\n")
+            for exe in ["scroll", "display", "scroll.metallib"]:
+                (root / "build" / exe).touch()
+            fixtures = root / "lab/fixtures"
+            fixtures.mkdir(parents=True)
+            (fixtures / "continuous.csv").write_bytes(
+                (ROOT / "lab/fixtures/continuous.csv").read_bytes()
+            )
+
+            def display(args, **unused):
+                if args[0] == "sw_vers":
+                    return "26.4\\n"
+                return "Panel maxHz 120 modeHz 120 asleep 0 size pts 1600 x 900\\nRenderer Metal4 1\\n"
+
+            def launch(args, **unused):
+                self.assertIn("--replay-motion", args)
+                self.assertEqual(Path(args[args.index("--replay-motion") + 1]).name, "motion.csv")
+                variant = args[args.index("--mode") + 1]
+                if "--submit-on-worker" in args:
+                    case = "api1/map4-01"
+                elif variant == "glide-linear":
+                    case = "hold1/original-01"
+                else:
+                    case = "index1/opaque-01"
+                original = ROOT / "floor/data" / case
+                Path(args[2]).write_bytes(gzip.decompress(original.with_suffix(".csv.gz").read_bytes()))
+                return subprocess.CompletedProcess(
+                    args, 0, stdout=original.with_suffix(".json").read_text(), stderr=""
+                )
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "manual.py",
+                        "--floor",
+                        "--bench",
+                        "--mode",
+                        "glide-map",
+                        "--metal4",
+                        "--on-demand",
+                        "2",
+                        "--submit-on-worker",
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            (folder,) = [d for d in (root / "results").iterdir() if d.is_dir()]
+            for name, n in [("starts", 15), ("contact", 12), ("turns", 3)]:
+                with (folder / (name + ".csv")).open() as f:
+                    self.assertEqual(len(list(csv.DictReader(f))), n)
+            self.assertTrue((folder / "Trace.html").is_file())
+            self.assertIn("Starts observed", (folder / "Report.txt").read_text())
+
     def test_capture_and_worker_replay(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

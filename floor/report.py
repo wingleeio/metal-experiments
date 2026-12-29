@@ -303,7 +303,9 @@ def one(m, trace, readings):
                 assert r["visual_offset"] == r["source_offset"]
         return row, [], [], []
     results, tails = mixed.score_run(m, trace, events)
-    starts = wake.judge(m, trace, events)
+    starts = wake.judge(
+        m, trace, events, expected_starts=5 if rel == "lab/fixtures/continuous.csv" else 4
+    )
     # Direct bypass is a property of all attempted frames. Positive reports
     # alone could hide a failed submission that used the wrong input.
     direct = [r for r in calls if int(r["event_flags"]) & 2 and not int(r["event_flags"]) & 1]

@@ -24,7 +24,7 @@ def starts(events):
         yield hint, contact, first[1], origin / 65536.0
 
 
-def judge(m, rows, events):
+def judge(m, rows, events, *, expected_starts):
     epoch = m["epoch"]
     assert m["inputs"] == len(events)
     submissions = [r for r in rows if r["commit"]]
@@ -76,7 +76,10 @@ def judge(m, rows, events):
                 resumes=m["wakes"],
             )
         )
-    assert len(result) == (5 if "lab/fixtures/continuous.csv" in m["args"] else 4)
+    # Portable replays intentionally record only "motion.csv" in the trace.
+    # Count against the known fixture selected by the caller.
+    if len(result) != expected_starts:
+        raise ValueError(f"Expected {expected_starts} gesture starts, found {len(result)}")
     return result
 
 
@@ -128,7 +131,9 @@ def analyze(folder, write=True):
         assert sha(trace) == meta["trace_sha256"]
         with gzip.open(trace, "rt") as file:
             rows = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(file)]
-        out.extend(judge(meta, rows, events))
+        out.extend(
+            judge(meta, rows, events, expected_starts=5 if rel == "lab/fixtures/continuous.csv" else 4)
+        )
     tables = {"starts.csv": out, "wake.csv": summarize(out)}
     if write:
         for name, rows in tables.items():

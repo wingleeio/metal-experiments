@@ -503,7 +503,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
             with gzip.open(zipped, "rt") as f:
                 rows = [{k: float(v) for k, v in r.items()} for r in csv.DictReader(f)]
             strokes = continuous.sustained(meta, rows, events)
-            launches = wake.judge(meta, rows, events)
+            launches = wake.judge(meta, rows, events, expected_starts=5)
             turn = continuous.turn(meta, rows, events)
             windows.extend(strokes)
             starts.extend(launches)
