@@ -4,13 +4,53 @@
 #include <sys/resource.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static double cpu(void) {
     struct rusage r;
     if (getrusage(RUSAGE_SELF, &r)) abort();
     return r.ru_utime.tv_sec + r.ru_stime.tv_sec + (r.ru_utime.tv_usec + r.ru_stime.tv_usec) * 1e-6;
 }
-int main(void) {
+// Measure the fixed index building surcharge alone. Use an existing span scene
+// and preallocated destination so no device allocation enters the interval.
+static int prepareIndex(void) {
+    puts("width,cards,trial,count,wall_us,cpu_us,words,bytes,line_tables");
+    unsigned widths[] = {1440, 1531, 3024, 8192};
+    for (unsigned j = 0; j < 4; j++)
+        for (int c = 0; c < 2; c++) {
+            @autoreleasepool {
+                Renderer *r = [[Renderer alloc] initWithWidth:widths[j]
+                                                       height:900
+                                                         mode:GlideSpans
+                                                       scenes:1
+                                                       verify:NO
+                                                        cards:c];
+                size_t words = lookupScene(NULL, 0, r->spans[0], r->width);
+                size_t bytes = sizeof(LookupScene) + words * sizeof(uint16_t);
+                LookupScene *index = malloc(bytes);
+                if (!index || !words || lookupScene(index, words, r->spans[0], r->width) != words) abort();
+                unsigned unique = 1;
+                for (unsigned i = 1; i < PERIOD; i++)
+                    unique += index->lines[i] != index->lines[i - 1];
+                for (int trial = 1; trial <= 4; trial++) {
+                    const unsigned count = 21;
+                    double before = cpu(), start = CACurrentMediaTime();
+                    for (unsigned i = 0; i < count; i++) {
+                        size_t size = lookupScene(NULL, 0, r->spans[0], r->width);
+                        if (size != words || lookupScene(index, size, r->spans[0], r->width) != words) abort();
+                    }
+                    double wall = CACurrentMediaTime() - start, total = cpu() - before;
+                    printf("%u,%d,%d,%u,%.6f,%.6f,%zu,%zu,%u\n", r->width, c, trial, count, wall * 1e6 / count,
+                           total * 1e6 / count, words, bytes, unique);
+                }
+                free(index);
+            }
+        }
+    return 0;
+}
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--lookup")) return prepareIndex();
+    if (argc != 1) return 2;
     puts("width,cards,path,trial,count,wall_us,cpu_us,max_primitives,resources,template_bytes,recolors");
     unsigned widths[] = {1440, 3024, 8192};
     DrawMode modes[] = {GlideLinear, GlideCompact, GlideSpans};

@@ -1,0 +1,17 @@
+trial,label,checked,error_q16,zero_unchanged,zero_changed,zero_unanchored,zero_begin,zero_other_direct,zero_momentum,zero_other
+serialPlain-01,serialPlain,457,0.000546,8,0,0,8,0,0,0
+original-01,original,478,0.015125,9,17,0,8,4,14,0
+serial-01,serial,433,0.000546,8,0,0,8,0,0,0
+opaque-01,opaque,480,0.016479,7,16,0,7,5,11,0
+opaque-02,opaque,476,0.013841,10,31,0,9,3,29,0
+serial-02,serial,444,0.000546,8,0,0,8,0,0,0
+original-02,original,482,0.01578,10,23,0,9,3,21,0
+serialPlain-02,serialPlain,459,0.000546,8,0,0,8,0,0,0
+opaque-03,opaque,479,0.015813,11,43,0,9,3,42,0
+original-03,original,479,0.015812,11,22,0,9,3,21,0
+serial-03,serial,464,0.000546,8,0,0,8,0,0,0
+serialPlain-03,serialPlain,458,0.000546,7,1,0,7,1,0,0
+serialPlain-04,serialPlain,457,0.000546,8,0,0,8,0,0,0
+serial-04,serial,453,0.000299,8,0,0,8,0,0,0
+original-04,original,479,0.01578,8,15,0,8,4,11,0
+opaque-04,opaque,481,0.012567,10,45,0,9,5,41,0
