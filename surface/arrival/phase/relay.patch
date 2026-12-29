@@ -1,0 +1,18 @@
+--- Relay.h
++++ build/delay/Relay.h
+@@ -92,7 +92,14 @@
+         for (int64_t k = 1; k < through && s->tail.count && k < RelayCapacity; k++)
+             relayAdvance(&s->tail, s->packet, s->tick + k, span);
+     }
+-    relayAdvance(&s->tail, p, tick, span);
++    double lag = 0.;
++    if (s->autonomous && p.momentum && s->packet.momentum && !s->packet.ended && tick > s->tick &&
++        p.event > s->packet.event) {
++        double elapsed = (double)(tick - s->tick) / RelayHz;
++        lag = elapsed - (p.event - s->packet.event);
++    }
++    tailWithDelay(&s->tail, Taper, p.target, p.event, (double)tick / RelayHz, 1. / RelayHz, span,
++                  p.momentum, p.ended, lag);
+     s->tick = tick;
+     s->packet = p;
+     out->count = 1;
