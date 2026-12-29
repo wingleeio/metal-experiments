@@ -1,0 +1,76 @@
+--- src/main.m
++++ build/steps/main.m
+@@ -1,4 +1,5 @@
+ #import "Surface.h"
++#import "Step.h"
+ #import "Cadence.h"
+ #import "Flick.h"
+ #import "Gesture.h"
+@@ -1175,8 +1176,9 @@
+         // Elapsed-time coasts share the same step limit across both drivers.
+         // The original worker control still uses one tick per drawable.
+         TailFilter filter = driven && config.filter == Paced ? DrawablePaced : config.filter;
+-        y = tailPhaseStep(motionTail, filter, y, t->input, driven ? t->sampled : t->target, 1. / config.hz,
+-                          PERIOD, (t->eventFlags & 1u) != 0, (t->eventFlags & 4u) != 0);
++        y = sampleFinalStep(motionTail, filter, y, t->input, driven ? t->sampled : t->target,
++                            1. / config.hz, PERIOD, (t->eventFlags & 1u) != 0,
++                            (t->eventFlags & 4u) != 0, t->packet == lastDrawn);
+         t->settling = motionTail->count > 0;
+         if (motionTail == &tail) glideState.pending = t->settling;
+     } else if (fractional(config.mode)) {
+@@ -1328,7 +1330,7 @@
+     // the next opportunity must start at the last committed position.
+     TailState candidate;
+     TailState *trial = &tail;
+-    if (config.filter == ShortFinish || config.filter == Taper) {
++    if (config.driver == Demand) {
+         candidate = tail;
+         trial = &candidate;
+     }
+@@ -1533,6 +1535,7 @@
+     if (sheet)
+         printf("\"edge_width\":1,\"cache_gpu_us\":%.3f,\"cache_extra_bytes\":%zu,", sheet->gpuSeconds * 1e6,
+                sizeof(*sheet));
++    printf("\"step_clock\":true,");
+     if (config.cadence) printf("\"deferred_samples\":%u,\"late_samples\":%u,", deferredSamples, lateSamples);
+     if (production) {
+         printf("\"producer_times\":[");
+@@ -1879,30 +1882,18 @@
+         usage(2);
+     return c;
+ }
+-#ifdef TILE_KERNEL
+-#import "Shapes.h"
+-// The alternate build only supports the immutable full-viewport workload.
+-char compactMode = 'D';
+-Shape tile = {32, 8};
+-#endif
+ static Lab *app;
+ int main(int argc, const char **argv) {
+     @autoreleasepool {
+-        Settings cfg = options(argc, argv);
+-#ifdef TILE_KERNEL
+-        if (!cfg.four || cfg.mode != GlideMap || cfg.document != None || cfg.driver != Split || !cfg.cadence ||
+-            !cfg.reuseFirst || !cfg.confirmFirst || cfg.verify ||
+-            (cfg.filter != Extended && cfg.filter != Taper))
++        const bool check = argc > 1 && !strcmp(argv[1], "--check-config");
++        Settings cfg = options(argc - check, argv + check);
++        if (cfg.driver != Demand || cfg.mode != GlideMap || cfg.hz != 120 || !cfg.cadence ||
++            !cfg.confirmFirst || !cfg.submitOnWorker || !cfg.retryFinal || cfg.verify ||
++            cfg.document != None || cfg.filter != Extended)
+             usage(2);
+-#endif
+-        if (cfg.verify) {
+-            Renderer *r = [[Renderer alloc] initWithWidth:cfg.width
+-                                                   height:cfg.height
+-                                                     mode:Retained
+-                                                   scenes:1
+-                                                   verify:YES
+-                                                    cards:cfg.cards];
+-            return [r verify:cfg.png ? [NSString stringWithUTF8String:cfg.png] : nil];
++        if (check) {
++            printf("%d %d %d\n", cfg.width, cfg.height, cfg.drawableCount);
++            return 0;
+         }
+         [NSApplication sharedApplication];
+         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
