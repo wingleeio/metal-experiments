@@ -1,0 +1,105 @@
+--- surface/switch/client.m
++++ build/balance/client.m
+@@ -21,17 +21,32 @@
+         prepareSource();
+         prepareCompositor();
+     }
+-    localBase = CACurrentMediaTime() + 60.;
++    // Keep the sampled timeline ahead of real time for all four
++    // independently active hosts, including the last section.
++    localBase = CACurrentMediaTime() + 3600.;
+     for (unsigned i = 0; i < 16; ++i)
+         @autoreleasepool {
+             Tick t = {.q = rows[i].q};
+-            submitFrame(&t, i % N, localBase - 1. + i / 120.);
++            submitFrame(&t, i % N, localBase - 1. + i / 120., NULL);
+             finishSlot(i % N, NULL);
+         }
+ }
+ 
+ // Delays and slot drains are measured. A slice boundary never causes the
+ // next client to start while the preceding one has commands in flight.
++static void issue(unsigned i, unsigned round, bool audit) {
++    Input *u = &updates[i];
++    u->keys = u->accepted = 0;
++    submitFrame(&rows[i], i % N, localBase + duration * round + u->tick / 120., u);
++    assert(!u->blocked && u->keys == u->expected && u->ident == u->accepted);
++    if (audit) {
++        finishSlot(i % N, NULL);
++        char hex[65];
++        readTarget(hex);
++        printf("%u,%u,%s\n", i, rows[i].q, hex);
++    }
++}
++
+ static void runSlice(void) {
+     const unsigned j = sequence % Pieces, round = sequence / Pieces;
+     const double length = duration / Pieces, base = length * j;
+@@ -52,7 +67,7 @@
+             Tick *row = &rows[i];
+             *row = (Tick){.q = row->q, .due = row->due};
+             recordedTime(timerFD, sample.origin + (uint64_t)llround((row->due - base) * ticksPerSecond));
+-            submitFrame(row, i % N, localBase + duration * round + row->due);
++            issue(i, round, false);
+         }
+     for (unsigned i = 0; i < N; i++)
+         finishSlot((hi + i) % N, NULL);
+@@ -75,9 +90,9 @@
+            sample.used, sample.instructions, sample.energy, thermal);
+     for (unsigned i = sample.lo; i < sample.hi; i++) {
+         Tick *t = rows + i;
+-        printf("%u,%u,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u\n", i, t->q, t->due,
++        printf("%u,%u,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u,%u,%u\n", i, t->q, t->due,
+                t->arrive, t->begin, t->encoded, t->producer, t->layer, t->composition, t->returned, t->start,
+-               t->end, t->caStart, t->caEnd, t->waited);
++               t->end, t->caStart, t->caEnd, t->waited, updates[i].keys, updates[i].accepted);
+     }
+     if ((sequence + 1) % Pieces == 0) {
+         char hex[65];
+@@ -89,27 +104,40 @@
+ 
+ int main(int argc, const char **argv) {
+     @autoreleasepool {
+-        if (argc != 3 || strlen(argv[1]) != 1 || !strchr("SBF", argv[1][0]) || !chooseShape("6")) return 2;
++        bool audit = argc == 4 && !strcmp(argv[3], "audit");
++        if ((!audit && argc != 3) || strlen(argv[1]) != 1 || !strchr("SJ", argv[1][0]) || !chooseShape("6"))
++            return 2;
+         if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) ||
+             qos_class_self() != QOS_CLASS_USER_INTERACTIVE)
+             return 3;
+         char arm = argv[1][0];
+-        redraw = arm == 'S';
+-        center = arm == 'F';
+-        cached = !redraw;
+-        limit = center ? 4 : 0;
++        cached = handoff = receiver.acceptOverlap = arm == 'J';
+         // The original tape reader expects EOF. Reserve the input pipe
+         // separately, before replacing stdin with the immutable tape.
+         int input = dup(STDIN_FILENO);
+         assert(input >= 0 && freopen(argv[2], "r", stdin));
+         readInput();
+-        assert(count == 1091 && duration > 13. && duration < 14.);
++        assert(count == 1215 && duration > 14. && duration < 15.);
+         mach_timebase_info_data_t tb;
+         mach_timebase_info(&tb);
+         ticksPerSecond = (uint64_t)llround(1.e9 * tb.denom / tb.numer);
+         timerFD = kqueue();
+         assert(timerFD >= 0);
+         warm();
++        if (audit) {
++            // Check every image at both ends of the proposed test, including a restart.
++            for (unsigned round = 0; round <= 15; round += 15)
++                for (unsigned i = 0; i < count; i++)
++                    @autoreleasepool {
++                        issue(i, round, true);
++                    }
++            ca.layer = nil;
++            for (unsigned i = 0; i < N; i++)
++                if (image[i]) CFRelease(image[i]);
++            free(output);
++            assert(!close(timerFD) && !close(input));
++            return !fflush(stdout) ? 0 : 1;
++        }
+         printf("{\"arm\":\"%c\",\"count\":%u,\"rate\":%llu,\"bytes\":%zu,\"regions\":%u}\n", arm, count,
+                ticksPerSecond, storageBytes, bands.count);
+         assert(!fflush(stdout));
