@@ -12,34 +12,46 @@ Run `./Review.command` for the saved results or `./Review.command --html Trace.h
 
 ## Can we keep the smaller steps and spend less?
 
-**CPU and process energy fell in two different M5 Max tests. The GPU power result still fails the shipping goal.** Both replay the same 1,129 input events against the same 1531 × 961 cards. The candidate pays for 1,091 updates, compared with 830 for Scroll. These are matched offscreen changes over eight blocks. They do not establish what reached the screen.
+**Yes on the M4 Pro in these offscreen tests. On the M5 Max, device power remains unresolved.** Paint a static card group once with Metal and move the cached image. [Two Macs ran the same 1,091 subpixel updates](surface/replica/README.md) through a local compositor. The smaller cache collapses four constant regions and uses 10.89 MiB of page storage. Each number is the median of eight paired changes. The final column counts pairs in which all four costs fell together.
 
-| Candidate vs original | CPU time | Process energy | End footprint | Whole GPU power | GPU time |
-|---|---:|---:|---:|---:|---|
-| [Direct Metal 4 with a shorter finish](surface/original/README.md#tighter-replay-clock) | −14.2% | −25.6% | −26.7% | +13.3% | +28.7% foreground |
-| [Paint once and move the layer](surface/composition/README.md) | −20.4% | −21.6% | +1.2% | −2.0%, lower in 4/8 | Compositor time unavailable |
+| Smaller cache vs | CPU time | GPU time | Whole GPU power | End footprint | All four |
+|---|---:|---:|---:|---:|---:|
+| M4 Pro · identical subpixel redraw | −32.4% | −29.1% | −33.2% | −35.8% | 8/8 |
+| M5 Max · identical subpixel redraw | −31.5% | −25.4% | −0.4% | −36.8% | 4/8 |
+| M4 Pro · integer Scroll | −12.1% | −44.3% | −43.5% | −3.65% | 7/8 |
+| M5 Max · integer Scroll | −12.0% | −44.0% | +6.1% | −0.80% | 3/8 |
 
-The first test measures the producer alone. The second charges every position to the local compositor and includes explicit waits for the two stages in the harness. Its most useful comparison is against redrawing the **same** 1,091 positions. Caching cut CPU time 31.4%, process energy 29.4% and footprint 35.1% there. Gross GPU power rose 3.1% in the paired median. The process and GPU meters have different scopes.
+GPU time includes the local compositor. Power includes all GPU clients. A [closer power comparison](surface/switch/README.md) favored the smaller cache in six of eight M5 Max replays. Two large increases outweighed all six decreases. The integer control draws 830 times. The subpixel control redraws the viewport on every one of the same 1,091 dates as the cache. The large memory savings are relative to this new control. Compared with the original Scroll path the memory saving was much smaller. The [full-width cache](surface/center/README.md) took even less CPU time, with a 7.125 MiB larger backing. Use the [smaller representation](surface/bands/README.md) only for eligible groups.
 
-The [last-pixel analysis](surface/finish/README.md) separates the wait before the first visible step from the movement the app chose to add. A five-step taper brings the 80.9 ms example to 72.5 ms at the same recorded presentation opportunities. A different stop lasts 76.8 ms. Of 312 ends, 155 reach the exact position earlier and 157 tie. Seven have a larger last step. No direct finger position changes.
+**The stop still needs work.** Both GPUs reproduced every one of the 140 changes in the four endings with no reversals on the recorded M5 Max opportunities. The [taper](surface/finish/README.md) brought the 80.88 ms example to 72.55 ms. The longest is now 76.81 ms. A separate [worker clock fix](surface/steps/README.md) saved one period on 46 of 48 worker endings. It made the last step larger on 28. Neither result is a fresh measurement on a display.
 
-* [One animation for a known ending](surface/coast/README.md) compares Core Animation keyframes with manual layer movement at the same time and position. It includes interruption, wraparound and byte checks on Metal.
-* [Two-GPU shader comparison](surface/tile/README.md) tests 30 compute configurations. The selected direct kernel uses 32 × 8 threads. At fixed Smooth motion, it reduced GPU time on cards in 11 of 12 pairs across M5 Max and M4 Pro. A list behaved differently.
-* [GPU completion signals](surface/retire/README.md) compares commit feedback to a shared event at the same offsets and times. Both are real Metal 4 submissions to private textures.
+In the matched runs the smaller cache finished more than one nominal period after the requested time on 17 of 8,728 images on M4 Pro and zero on M5 Max. Neither machine met both the CPU and GPU P99 targets. [Timing and power details](surface/replica/README.md#timing-limits)
+
+* [Direct Metal 4](surface/original/README.md#tighter-replay-clock) cut CPU time 14.2% vs Scroll while drawing the extra positions. GPU time rose 28.7% and power rose 13.3%. This test measured the producer alone.
+* [First cache comparison](surface/composition/README.md) measured identical movement with serial waits. The [two-slot test](surface/center/README.md) records the compositor's command times as well.
+* [One animation for a known ending](surface/coast/README.md) compares Core Animation keyframes with manual layer movement, including interruption and wraparound.
+* [Two-GPU shader comparison](surface/tile/README.md) tests 30 compute configurations. The selected direct kernel uses 32 × 8 threads. At fixed Smooth motion, it reduced GPU time on cards in 11 of 12 pairs. A list behaved differently.
+* [GPU completion signals](surface/retire/README.md) compares commit feedback to a shared event at the same offsets and times. Both are Metal 4 submissions to private textures.
 
 ### Check on a second Apple silicon Mac
 
-The [portable kit](surface/tile/README.md#reproduce-without-a-display-link) builds the hardware checker locally. It contains no live launcher. Use the Mac build requirements below on the packaging machine, then copy the generated directory to the second computer.
+The [portable compositor kit](surface/replica/README.md#reproduce-the-comparison) has no window or display link. Use the [build requirements](#build-on-a-mac) on the packaging machine.
 
 ```sh
 ./build.sh
 ./surface/tile/build.sh
-python3 -B surface/tile/package.py build/portable
-cd build/portable
-./Check.command --quick
+python3 -B surface/replica/package.py build/ScrollCosts
 ```
 
-The quick check compares 2,232 full-resolution positions on that GPU. Omit `--quick` for all 6,636. The optional `--time` also measures the three rendering schedules with power counters. Keep other GPU activity low and leave screen capture off. The kit uses the raster on that computer as its reference. Cross-machine hashes can differ when macOS versions differ.
+Copy `build/ScrollCosts` to a Mac with macOS 26+ and Command Line Tools and run the commands below from that directory. The first checks the images. The second repeats the check and runs about eight minutes of timed work with power counters. Choose a fresh destination. The last verifies those measurements offline.
+
+```sh
+./Check.command
+./Check.command --time --out measure
+/usr/bin/python3 -B runcheck.py --verify measure
+```
+
+Leave capture off and keep other GPU activity low. For a shader-only comparison, use the [smaller hardware checker](surface/tile/README.md#reproduce-without-a-display-link).
 
 ## What repeated
 

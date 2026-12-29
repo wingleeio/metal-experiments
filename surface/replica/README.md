@@ -62,7 +62,7 @@ Source setup CPU on S/B/F was 14.3/17.5/18.1 ms on the M4 Pro and 12.3/18.0/20.5
 
 M4 Pro's smaller page saved **16.30 mW** against S in the median pair. The medians for the two execution orders were −16.30 and −15.76 mW. Removing any one whole block left the median between −16.56 and −16.04 mW. Two device readings for A and B in block 5 were much higher than typical at about 1,964 and 1,587 mW. Both remain in the results. Neither was an S or F run.
 
-M5 Max's F against S changed by −3.14 mW in the median pair. Leaving out one block put the estimate anywhere from −31.37 to +25.09 mW. The order medians were −3.14 and +90.28 mW. A reading includes everything using the GPU while that trial runs. The range across individual trials was 420 to 1,627 mW. The data cannot establish how much power this process alone consumed. The [short-interval check](../switch/PLAN.md) tests the effect of bringing the two readings closer together.
+M5 Max's F against S changed by −3.14 mW in the median pair. Leaving out one block put the estimate anywhere from −31.37 to +25.09 mW. The order medians were −3.14 and +90.28 mW. A reading includes everything using the GPU while that trial runs. The range across individual trials was 420 to 1,627 mW. The data cannot establish how much power this process alone consumed. The [short-interval check](../switch/README.md) brought the readings closer together. Six of eight replays used less energy with F, below the planned minimum of seven. Pooled energy increased.
 
 ## Check what moved
 

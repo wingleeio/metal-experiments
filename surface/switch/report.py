@@ -69,6 +69,7 @@ def combine(meta, ref, stream, length, data, chunks, frames):
         assert elapsed >= length + meta["quiet"] - 0.001
         waits = charged = 0
         late = []
+        launch = []
         intervals = []
         if arm != "I":
             assert p["lo"] == seen[arm] and 0 <= p["lo"] <= p["hi"] <= len(stream)
@@ -125,6 +126,7 @@ def combine(meta, ref, stream, length, data, chunks, frames):
                 slots.append(max(c["app_end"], c["ca_end"]))
                 waits += bool(c["waited"])
                 charged += 1
+                launch.append(c["arrive"] - origin - (c["due"] - piece * length))
                 late.append(c["ca_end"] - origin - (c["due"] - piece * length))
             if piece == run.PIECES - 1:
                 assert p["last"] == ref["images"][arm]["last"] and p["hi"] == len(stream)
@@ -149,6 +151,8 @@ def combine(meta, ref, stream, length, data, chunks, frames):
             process_mj=p.get("energy", 0) / 1.0e6,
             instructions=p.get("instructions", 0),
             waits=waits,
+            arrivals_over_period=sum(t > 1.0 / 120 for t in launch),
+            latest_arrival_ms=1000 * max(launch, default=0),
             late=sum(t > 1.0 / 120 for t in late),
             longest_ms=1000 * max(late, default=0),
             thermal=p.get("thermal"),
@@ -175,6 +179,7 @@ def aggregate(rows):
                     "instructions",
                     "waits",
                     "late",
+                    "arrivals_over_period",
                 )
             }
             assert totals["frames"] == (0 if k == "I" else 1091)
@@ -186,6 +191,7 @@ def aggregate(rows):
                     **totals,
                     gpu_mw=totals["gpu_mj"] / totals["seconds"],
                     longest_ms=max(r["longest_ms"] for r in part),
+                    latest_arrival_ms=max(r["latest_arrival_ms"] for r in part),
                 )
             )
     return out
@@ -228,6 +234,51 @@ def difference(rows, totals, ref, target):
     )
 
 
+def sensitivity(rows, totals):
+    # Secondary checks, kept separate from the planned success rule.
+    pairs = []
+    power = []
+    for k in run.ARMS:
+        a = [r for r in totals if r["arm"] == k]
+        assert len(a) == run.ROUNDS
+        j = sum(r["gpu_mj"] for r in a)
+        seconds = sum(r["seconds"] for r in a)
+        power.append(
+            dict(
+                arm=k,
+                seconds=seconds,
+                whole_gpu_mj=j,
+                all_mw=j / seconds,
+                median_mw=median(r["gpu_mw"] for r in a),
+                cpu_ms=median(r["cpu_ms"] for r in a),
+                gpu_ms=median(r["gpu_ms"] for r in a),
+                median_seconds=median(r["seconds"] for r in a),
+                over_period=sum(r["late"] for r in a),
+                arrive_over=sum(r["arrivals_over_period"] for r in a),
+                max_arrive_ms=max(r["latest_arrival_ms"] for r in a),
+                max_done_ms=max(r["longest_ms"] for r in a),
+                waits=sum(r["waits"] for r in a),
+            )
+        )
+    for ref, k in COMPARISONS:
+        groups = ([r for r in rows if r["arm"] == arm] for arm in (ref, k))
+        diff = list(zip(*groups))
+        for draws in (False, True):
+            values = [b["gpu_mw"] - a["gpu_mw"] for a, b in diff if bool(b["frames"]) == draws]
+            assert values
+            pairs.append(
+                dict(
+                    reference=ref,
+                    target=k,
+                    work=int(draws),
+                    slices=len(values),
+                    lower=sum(x < 0 for x in values),
+                    median_mw=median(values),
+                )
+            )
+    return {"pooled.csv": power, "activity.csv": pairs}
+
+
 def verify(folder, write=False):
     if not __debug__:
         raise RuntimeError("Enable assertions.")
@@ -238,8 +289,8 @@ def verify(folder, write=False):
         raise ValueError("The preliminary probe cannot become a measurement.")
     tables = {"slices.csv": rows, "totals.csv": totals}
     if not probe:
-        tables["changes.csv"] = [difference(rows, totals, *pair) for pair in run.COMPARISONS]
-    if not probe:
+        tables["changes.csv"] = [difference(rows, totals, *pair) for pair in COMPARISONS]
+        tables.update(sensitivity(rows, totals))
         with TemporaryDirectory() as d:
             for name, table in tables.items():
                 p = Path(d) / name
