@@ -1,0 +1,163 @@
+--- surface/center/bench.m
++++ build/relay/bench.m
+@@ -1,5 +1,6 @@
+ // Two-slot offscreen CARenderer benchmark. No display link or window.
+ #import "Center.h"
++#import "Layer.h"
+ #import "MeasuredQueue.h"
+ #import "Usage.h"
+ #import "Shapes.h"
+@@ -40,6 +41,15 @@
+ static size_t stride, storageBytes;
+ static double totalPaint;
+ 
++typedef struct {
++    unsigned tick, ident, blocked, keys, accepted, expected;
++    RelayPacket packet;
++} Input;
++static Input updates[Capacity];
++static RelayState receiver;
++static bool handoff;
++static unsigned accepted;
++
+ static void readInput(void) {
+     assert(scanf("%u%lf", &count, &duration) == 2 && count && count <= Capacity && duration > 0. &&
+            duration < 20.);
+@@ -48,7 +58,13 @@
+         Tick *r = rows + i;
+         assert(scanf("%lf%u", &r->due, &r->q) == 2 && r->due >= 0 && r->due > prior && r->due < duration &&
+                r->q < (PERIOD << 16));
+-        if (!cached || sweep) assert(!(r->q & 65535u));
++        Input *u = updates + i;
++        unsigned event, position, flags;
++        assert(scanf("%u%u%u%u%u%u%u", &u->tick, &u->ident, &event, &position, &flags, &u->blocked,
++                     &u->expected) == 7);
++        assert(u->ident && position < PERIOD * 65536 && flags < 16 && u->blocked <= 1);
++        assert(!i || u->tick > updates[i-1].tick);
++        u->packet = (RelayPacket){event * 1.e-6, position / 65536., flags & 1, flags & 4};
+         prior = r->due;
+     }
+     char c;
+@@ -190,35 +206,23 @@
+     pending[k] = NULL;
+ }
+ 
+-static void submitFrame(Tick *r, unsigned k, double local) {
++static void submitFrame(Tick *r, unsigned k, double local, Input *input) {
+     r->arrive = CACurrentMediaTime();
+     finishSlot(k, r);
+     r->begin = CACurrentMediaTime();
+-    if (!cached) {
+-        id<MTLCommandBuffer> cmd = [caQueue commandBuffer];
+-        assert(cmd && [source encode:cmd
+-                                into:frame[k]
+-                              offset:r->q >> 16
+-                               scene:0
+-                          generation:0
+-                                slot:k
+-                                mode:Retained]);
+-        [cmd encodeSignalEvent:meter->ready value:++meter->sequence];
+-        r->encoded = CACurrentMediaTime();
+-        [cmd commit];
+-        r->producer = CACurrentMediaTime();
+-        drawing[k] = cmd;
+-    } else
+-        r->encoded = r->producer = r->begin;
+-    [CATransaction begin];
+-    [CATransaction setDisableActions:YES];
+-    if (center) sampleCenters(&sampling, !(r->q & 65535));
+-    if (cached)
+-        moving.transform = scrollTransform(r->q / 65536., scale);
+-    else
+-        moving.contents = (__bridge id)image[k];
+-    [CATransaction commit];
+-    [CATransaction flush];
++    r->encoded = r->producer = r->begin;
++    if (!input) {
++        relayPlace(moving, 0, scale, false);
++        [CATransaction flush];
++    } else {
++        if (!input->blocked && (input->ident != accepted || relayNeedsTick(&receiver))) {
++            assert(relayPresent(&receiver, moving, H, scale, input->packet, input->tick, local, handoff));
++            [CATransaction flush];
++            accepted = input->ident;
++            input->keys = receiver.autonomous ? 2 : 1;
++        }
++        input->accepted = accepted;
++    }
+     r->layer = CACurrentMediaTime();
+     [ca beginFrameAtTime:local timeStamp:NULL];
+     [ca addUpdateRect:ca.bounds];
+@@ -345,7 +349,7 @@
+     for (unsigned i = 0; i < 16; ++i)
+         @autoreleasepool {
+             Tick t = {.q = rows[i % count].q};
+-            submitFrame(&t, i % N, local - 1. + i / 120.);
++            submitFrame(&t, i % N, local - 1. + i / 120., NULL);
+             finishSlot(i % N, NULL);
+         }
+     recordedTime(timer, mach_absolute_time() + (uint64_t)(rate * .2));
+@@ -356,7 +360,7 @@
+     // The same fractional phase in the 120 Hz absolute clock for each
+     // process in one block. No claim about the physical display phase.
+     double period = rate / 120.;
+-    uint64_t origin = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 12.) * period);
++    uint64_t origin = (uint64_t)llround((ceil(mach_absolute_time() / period) + 3. + phase / 8.) * period);
+     MemoryUsage pre = memoryUsage();
+     recordedTime(timer, origin);
+     struct rusage_info_v6 before = account();
+@@ -364,7 +368,10 @@
+     for (unsigned i = 0; i < count; i++)
+         @autoreleasepool {
+             if (!validation) recordedTime(timer, origin + (uint64_t)(rows[i].due * rate));
+-            submitFrame(rows + i, i % N, local + rows[i].due);
++            // The submitted schedule is rounded for logging. Layer time
++            // stays on the integer compositor grid.
++            submitFrame(rows + i, i % N, local + updates[i].tick / 120., updates + i);
++            assert(updates[i].keys == updates[i].expected);
+             if (validation) {
+                 finishSlot(i % N, NULL);
+                 checkFrame(i, i % N);
+@@ -399,26 +406,24 @@
+            after.ri_instructions - before.ri_instructions, ready.footprint, pre.footprint, post.footprint,
+            after.ri_lifetime_max_phys_footprint, thermal, hash);
+     puts("i,q16,due,arrive,begin,encoded,producer,layer,composition,returned,app_start,app_end,ca_start,ca_end,"
+-         "waited");
++         "waited,action,accepted");
+     for (unsigned i = 0; i < count; i++) {
+         const Tick *t = rows + i;
+-        printf("%u,%u,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u\n", i, t->q, t->due,
++        printf("%u,%u,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%u,%u,%u\n", i, t->q, t->due,
+                t->arrive, t->begin, t->encoded, t->producer, t->layer, t->composition, t->returned, t->start,
+-               t->end, t->caStart, t->caEnd, t->waited);
++               t->end, t->caStart, t->caEnd, t->waited, updates[i].keys, updates[i].accepted);
+     }
+     return thermal >= NSProcessInfoThermalStateSerious ? 3 : 0;
+ }
+ int main(int argc, const char *argv[]) {
+     @autoreleasepool {
+         if ((argc != 3 && argc != 5) || !chooseShape("6") || strlen(argv[1]) != 1 ||
+-            !strchr("ABCDEF", argv[1][0]))
++            !strchr("BH", argv[1][0]))
+             return 2;
+         char arm = argv[1][0];
+-        cached = arm != 'A';
+-        center = arm == 'E' || arm == 'F';
+-        limit = arm == 'C' || arm == 'E' ? 2 : arm == 'D' || arm == 'F' ? 4 : 0;
+-        sweep = !strcmp(argv[2], "sweep");
+-        validation = sweep || !strcmp(argv[2], "audit");
++        cached = YES;
++        handoff = arm == 'H';
++        validation = !strcmp(argv[2], "audit");
+         if (argc == 5) {
+             if (!validation) return 2;
+             if (!strcmp(argv[3], "list")) {
+@@ -440,7 +445,7 @@
+         if (!validation) {
+             char *tail = NULL;
+             unsigned long n = strtoul(argv[2], &tail, 10);
+-            if (!*argv[2] || *tail || n >= 12) return 2;
++            if (!*argv[2] || *tail || n >= 8) return 2;
+             phase = (unsigned)n;
+         }
+         if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) ||
