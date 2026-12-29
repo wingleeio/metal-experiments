@@ -130,17 +130,9 @@ def compare(folder, records, source):
     ]
     rows = []
     for meta, zipped in records:
-        if meta["label"] not in (
-            "raw",
-            "glide",
-            "floor",
-            "worker",
-            "map",
-            "extended",
-            "surface",
-            "linear",
-            "colors",
-        ):
+        # All measured replay labels get the same tail checks. Omitting a new
+        # candidate here silently excluded its movement from the paired report.
+        if meta["label"] == "capture":
             continue
         if meta["motion_sha256"] != digest:
             raise ValueError("Motion changed during the comparison.")

@@ -22,6 +22,11 @@ xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc tests/finish.c -o "$OUT/f
 "$OUT/finish-tests"
 xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/coast tests/coast_plan.c -o "$OUT/coast-plan-tests"
 "$OUT/coast-plan-tests"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/bands -I"$OUT" tests/bands.c \
+   "$OUT/libscroll.a" -framework Foundation -framework Metal -o "$OUT/band-tests"
+"$OUT/band-tests"
+xcrun clang -Wall -Wextra -Werror -O2 -std=gnu11 -Isrc -Isurface/steps tests/steps.c -o "$OUT/step-tests"
+"$OUT/step-tests"
 python3 -m unittest discover tests
 "$OUT/scroll" --verify --width 1440 --height 900
 "$OUT/scroll" --verify --width 987 --height 561

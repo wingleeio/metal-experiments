@@ -1,0 +1,164 @@
+--- src/main.m
++++ build/bands/main.m
+@@ -1,4 +1,7 @@
+-#import "Surface.h"
++#import "Center.h"
++#import "Shapes.h"
++Shape tile = {32, 8};
++char compactMode = 'D';
+ #import "Cadence.h"
+ #import "Flick.h"
+ #import "Gesture.h"
+@@ -25,7 +28,8 @@
+ enum Rest { Pause, Hold, Detach, Renew, Redraw };
+ 
+ typedef struct {
+-    int width, height, hz, latency, cap, drawableCount, display;
++    int width, height, hz, latency, cap, drawableCount, display, bandLimit;
++    bool stretch;
+     int stallMS, documentHz, tapeHz, lateUS, lateEvery, retireMS;
+     double duration, warmup, speed, delayMS, leadMS;
+     DrawMode mode;
+@@ -131,6 +135,8 @@
+     Frame *held;
+     id<CAMetalDrawable> heldImage;
+     SurfaceData *sheet;
++    BandPlan layout;
++    CenterSampling centers;
+     double caStart, caEnd;
+     InputView *view;
+     Renderer *renderer;
+@@ -636,7 +642,17 @@
+             if (!sheet) exit(2);
+         }
+         CGImageRef image = sheet ? NULL : [renderer copyRows];
+-        IOSurfaceRef surface = sheet ? paintSurface(renderer, sheet) : NULL;
++        // Prepare the guarded IOSurface before the display link exists.
++        // The fallback is the original full-width paint, using the same kernel.
++        IOSurfaceRef surface = NULL;
++        if (sheet) {
++            if (scale == 1. || scale == 2.)
++                surface = paintBands(renderer, sheet, &layout, config.bandLimit);
++            if (!surface) {
++                layout = (BandPlan){.width = config.width, .storage = config.width};
++                surface = paintSurface(renderer, sheet);
++            }
++        }
+         if (!image && !surface) {
+             fprintf(stderr, "Surface not supported\n");
+             exit(2);
+@@ -656,7 +672,14 @@
+         root.masksToBounds = YES;
+         const double w = config.width / scale, h = config.height / scale, period = PERIOD / scale;
+         if (surface) {
+-            animated = scrollPages(surface, config.width, config.height, scale);
++            animated = config.stretch ? centerPages(surface, &layout, config.height, scale)
++                                      : bandPages(surface, &layout, config.height, scale);
++            if (animated && config.stretch && layout.count) prepareSampling(&centers, animated, &layout);
++            if (!animated) {
++                CFRelease(surface);
++                fprintf(stderr, "Invalid retained layer geometry\n");
++                exit(2);
++            }
+             CFRelease(surface);
+         } else {
+             animated = [CALayer layer];
+@@ -1205,6 +1228,7 @@
+     [drawable addPresentedHandler:shownHandlers[t - frames]];
+     [CATransaction begin];
+     [CATransaction setDisableActions:YES];
++    if (centers.n) sampleCenters(&centers, !f);
+     animated.transform = scrollTransform(first + f / 65536., scale);
+     t->encoded = now();
+     t->present = now();
+@@ -1532,7 +1556,13 @@
+            caStart, caEnd);
+     if (sheet)
+         printf("\"edge_width\":1,\"cache_gpu_us\":%.3f,\"cache_extra_bytes\":%zu,", sheet->gpuSeconds * 1e6,
+-               sizeof(*sheet));
++               sizeof(*sheet) + sizeof(layout) + sizeof(centers));
++    if (sheet)
++        printf("\"cache_center\":%s,\"cache_layers\":%u,", centers.n ? "true" : "false",
++               centers.n ? centers.n : 2 * (2 * layout.count + 1));
++    if (sheet)
++        printf("\"cache_columns\":%u,\"cache_regions\":%u,\"cache_limit\":%d,", layout.storage,
++               layout.count, config.bandLimit);
+     if (config.cadence) printf("\"deferred_samples\":%u,\"late_samples\":%u,", deferredSamples, lateSamples);
+     if (production) {
+         printf("\"producer_times\":[");
+@@ -1612,6 +1642,7 @@
+         "  --record-motion FILE (wheel or flick) | --replay-motion FILE (replay)\n"
+         "  --rest pause|hold|detach|renew|redraw (sparse split-link diagnostics)\n"
+         "  --filter damped|four|seven|adaptive|paced|settle|extend|finish|taper (glide mode)\n"
++        "  --bands 0|2|4 [--center] (static surface only)\n"
+         "  --cadence (bounded contact history on split, automatic on surface)\n"
+         "  --confirm-first (up to 12 retries of the initial unchanged image)\n"
+         "  --reuse-first (Metal 4 static scene, prefer the first free slot)\n"
+@@ -1650,6 +1681,10 @@
+     for (int i = 1; i < argc; ++i) {
+         const char *a = argv[i];
+         if (!strcmp(a, "--help")) usage(0);
++        if (!strcmp(a, "--center")) {
++            c.stretch = true;
++            continue;
++        }
+         if (!strcmp(a, "--cadence")) {
+             c.cadence = YES;
+             continue;
+@@ -1716,6 +1751,7 @@
+ #define OPT(name, member) if (!strcmp(a, "--" name)) { c.member = number(s); continue; }
+ #define INT(name, member) if (!strcmp(a, "--" name)) { double v=number(s); if (trunc(v)!=v) usage(2); c.member=(int)v; continue; }
+         INT("screen", display)
++        INT("bands", bandLimit)
+         INT("width", width)
+         INT("height", height)
+         INT("hz", hz)
+@@ -1835,7 +1871,7 @@
+         (c.record && (c.input != Wheel && c.input != Flick)) || ((c.motion != NULL) != (c.input == Replay)) ||
+         ((c.record || c.motion) && (c.verify || (c.driver != Split && !coastDemand && !layerControl) ||
+                                     !c.csv || !strcmp(c.csv, c.record ? c.record : c.motion))) ||
+-        ((c.filter == ShortFinish || c.filter == Taper) && c.driver != Split) ||
++        (c.filter == ShortFinish) ||
+         (c.filter != Damped && !fractional(c.mode)) ||
+         (fractional(c.mode) && ((c.driver != Split && !coastDemand && !layerControl) ||
+                                 (c.input != Wheel && c.input != Coast && c.input != Flick &&
+@@ -1879,30 +1915,19 @@
+         usage(2);
+     return c;
+ }
+-#ifdef TILE_KERNEL
+-#import "Shapes.h"
+-// The alternate build only supports the immutable full-viewport workload.
+-char compactMode = 'D';
+-Shape tile = {32, 8};
+-#endif
+ static Lab *app;
+ int main(int argc, const char **argv) {
+     @autoreleasepool {
+-        Settings cfg = options(argc, argv);
+-#ifdef TILE_KERNEL
+-        if (!cfg.four || cfg.mode != GlideMap || cfg.document != None || cfg.driver != Split || !cfg.cadence ||
+-            !cfg.reuseFirst || !cfg.confirmFirst || cfg.verify ||
+-            (cfg.filter != Extended && cfg.filter != Taper))
++        // Command-line smoke tests exit before any application or display setup.
++        const bool check = argc > 1 && !strcmp(argv[1], "--check-config");
++        Settings cfg = options(argc - check, argv + check);
++        if (cfg.driver != Surface || !cfg.cadence || !cfg.confirmFirst || cfg.document != None || cfg.verify ||
++            cfg.mode != GlideMap || (cfg.filter != Taper && cfg.filter != Extended) ||
++            (cfg.stretch && !cfg.bandLimit) || (cfg.bandLimit != 0 && cfg.bandLimit != 2 && cfg.bandLimit != 4))
+             usage(2);
+-#endif
+-        if (cfg.verify) {
+-            Renderer *r = [[Renderer alloc] initWithWidth:cfg.width
+-                                                   height:cfg.height
+-                                                     mode:Retained
+-                                                   scenes:1
+-                                                   verify:YES
+-                                                    cards:cfg.cards];
+-            return [r verify:cfg.png ? [NSString stringWithUTF8String:cfg.png] : nil];
++        if (check) {
++            printf("%d %d %d %d\n", cfg.width, cfg.height, cfg.bandLimit, cfg.stretch);
++            return 0;
+         }
+         [NSApplication sharedApplication];
+         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];

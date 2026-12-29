@@ -132,8 +132,15 @@ def compare(folder, records, motion):
         rows.append(cost(m, path, group))
     write_table(folder / "replays.csv", rows)
     labels = {r["label"] for r in rows}
+    pages = labels in ({"page", "bands"}, {"page", "center"}) and all(
+        r["feedback"] == "edge" for r in rows
+    )
     baseline = (
-        "linear"
+        "page"
+        if pages
+        else "worker"
+        if labels == {"worker", "step"}
+        else "linear"
         if "colors" in labels
         else "extended"
         if "extended" in labels and "glide" not in labels
@@ -163,7 +170,7 @@ def compare(folder, records, motion):
             f" {show('direct_p95_ms'):>7} {show('cpu_ms'):>8} {show('gpu_ms'):>8}"
             f" {show('end_mib'):>9} {show('gpu_mw', 0):>7} {sum(r['zero'] for r in group):>5}"
         )
-        if edge or label == baseline:
+        if (edge and not pages) or label == baseline:
             continue
         for field in (
             "cpu_ms",
@@ -209,8 +216,12 @@ def compare(folder, records, motion):
             "No scored stop or an incomplete stop leaves the gap and step blank. Check the recordings below.",
         ]
     )
-    if any(r["feedback"] == "edge" for r in rows):
-        lines.append("* Only the left column has timing feedback. It is excluded from vs-glide.csv.")
+    if pages:
+        lines.append(
+            "* The paired page comparison uses left-column timing in both paths. Compositor GPU time is unavailable."
+        )
+    elif any(r["feedback"] == "edge" for r in rows):
+        lines.append(f"* Only the left column has timing feedback. It is excluded from {filename}.")
     if len(ref) > 1:
         lines.append(f"Counts for each cost and relative changes appear in {filename}.")
     else:

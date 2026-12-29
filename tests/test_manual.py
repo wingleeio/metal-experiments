@@ -367,6 +367,178 @@ class LauncherTests(unittest.TestCase):
             self.assertNotEqual(meta["executable"], meta["tile_executable"])
             self.assertNotEqual(meta["shaders"], meta["tile_shaders"])
 
+            # Exercise every new selection with the archived surface trace
+            # as a launcher fixture. No display probe or scroll app is run.
+            alt = build / "bands"
+            alt.mkdir()
+            for name in ("scroll", "scroll.metallib"):
+                (alt / name).write_bytes(b"reduced")
+            limits = []
+
+            def page_launch(args, **kw):
+                self.assertEqual(Path(args[0]).parent, alt)
+                self.assertEqual(args[args.index("--driver") + 1], "surface")
+                self.assertEqual(args[args.index("--filter") + 1], "taper")
+                limit = int(args[args.index("--bands") + 1])
+                limits.append(limit)
+                flags = list(args)
+                flags[flags.index("--filter") + 1] = "extend"
+                response = launch(flags, **kw)
+                meta = json.loads(response.stdout)
+                meta.update(
+                    cache_columns=907 if limit else 1531,
+                    cache_regions=limit,
+                    cache_limit=limit,
+                    cache_center="--center" in args,
+                )
+                response.stdout = json.dumps(meta)
+                return response
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", page_launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "manual.py",
+                        "--smooth",
+                        "--bench",
+                        "--cards",
+                        "--bands",
+                        "4",
+                        "--rounds",
+                        "2",
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(limits, [0, 4, 4, 0])
+            (path,) = list((root / "results").glob("*/vs-page.csv"))
+            with path.open() as f:
+                matches = {r["metric"]: r for r in csv.DictReader(f)}
+            self.assertEqual(matches["cpu_ms"]["pairs"], "2")
+            self.assertNotIn("gpu_ms", matches)
+            self.assertIn("Stored columns 907 of 1531", (path.parent / "Report.txt").read_text())
+            config = json.loads((path.parent / "environment.json").read_text())
+            self.assertEqual(config["bands_limit"], 4)
+            self.assertNotEqual(config["bands_executable"], config["executable"])
+
+            self.assertEqual(matches["stop_ms"]["pairs"], "2")
+
+            def center_launch(args, **kw):
+                self.assertEqual("--center" in args, args[args.index("--bands") + 1] == "4")
+                return page_launch(args, **kw)
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", center_launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    ["manual.py", "--smooth", "--bench", "--cards", "--bands", "4", "--center"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(limits, [0, 4, 4, 0, 0, 4])
+            (ci,) = list((root / "results").glob("*/center-01.json"))
+            self.assertTrue(json.loads(ci.read_text())["cache_center"])
+            self.assertIn("stop_ms", (ci.parent / "vs-page.csv").read_text())
+
+            alt = build / "steps"
+            alt.mkdir()
+            (alt / "scroll").write_bytes(b"step")
+            (alt / "scroll.metallib").write_bytes((build / "scroll.metallib").read_bytes())
+            clocks = []
+
+            def step_launch(args, **kw):
+                clock = Path(args[0]).parent == alt
+                clocks.append(clock)
+                self.assertIn("--retry-final", args)
+                self.assertIn("--submit-on-worker", args)
+                self.assertEqual(args[args.index("--drawables") + 1], "2")
+                self.assertEqual(args[args.index("--driver") + 1], "demand")
+                self.assertEqual(args[args.index("--filter") + 1], "extend")
+                source = ROOT / "surface/stop/data/contact1/worker-01"
+                Path(args[2]).write_bytes(
+                    gzip.decompress(source.with_suffix(".csv.gz").read_bytes())
+                )
+                meta = json.loads(source.with_suffix(".json").read_text())
+                meta["step_clock"] = clock
+                return subprocess.CompletedProcess(args, 0, stdout=json.dumps(meta), stderr="")
+
+            with (
+                patch.object(manual, "ROOT", root),
+                patch.object(manual.sp, "check_output", display),
+                patch.object(manual.sp, "run", step_launch),
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "manual.py",
+                        "--smooth",
+                        "--bench",
+                        "--cards",
+                        "--on-demand",
+                        "2",
+                        "--step-clock",
+                        "--rounds",
+                        "2",
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                manual.main()
+            self.assertEqual(clocks, [False, True, True, False])
+            (out,) = list((root / "results").glob("*/vs-worker.csv"))
+            with out.open() as f:
+                steps = {r["metric"]: r for r in csv.DictReader(f)}
+            for metric in ("stop_ms", "step_px", "cpu_ms", "gpu_ms"):
+                self.assertEqual(steps[metric]["pairs"], "2")
+
+    def test_incompatible_clock_or_center(self):
+        for opts in (
+            ["--center"],
+            ["--step-clock"],
+            ["--on-demand", "--step-clock", "--filter", "settle"],
+            ["--step-clock", "--on-demand", "--against-glide"],
+        ):
+            with (
+                patch.object(sys, "argv", ["manual.py", "--smooth", *opts]),
+                patch.object(manual.sp, "run", side_effect=AssertionError("unexpected subprocess")),
+                patch.object(
+                    manual.sp, "check_output", side_effect=AssertionError("unexpected subprocess")
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                manual.main()
+            self.assertEqual(raised.exception.code, 2)
+
+    def test_incompatible_band_options(self):
+        for opts in (
+            ["--tile"],
+            ["--update-stall", "10"],
+            ["--on-demand"],
+            ["--filter", "finish"],
+            ["--metal4"],
+        ):
+            with (
+                patch.object(sys, "argv", ["manual.py", "--smooth", "--bands", "2", *opts]),
+                patch.object(manual.sp, "run", side_effect=AssertionError("unexpected subprocess")),
+                patch.object(
+                    manual.sp, "check_output", side_effect=AssertionError("unexpected subprocess")
+                ),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                manual.main()
+            self.assertEqual(raised.exception.code, 2)
+
     def test_finish_requires_full_drawable_driver(self):
         for opts in (["--surface"], ["--on-demand"], ["--smooth", "--on-demand"]):
             with (

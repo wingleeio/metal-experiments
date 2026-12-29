@@ -53,6 +53,10 @@ def report(summary, meta, zipped):
         lines.append(
             f"One-time Metal paint {meta['cache_gpu_us']:.1f} µs    Shared image {meta['ca_image_bytes'] / 2**20:.2f} MiB    No app command buffers for motion"
         )
+    if "cache_columns" in meta:
+        lines.append(
+            f"Stored columns {meta['cache_columns']} of {meta['width']}    Compressed regions {meta['cache_regions']} of {meta['cache_limit']} allowed"
+        )
     seconds = meta["end"] - meta["start"]
     if meta.get("process_energy_nj"):
         lines.append(
@@ -232,6 +236,17 @@ def main():
         help="Move cached Metal content with Core Animation. A synchronized column reports timing.",
     )
     p.add_argument(
+        "--center",
+        action="store_true",
+        help="Restore compressed areas with contentsCenter. Requires --bands.",
+    )
+    p.add_argument(
+        "--bands",
+        type=int,
+        choices=(2, 4),
+        help="Use up to 2 or 4 collapsed areas on the retained Metal page. Replay compares an uncompressed page.",
+    )
+    p.add_argument(
         "--power",
         action="store_true",
         help="Sample whole-device models locally using an optional, undocumented macOS interface.",
@@ -292,6 +307,11 @@ def main():
         choices=[2, 3],
         help="Pace a 120 Hz coast by worker acquisition with 2 or 3 drawables. In comparisons add a separate worker launch.",
     )
+    p.add_argument(
+        "--step-clock",
+        action="store_true",
+        help="Use one step per accepted worker submission at the explicit end of momentum. Requires Smooth and --on-demand.",
+    )
     p.add_argument("--screen", type=int, default=0)
     p.add_argument("--hz", type=int)
     p.add_argument("--seconds", type=float)
@@ -340,6 +360,13 @@ def main():
         help="Update list colors 10 times/s on a document worker. Inject 0, 5, 10, 20 or 50 ms of sleep.",
     )
     opts = p.parse_args()
+    if opts.center and not opts.bands:
+        p.error("--center requires --bands 2 or --bands 4.")
+    if opts.bands:
+        opts.surface = True
+        if opts.filter and opts.filter not in ("extend", "taper"):
+            p.error("--bands accepts the extend or taper filter.")
+        opts.filter = opts.filter or "taper"
     opts.smooth |= opts.surface
     opts.filter = opts.filter or ("extend" if opts.smooth else "paced")
     if opts.smooth:
@@ -370,7 +397,7 @@ def main():
         or opts.filter not in ("extend", "taper")
     ):
         p.error("--tile requires static Smooth with Metal 4 and the extend or taper filter.")
-    if opts.filter in ("finish", "taper") and (opts.surface or opts.on_demand):
+    if opts.filter in ("finish", "taper") and (opts.surface or opts.on_demand) and not opts.bands:
         p.error(f"--filter {opts.filter} uses the split display-link driver.")
 
     if opts.inspect_input and opts.raw:
@@ -410,6 +437,12 @@ def main():
         p.error(
             "Use Smooth.command --update-stall MS with the list in interactive, record, replay or benchmark mode."
         )
+    if opts.step_clock and (
+        not opts.smooth or not opts.on_demand or opts.filter != "extend" or opts.against_glide
+    ):
+        p.error(
+            "--step-clock requires Smooth, --on-demand and the extend filter. Compare to the same worker."
+        )
     if opts.against_glide and opts.surface:
         p.error("Edge feedback is outside the paired whole-window comparison.")
     seconds = (
@@ -423,6 +456,16 @@ def main():
     display = ROOT / "build/display"
     if not exe.is_file() or not display.is_file():
         raise SystemExit("Run ./build.sh and ./lab/build-tools.sh first.")
+    if opts.step_clock and not all(
+        (ROOT / "build/steps" / p).is_file() for p in ("scroll", "scroll.metallib")
+    ):
+        raise SystemExit("Build the experimental worker with ./surface/steps/application.sh first.")
+    if opts.bands and not all(
+        (ROOT / "build/bands" / p).is_file() for p in ("scroll", "scroll.metallib")
+    ):
+        raise SystemExit(
+            "Build the retained page with ./surface/tile/build.sh and ./surface/bands/application.sh first."
+        )
     if opts.tile and not all(
         (ROOT / "build/tile" / p).is_file() for p in ("scroll", "scroll.metallib")
     ):
@@ -468,6 +511,9 @@ def execute(p, opts, personal, seconds, exe, display, out):
             labels.append("surface")
             if opts.filter in ("finish", "taper"):
                 labels = ["extended", primary]
+    if opts.bands:
+        compressed = "center" if opts.center else "bands"
+        labels = ["page", compressed] if personal or opts.compare else [compressed]
     if opts.tile:
         primary = "taper" if opts.filter == "taper" else "direct"
         labels = (
@@ -486,6 +532,8 @@ def execute(p, opts, personal, seconds, exe, display, out):
             labels.append("worker")
         else:
             labels = ["worker"]
+    if opts.step_clock:
+        labels = ["worker", "step"] if personal or opts.compare else ["step"]
     if opts.against_glide:
         labels = ["glide", "worker" if opts.on_demand else primary]
     if opts.update_stall is not None:
@@ -507,8 +555,12 @@ def execute(p, opts, personal, seconds, exe, display, out):
     if opts.smooth:
         if opts.update_stall is not None:
             api = f"{api} color updates at 10 Hz, {opts.update_stall} ms producer delay"
+        elif opts.step_clock:
+            api = f"Indexed {api} on the input-driven worker, one step per terminal submission"
         elif opts.against_glide:
             api = f"Glide and indexed {api}"
+        elif opts.bands:
+            api = f"Retained page with up to {opts.bands} compressed regions and edge timing"
         elif opts.tile:
             api = "Metal 4 direct operations (32 × 8)" + (
                 " with original map control" if len(labels) > 1 else ""
@@ -544,6 +596,18 @@ def execute(p, opts, personal, seconds, exe, display, out):
         executable=sha(exe),
         shaders=sha(ROOT / "build/scroll.metallib"),
     )
+    if opts.step_clock:
+        env["step_executable"] = sha(ROOT / "build/steps/scroll")
+        env["step_shaders"] = sha(ROOT / "build/steps/scroll.metallib")
+        if env["step_shaders"] != env["shaders"]:
+            raise SystemExit(
+                "The two workers use different shaders. Rebuild the experimental worker."
+            )
+    if opts.bands:
+        env["bands_executable"] = sha(ROOT / "build/bands/scroll")
+        env["bands_shaders"] = sha(ROOT / "build/bands/scroll.metallib")
+        env["bands_limit"] = opts.bands
+        env["contents_center"] = opts.center
     if opts.tile:
         env["tile_executable"] = sha(ROOT / "build/tile/scroll")
         env["tile_shaders"] = sha(ROOT / "build/tile/scroll.metallib")
@@ -588,16 +652,25 @@ def execute(p, opts, personal, seconds, exe, display, out):
             if opts.smooth and label == "capture"
             else label
         )
-        edge = selected == "surface"
-        optimized = selected in (
-            "map",
-            "extended",
-            "direct",
-            "finish",
-            "taper",
-            "surface",
-            "colors",
-        ) or (opts.smooth and selected == "worker")
+        if label == "capture" and opts.bands:
+            selected = compressed
+        if label == "capture" and opts.step_clock:
+            selected = "step"
+        worker = selected in ("worker", "step")
+        edge = selected in ("surface", "page", "bands", "center")
+        optimized = (
+            edge
+            or selected
+            in (
+                "map",
+                "extended",
+                "direct",
+                "finish",
+                "taper",
+                "colors",
+            )
+            or (opts.smooth and worker)
+        )
         if optimized:
             mode = "glide-map"
         use_four = metal4 and not edge and not (opts.smooth and selected == "raw")
@@ -608,7 +681,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
             active_filter = "settle"
         flags = [
             "--driver",
-            "surface" if edge else "demand" if selected == "worker" else "split",
+            "surface" if edge else "demand" if worker else "split",
             "--input",
             input_type,
             "--mode",
@@ -622,7 +695,11 @@ def execute(p, opts, personal, seconds, exe, display, out):
             "--hz",
             str(hz),
         ]
-        if selected == "worker":
+        if opts.bands:
+            flags += ["--bands", "0" if selected == "page" else str(opts.bands)]
+            if selected == "center":
+                flags.append("--center")
+        if worker:
             flags += ["--drawables", str(opts.on_demand), "--retry-final"]
             if opts.submit_on_worker:
                 flags.append("--submit-on-worker")
@@ -673,8 +750,22 @@ def execute(p, opts, personal, seconds, exe, display, out):
             + (f"   {active_filter}" if label != "raw" else ""),
             flush=True,
         )
-        binary = ROOT / "build/tile/scroll" if opts.tile and selected in ("direct", "taper") else exe
+        binary = (
+            ROOT / "build/tile/scroll" if opts.tile and selected in ("direct", "taper") else exe
+        )
+        if selected == "step":
+            binary = ROOT / "build/steps/scroll"
+        if opts.bands:
+            binary = ROOT / "build/bands/scroll"
         records.append(measured_trial(folder, binary, source, label, flags, opts.power, iteration))
+        if opts.bands:
+            actual = records[-1][0]
+            if actual.get("cache_limit") != (0 if selected == "page" else opts.bands) or bool(
+                actual.get("cache_center")
+            ) != bool(selected == "center" and actual.get("cache_regions")):
+                raise SystemExit("The page reported a different layout. Rebuild the retained page.")
+        if opts.step_clock and bool(records[-1][0].get("step_clock")) != (selected == "step"):
+            raise SystemExit("The worker reported the wrong final clock. Rebuild both workers.")
         if label == "capture":
             if not records[-1][0]["inputs"]:
                 raise SystemExit(
@@ -760,7 +851,7 @@ def execute(p, opts, personal, seconds, exe, display, out):
             analyze.write_table(folder / (name + ".csv"), data)
     if any(m.get("edge_width") for m, _ in records):
         lines.append(
-            "Surface metrics use the one-pixel-wide Metal edge. All other paths report whole-drawable timings."
+            "Cached pages report the one-pixel-wide Metal edge. Redrawn paths report whole-drawable timings."
         )
     text = "\n".join(lines) + "\n"
     (folder / "Report.txt").write_text(text)
