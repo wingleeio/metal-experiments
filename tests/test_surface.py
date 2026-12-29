@@ -60,3 +60,25 @@ class Results(unittest.TestCase):
         idle = next(r for r in summary if r["label"] == "idle")
         self.assertIsNone(idle["gpu_uj"])
         self.assertGreater(idle["gpu_mw"], 0)
+
+    def test_active_slot_only_after_preparation(self):
+        from surface.paint import stalls
+
+        meta, frames, _ = example("paint/data/clock", "colors50-02")
+        results = stalls.score(meta, frames)
+        self.assertTrue(all(row["distinct"] >= 2 for row in results))
+        first = next(t for t in frames if t["commit"] and t["generation"] > 0)
+        generation = int(first["generation"])
+        first["sampled"] = meta["producer_times"][generation - 1][3] - 0.00001
+        with self.assertRaises(AssertionError):
+            stalls.score(meta, frames)
+
+    def test_paired_work(self):
+        from surface.paint import contact
+
+        info = report.reconstruct(ROOT / "surface/paint/data/clock")
+        changes = contact.comparisons(info["trials.csv"])
+        data = {r["metric"]: r for r in changes if r["delay"] == "all"}
+        self.assertEqual(data["gpu_ms"]["lower"], 9)
+        self.assertEqual(data["phys_mib"]["pairs"], 10)
+        self.assertIsNone(data["clock_gaps"]["median_change_pct"])
